@@ -11,6 +11,7 @@ import {
   TextInput,
   KeyboardAvoidingView,
   Platform,
+  ActivityIndicator,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -47,7 +48,7 @@ type SetPieceRole = 'captain' | 'penalty' | 'rightCorner' | 'leftCorner' | 'shor
 type GamePlanSection = 'formasyon' | 'taktikler' | 'takimrolu';
 type LeagueSection = 'tablo' | 'gol' | 'asist';
 type EuroSection = 'kupa' | 'gol' | 'asist' | 'katsayi';
-type CupSection = 'kupa' | 'gol' | 'asist';
+type CupSection = 'kupa' | 'gol' 'asist';
 type DataBankSection = 'ligler' | 'avrupa_kupalari' | 'dunya' | 'avrupa' | 'milli_oyuncular';
 type CoachRole = 'assistant' | 'fitness' | 'youth' | 'gk';
 type TrainingFocus = 'Dengeli' | 'Hücum' | 'Savunma' | 'Taktik' | 'Kondisyon';
@@ -190,7 +191,6 @@ type RetiredRegenEntry = {
   dueSeason: number;
 };
 
-// ---------- ULUSLARARASI TURNUVA & VERİ BANKASI TİPLERİ ----------
 type IntlKind = 'EURO' | 'WC';
 type IntlFinalStage = 'Grup' | 'Son 32' | 'Son 16' | 'Çeyrek Final' | 'Yarı Final' | 'Final';
 type Confed = 'UEFA' | 'CONMEBOL' | 'CONCACAF' | 'CAF' | 'AFC' | 'OFC';
@@ -310,14 +310,14 @@ type StaffCoach = {
 type Player = {
   id: string; name: string; pos: Pos; pos2?: Pos | null; rating: number; age: number;
   height: number; weight: number; foot: Foot; nationKey?: string;
-  form: number; morale: number; inj: number; val: number;
+  form: number; morale: number; inj: number; injReason?: string; injTotalWeeks?: number; val: number;
   goals: number; assists: number; apps: number;
   euGoals: number; euAssists: number; euApps: number;
   cupGoals: number; cupAssists: number; cupApps: number;
   cGoals: number; cAssists: number; cApps: number;
   intlApps?: number; intlGoals?: number; intlAssists?: number; intlMins?: number;
   wage: number; contract: number;
-  yellows: number; reds: number; susp: number;
+  yellows: number; reds: number; susp: number; suspReason?: string; suspTotalMatches?: number;
   pot?: number;
   devProgress?: number;
   retiring?: boolean;
@@ -937,6 +937,48 @@ const PRESS_LABELS: Record<LangCode, Record<PressLevel, string>> = {
   ro: { Düşük: 'Scăzut', Dengeli: 'Echilibrat', Yüksek: 'Ridicat' },
   ar_ma: { Düşük: 'منخفض', Dengeli: 'متوازن', Yüksek: 'عالي' },
 };
+
+const INJURY_REASONS_TR = [
+  'Adale Zorlanması',
+  'Arka Adale Yırtığı',
+  'Diz Bağı Esnemesi',
+  'Ayak Bileği Burkulması',
+  'Kasık Ağrısı',
+  'Omuz Çıkığı / Darbe',
+];
+
+function rollInjuryReason(weeks: number, lang: LangCode): string {
+  const trReason = weeks >= 4 ? pick(['Diz Bağı Esnemesi', 'Arka Adale Yırtığı']) : pick(INJURY_REASONS_TR);
+  if (lang === 'tr') return trReason;
+  const enMap: Record<string, string> = {
+    'Adale Zorlanması': 'Muscle Strain',
+    'Arka Adale Yırtığı': 'Hamstring Tear',
+    'Diz Bağı Esnemesi': 'Knee Ligament Sprain',
+    'Ayak Bileği Burkulması': 'Ankle Sprain',
+    'Kasık Ağrısı': 'Groin Issue',
+    'Omuz Çıkığı / Darbe': 'Shoulder Knock',
+  };
+  return enMap[trReason] || trReason;
+}
+
+function getPlayerAbsenceSummary(p: Player, lang: LangCode, wkU: string): string | null {
+  if (p.inj > 0) {
+    const reason = p.injReason || rollInjuryReason(p.inj, lang);
+    const totalW = p.injTotalWeeks && p.injTotalWeeks >= p.inj ? `/${p.injTotalWeeks}` : '';
+    return lang === 'tr'
+      ? `Sakat: ${reason} • ${p.inj}${totalW} ${wkU} kaldı`
+      : `Injured: ${reason} • ${p.inj}${totalW} ${wkU} left`;
+  }
+  if (p.susp > 0) {
+    const reason = p.suspReason || (lang === 'tr' ? 'Kart Cezası' : 'Card Suspension');
+    const totalM = p.suspTotalMatches && p.suspTotalMatches >= p.susp ? `/${p.suspTotalMatches}` : '';
+    const matchWord = lang === 'tr' ? 'maç' : 'match';
+    return lang === 'tr'
+      ? `Cezalı: ${reason} • ${p.susp}${totalM} ${matchWord} kaldı`
+      : `Suspended: ${reason} • ${p.susp}${totalM} ${matchWord} left`;
+  }
+  return null;
+}
 
 const COUNTRY_NAMES_BY_LANG: Partial<Record<LangCode, Record<string, string>>> = {
   en: {
@@ -1965,7 +2007,7 @@ const TARGET_TEMPLATES_20: Record<LangCode, Record<TargetVariantKey, string>> = 
     title: 'Walczyć o mistrzostwo i zajść daleko w Pucharze',
     euro: 'Walczyć o europejskie puchary (Top {n})',
     top_half: 'Zakończyć stabilny sezon w Top {n}',
-    survival: 'Uniknąć spadku i utrzymać się w lidze',
+    survival: 'Uniknąć spadku i utrzymać się w ligę',
   },
   el: {
     direct_promo: 'Τερματισμός στην πρώτη {n}-άδα για απευθείας άνοδο',
@@ -2024,13 +2066,13 @@ function tSeasonTargetLabel(lang: LangCode, spec: SeasonTargetSpec): string {
 
 // ---------- TAM 20 DİL ARAYÜZ SÖZLÜĞÜ ----------
 type UiDict = {
-  selectLangTitle: string; selectLangSub: string; changeLang: string; loading: string;
+  selectLangTitle: string; selectLangSub: string; changeLang: string; loading: string; loadingSquads: string;
   profileTitle: string; profileSub: string; firstNameLbl: string; lastNameLbl: string; ageLbl: string; nationalityLbl: string; continueBtn: string;
   quickContinue: string; savedSlots: string; slotWord: string; emptySlot: string; newCareer: string;
   loadBtn: string; deleteBtn: string; confirmDel: string; cancelBtn: string;
   mainMenu: string; saveBtn: string; chooseLeague: string; chooseTeam: string;
   backToLeagues: string; showSquad: string; hideSquad: string; startWithClub: string;
-  tabLeague: string; tabEuro: string; tabCup: string; tabPlan: string; tabSquad: string;
+  tabHome: string; tabLeague: string; tabEuro: string; tabCup: string; tabPlan: string; tabSquad: string;
   tabBoard: string; tabStaff: string; tabAcademy: string; tabTransfer: string;
   tabFixture: string; tabDataBank: string; tabCareer: string; tabNews: string;
   playWeek: string; playCup: string; oppAnalysis: string; advanceBreakBtn: string;
@@ -2070,13 +2112,13 @@ type UiDict = {
 };
 
 const TR_UI: UiDict = {
-  selectLangTitle: 'Dil Seçimi', selectLangSub: 'Football Team Leader oyununa başlamak için dilini seç.', changeLang: 'Dil', loading: 'Yükleniyor...',
+  selectLangTitle: 'Dil Seçimi', selectLangSub: 'Football Team Leader oyununa başlamak için dilini seç.', changeLang: 'Dil', loading: 'Yükleniyor...', loadingSquads: 'Kadrolar yükleniyor...',
   profileTitle: 'Kariyer Profili', profileSub: 'Menajer kimliğini oluştur ve takım seçimine geç.', firstNameLbl: 'İsim', lastNameLbl: 'Soyisim', ageLbl: 'Yaş (18–75)', nationalityLbl: 'Milliyet', continueBtn: 'Devam Et →',
   quickContinue: 'HIZLI DEVAM', savedSlots: 'Kayıtlı Oyun Slotları', slotWord: 'Slot', emptySlot: 'Boş kayıt alanı', newCareer: 'Yeni Kariyer',
   loadBtn: 'Yükle', deleteBtn: 'Sil', confirmDel: 'Evet, Sil', cancelBtn: 'Vazgeç',
   mainMenu: 'Ana Menü', saveBtn: 'Kaydet', chooseLeague: 'Hangi ligde menajerlik yapacaksın?', chooseTeam: 'Takımını seç',
   backToLeagues: 'Lig seçimine dön', showSquad: 'Takımın kadrosunu görmek', hideSquad: 'Kadroyu gizle', startWithClub: 'ile kariyerine başla',
-  tabLeague: 'Lig', tabEuro: 'Avrupa Macerası', tabCup: 'Ulusal Kupa', tabPlan: 'Oyun Planı', tabSquad: 'Takım Yönetimi',
+  tabHome: 'Ana Sayfa', tabLeague: 'Lig', tabEuro: 'Avrupa Macerası', tabCup: 'Ulusal Kupa', tabPlan: 'Oyun Planı', tabSquad: 'Takım Yönetimi',
   tabBoard: 'Yönetim', tabStaff: 'Teknik Ekip', tabAcademy: 'Altyapı', tabTransfer: 'Transfer Merkezi',
   tabFixture: 'Fikstür', tabDataBank: 'Veri Bankası', tabCareer: 'Kariyer', tabNews: 'Haber',
   playWeek: 'Haftayı oyna', playCup: 'Kupa maçını oyna', oppAnalysis: 'Rakip Analizi', advanceBreakBtn: 'Transfer Haftasını İlerlet',
@@ -2138,13 +2180,13 @@ const TR_UI: UiDict = {
 };
 
 const EN_UI: UiDict = {
-  selectLangTitle: 'Select Language', selectLangSub: 'Choose your language to begin Football Team Leader.', changeLang: 'Language', loading: 'Loading...',
+  selectLangTitle: 'Select Language', selectLangSub: 'Choose your language to begin Football Team Leader.', changeLang: 'Language', loading: 'Loading...', loadingSquads: 'Loading squads...',
   profileTitle: 'Career Profile', profileSub: 'Set up your manager identity and continue to team selection.', firstNameLbl: 'First Name', lastNameLbl: 'Last Name', ageLbl: 'Age (18–75)', nationalityLbl: 'Nationality', continueBtn: 'Continue →',
   quickContinue: 'QUICK RESUME', savedSlots: 'Saved Career Slots', slotWord: 'Slot', emptySlot: 'Empty save slot', newCareer: 'New Career',
   loadBtn: 'Load', deleteBtn: 'Delete', confirmDel: 'Yes, Delete', cancelBtn: 'Cancel',
   mainMenu: 'Main Menu', saveBtn: 'Save', chooseLeague: 'Which league will you manage in?', chooseTeam: 'Select your club',
   backToLeagues: 'Back to leagues', showSquad: 'View club squad', hideSquad: 'Hide squad', startWithClub: 'Start career with',
-  tabLeague: 'League', tabEuro: 'Europe', tabCup: 'National Cup', tabPlan: 'Game Plan', tabSquad: 'Squad',
+  tabHome: 'Home', tabLeague: 'League', tabEuro: 'Europe', tabCup: 'National Cup', tabPlan: 'Game Plan', tabSquad: 'Squad',
   tabBoard: 'Board', tabStaff: 'Staff & Training', tabAcademy: 'Academy', tabTransfer: 'Transfers',
   tabFixture: 'Fixtures', tabDataBank: 'Data Bank', tabCareer: 'Career', tabNews: 'News',
   playWeek: 'Play Matchday', playCup: 'Play Cup Match', oppAnalysis: 'Scout Opponent', advanceBreakBtn: 'Advance Transfer Week',
@@ -2209,12 +2251,12 @@ const PARTIAL_UI: Record<LangCode, Partial<UiDict>> = {
   tr: TR_UI,
   en: EN_UI,
   es: {
-    selectLangTitle: 'Seleccionar Idioma', selectLangSub: 'Elige tu idioma para empezar Football Team Leader.', changeLang: 'Idioma', loading: 'Cargando...',
+    selectLangTitle: 'Seleccionar Idioma', selectLangSub: 'Elige tu idioma para empezar Football Team Leader.', changeLang: 'Idioma', loading: 'Cargando...', loadingSquads: 'Cargando plantillas...',
     profileTitle: 'Perfil de Carrera', profileSub: 'Crea tu identidad de mánager y pasa a elegir equipo.', firstNameLbl: 'Nombre', lastNameLbl: 'Apellido', ageLbl: 'Edad (18–75)', nationalityLbl: 'Nacionalidad', continueBtn: 'Continuar →',
     quickContinue: 'CONTINUAR RÁPIDO', savedSlots: 'Ranuras de Carrera Guardadas', slotWord: 'Ranura', emptySlot: 'Ranura vacía', newCareer: 'Nueva Carrera',
     loadBtn: 'Cargar', deleteBtn: 'Eliminar', confirmDel: 'Sí, Eliminar', cancelBtn: 'Cancelar', mainMenu: 'Menú Principal', saveBtn: 'Guardar',
     chooseLeague: '¿En qué liga dirigirás?', chooseTeam: 'Elige tu club', backToLeagues: 'Volver a ligas', showSquad: 'Ver plantilla', hideSquad: 'Ocultar plantilla', startWithClub: 'Empezar carrera con',
-    tabLeague: 'Liga', tabEuro: 'Europa', tabCup: 'Copa', tabPlan: 'Plan de Juego', tabSquad: 'Plantilla', tabBoard: 'Directiva', tabStaff: 'Cuerpo Técnico',
+    tabHome: 'Inicio', tabLeague: 'Liga', tabEuro: 'Europa', tabCup: 'Copa', tabPlan: 'Plan de Juego', tabSquad: 'Plantilla', tabBoard: 'Directiva', tabStaff: 'Cuerpo Técnico',
     tabAcademy: 'Cantera', tabTransfer: 'Fichajes', tabFixture: 'Calendario', tabDataBank: 'Banco de Datos', tabCareer: 'Carrera', tabNews: 'Noticias',
     playWeek: 'Jugar Jornada', playCup: 'Jugar Copa', oppAnalysis: 'Analizar Rival', advanceBreakBtn: 'Avanzar Semana de Fichajes',
     intlBreakBanner: 'Parón Internacional (Ligas en Pausa)', intlBreakPlayBtn: 'Simular Parón Internacional',
@@ -2267,12 +2309,12 @@ const PARTIAL_UI: Record<LangCode, Partial<UiDict>> = {
     wkUnit: 'sem', kCurrency: 'K€',
   },
   pt: {
-    selectLangTitle: 'Selecionar Idioma', selectLangSub: 'Escolha o idioma para iniciar Football Team Leader.', changeLang: 'Idioma', loading: 'A carregar...',
+    selectLangTitle: 'Selecionar Idioma', selectLangSub: 'Escolha o idioma para iniciar Football Team Leader.', changeLang: 'Idioma', loading: 'A carregar...', loadingSquads: 'A carregar plantéis...',
     profileTitle: 'Perfil de Carreira', profileSub: 'Crie a sua identidade de treinador e avance para a escolha de clube.', firstNameLbl: 'Nome', lastNameLbl: 'Apelido', ageLbl: 'Idade (18–75)', nationalityLbl: 'Nacionalidade', continueBtn: 'Continuar →',
     quickContinue: 'CONTINUAR RÁPIDO', savedSlots: 'Espaços de Carreira', slotWord: 'Espaço', emptySlot: 'Espaço vazio', newCareer: 'Nova Carreira',
     loadBtn: 'Carregar', deleteBtn: 'Eliminar', confirmDel: 'Sim, Eliminar', cancelBtn: 'Cancelar', mainMenu: 'Menu Principal', saveBtn: 'Guardar',
     chooseLeague: 'Em que liga vais treinar?', chooseTeam: 'Escolhe o teu clube', backToLeagues: 'Voltar às ligas', showSquad: 'Ver plantel', hideSquad: 'Ocultar plantel', startWithClub: 'Começar carreira com',
-    tabLeague: 'Liga', tabEuro: 'Europa', tabCup: 'Taça Nacional', tabPlan: 'Plano de Jogo', tabSquad: 'Plantel', tabBoard: 'Direção', tabStaff: 'Equipa Técnica',
+    tabHome: 'Início', tabLeague: 'Liga', tabEuro: 'Europa', tabCup: 'Taça Nacional', tabPlan: 'Plano de Jogo', tabSquad: 'Plantel', tabBoard: 'Direção', tabStaff: 'Equipa Técnica',
     tabAcademy: 'Formação', tabTransfer: 'Mercado', tabFixture: 'Calendário', tabDataBank: 'Banco de Dados', tabCareer: 'Carreira', tabNews: 'Notícias',
     playWeek: 'Jogar Jornada', playCup: 'Jogar Taça', oppAnalysis: 'Analisar Adversário', advanceBreakBtn: 'Avançar Semana de Mercado',
     intlBreakBanner: 'Pausa Internacional (Ligas em Pausa)', intlBreakPlayBtn: 'Simular Pausa Internacional',
@@ -2325,12 +2367,12 @@ const PARTIAL_UI: Record<LangCode, Partial<UiDict>> = {
     wkUnit: 'sem', kCurrency: 'K€',
   },
   de: {
-    selectLangTitle: 'Sprache wählen', selectLangSub: 'Wähle deine Sprache für Football Team Leader.', changeLang: 'Sprache', loading: 'Wird geladen...',
+    selectLangTitle: 'Sprache wählen', selectLangSub: 'Wähle deine Sprache für Football Team Leader.', changeLang: 'Sprache', loading: 'Wird geladen...', loadingSquads: 'Kader werden geladen...',
     profileTitle: 'Karriereprofil', profileSub: 'Erstelle dein Trainerprofil und gehe zur Vereinswahl.', firstNameLbl: 'Vorname', lastNameLbl: 'Nachname', ageLbl: 'Alter (18–75)', nationalityLbl: 'Nationalität', continueBtn: 'Weiter →',
     quickContinue: 'SCHNELL FORTSETZEN', savedSlots: 'Gespeicherte Karrieren', slotWord: 'Platz', emptySlot: 'Leerer Platz', newCareer: 'Neue Karriere',
     loadBtn: 'Laden', deleteBtn: 'Löschen', confirmDel: 'Ja, Löschen', cancelBtn: 'Abbrechen', mainMenu: 'Hauptmenü', saveBtn: 'Speichern',
     chooseLeague: 'Welche Liga möchtest du trainieren?', chooseTeam: 'Verein wählen', backToLeagues: 'Zurück zu Ligen', showSquad: 'Kader ansehen', hideSquad: 'Kader ausblenden', startWithClub: 'Karriere starten mit',
-    tabLeague: 'Liga', tabEuro: 'Europa', tabCup: 'Pokal', tabPlan: 'Spielplan', tabSquad: 'Kader', tabBoard: 'Vorstand', tabStaff: 'Trainerstab',
+    tabHome: 'Start', tabLeague: 'Liga', tabEuro: 'Europa', tabCup: 'Pokal', tabPlan: 'Spielplan', tabSquad: 'Kader', tabBoard: 'Vorstand', tabStaff: 'Trainerstab',
     tabAcademy: 'Jugend', tabTransfer: 'Transfers', tabFixture: 'Spielplan', tabDataBank: 'Datenbank', tabCareer: 'Karriere', tabNews: 'News',
     playWeek: 'Spieltag spielen', playCup: 'Pokalspiel', oppAnalysis: 'Gegneranalyse', advanceBreakBtn: 'Transferwoche vorrücken',
     intlBreakBanner: 'Länderspielpause', intlBreakPlayBtn: 'Länderspielpause simulieren',
@@ -2383,12 +2425,12 @@ const PARTIAL_UI: Record<LangCode, Partial<UiDict>> = {
     wkUnit: 'Wo', kCurrency: 'T€',
   },
   ar_ma: {
-    selectLangTitle: 'اختر اللغة', selectLangSub: 'اختر لغتك للبدء في Football Team Leader.', changeLang: 'اللغة', loading: 'جارٍ التحميل...',
+    selectLangTitle: 'اختر اللغة', selectLangSub: 'اختر لغتك للبدء في Football Team Leader.', changeLang: 'اللغة', loading: 'جارٍ التحميل...', loadingSquads: 'جارٍ تحميل التشكيلات...',
     profileTitle: 'الملف المهني للمدرب', profileSub: 'أنشئ هويتك التدريبية ثم انتقل لاختيار الفريق.', firstNameLbl: 'الاسم الأول', lastNameLbl: 'اسم العائلة', ageLbl: 'العمر (18–75)', nationalityLbl: 'الجنسية', continueBtn: 'متابعة ←',
     quickContinue: 'متابعة سريعة', savedSlots: 'خانات الحفظ', slotWord: 'خانة', emptySlot: 'خانة فارغة', newCareer: 'مسيرة جديدة',
     loadBtn: 'تحميل', deleteBtn: 'حذف', confirmDel: 'نعم، احذف', cancelBtn: 'إلغاء', mainMenu: 'القائمة الرئيسية', saveBtn: 'حفظ',
     chooseLeague: 'في أي دوري ستدرّب؟', chooseTeam: 'اختر ناديك', backToLeagues: 'العودة للدوريات', showSquad: 'عرض التشكيلة', hideSquad: 'إخفاء التشكيلة', startWithClub: 'ابدأ المسيرة مع',
-    tabLeague: 'الدوري', tabEuro: 'أوروبا', tabCup: 'الكأس', tabPlan: 'خطة اللعب', tabSquad: 'التشكيلة', tabBoard: 'الإدارة', tabStaff: 'الطاقم',
+    tabHome: 'الرئيسية', tabLeague: 'الدوري', tabEuro: 'أوروبا', tabCup: 'الكأس', tabPlan: 'خطة اللعب', tabSquad: 'التشكيلة', tabBoard: 'الإدارة', tabStaff: 'الطاقم',
     tabAcademy: 'الأكاديمية', tabTransfer: 'الانتقالات', tabFixture: 'المباريات', tabDataBank: 'بنك البيانات', tabCareer: 'المسيرة', tabNews: 'الأخبار',
     playWeek: 'لعب الجولة', playCup: 'لعب الكأس', oppAnalysis: 'تحليل الخصم', advanceBreakBtn: 'تقديم أسبوع الانتقالات',
     intlBreakBanner: 'توقف دولي (توقف الدوريات)', intlBreakPlayBtn: 'لعب التوقف الدولي',
@@ -2424,7 +2466,7 @@ const PARTIAL_UI: Record<LangCode, Partial<UiDict>> = {
     boardStadCard: 'توسعة الملعب', boardStadDesc: 'يضيف +0.35 M€ أسبوعياً لكل مستوى (المستوى 3+ يتطلب 58+ سمعة). القبول: +3 ثقة.',
     boardBudgetCard: 'طلب ميزانية الانتقالات والرواتب', boardBudgetDesc: 'يضخ +6.0 M€ (أو +12.0 M€ عند ارتفاع السمعة والثقة). القبول -2 ثقة.',
     boardUsed: 'مستخدم في الفترة', boardMax: 'الحد الأقصى (5/5)', boardBudgetBtn: 'طلب ميزانية الانتقالات والرواتب',
-    boardApprovedLvl: 'تمت الموافقة! المستوى الجديد: {lvl}', boardBudgetAdded: 'تمت الموافقة على الميزانية! +{amt}.',
+    boardApprovedLvl: 'تمت الموافقة! المستوى الجديد: {lvl}', boardBudgetAdded: 'تمت الموافقة على الميزانية! +{amt} أضيفت.',
     boardRejectedRep: 'رفضت الإدارة: يلزم {req} سمعة.', boardRejectedBudget: 'رفضت الإدارة: الميزانية غير كافية.', boardRejectedTrust: 'رفضت الإدارة: ثقة الإدارة منخفضة.',
     staffProgramTitle: 'البرنامج التدريبي الأسبوعي للفريق', staffProgramSub: 'التركيز المختار يؤثر على التطور والجاهزية والإصابات.',
     staffSquadTitle: 'الطاقم الفني', staffMarketTitle: 'سوق المدربين',
@@ -2594,7 +2636,6 @@ const EURO_COEFF_MATCH: Record<CupType, { win: number; draw: number; loss: numbe
 };
 const EURO_COEFF_PASS = 2.0;
 const EURO_COEFF_CHAMPION = 4.0;
-
 // ---------- 108 TAKIMLIK SABİT İLK SEZON AVRUPA HAVUZU & ÜLKE KONTENJANLARI ----------
 const SEASON_1_COUNTRY_QUOTAS: Record<string, QuotaEntry> = {
   'İngiltere': { ucl: 5, uel: 3, uecl: 1 },
@@ -2923,7 +2964,7 @@ function defaultSetPiecesForSquad(players: Player[]): SetPieceAssignments {
     .filter((p) => p.pos !== 'KL')
     .sort((a, b) => {
       const aPen = a.pos === 'ST' || a.pos === 'OO' || a.pos === 'SĞK' || a.pos === 'SLK' ? 6 : 0;
-      const bPen = b.pos === 'ST' || b.pos === 'OO' || a.pos === 'SĞK' || a.pos === 'SLK' ? 6 : 0;
+      const bPen = b.pos === 'ST' || b.pos === 'OO' || b.pos === 'SĞK' || b.pos === 'SLK' ? 6 : 0;
       return (b.rating + bPen) - (a.rating + aPen);
     });
   const tallSetPiece = [...players]
@@ -3754,7 +3795,7 @@ const REAL_CLUB_CRESTS: Record<string, RealCrestSpec> = {
   'Lucerne Vierwaldstätter FC': rc('heater', 'split_h', 'none', '#004A99', RC_W, RC_W, { cc: '#004A99' }),
   'Winterthur Eulach SC': rc('shield', 'solid', 'none', '#E30613', RC_W, RC_W, { band: RC_W, cc: RC_W }),
   'Lausanne Lake FC': rc('round', 'split_h', 'none', RC_W, '#004A99', '#004A99', { ring: true, cc: '#004A99' }),
-  'Yverdon Jura FC': rc('shield', 'split_h', 'none', '#00853E', RC_W, RC_W, { cc: '#00853E' }),
+  'Yverdon Jura FC': rc('shield', 'split_h', 'none', RC_00853E, RC_W, RC_W, { cc: '#00853E' }),
   'Thunersee United': rc('shield', 'solid', 'star', '#E30613', RC_W, RC_W, { ec: RC_G, cc: RC_W }),
   'Zagreb Modri FC': rc('round', 'solid', 'none', '#004A99', RC_W, RC_G, { ring: true, cc: RC_W }),
   'Split Bili FC': rc('round', 'checker', 'none', '#E30613', RC_W, '#004A99', { ring: true, cc: '#004A99' }),
@@ -4141,10 +4182,10 @@ function RealCrestEmblemView({ kind, size, color, bg }: { kind: RealCrestEmblem 
   return null;
 }
 
-function RealClubCrest({ spec, code, w, h }: { spec: RealCrestSpec; code: string; w: number; h: number }) {
+function RealClubCrest({ spec, code, w, h, compact = false }: { spec: RealCrestSpec; code: string; w: number; h: number; compact?: boolean }) {
   const { shape, field, p, s, t } = spec;
-  const emblem = spec.emblem || 'none';
-  const top = spec.top || 'none';
+  const emblem = compact ? 'none' : (spec.emblem || 'none');
+  const top = compact ? 'none' : (spec.top || 'none');
   const isDiamond = shape === 'diamond';
 
   let bw = w;
@@ -4174,12 +4215,12 @@ function RealClubCrest({ spec, code, w, h }: { spec: RealCrestSpec; code: string
     radius = { borderTopLeftRadius: Math.round(w * 0.46), borderTopRightRadius: Math.round(w * 0.46), borderBottomLeftRadius: 8, borderBottomRightRadius: 8 };
   }
 
-  const borderW = spec.ring ? Math.max(3, Math.round(bw * 0.1)) : 2;
+  const borderW = compact ? Math.max(2, Math.round(bw * 0.08)) : spec.ring ? Math.max(3, Math.round(bw * 0.1)) : 2;
   const fill = { position: 'absolute' as const, top: 0, left: 0, right: 0, bottom: 0 };
 
   const renderField = () => {
     if (field === 'stripes_v' || field === 'hoops') {
-      const n = 5;
+      const n = compact ? 3 : 5;
       return (
         <View style={[fill, { flexDirection: field === 'stripes_v' ? 'row' : 'column' }]}>
           {Array.from({ length: n }).map((_, i) => (
@@ -4206,9 +4247,9 @@ function RealClubCrest({ spec, code, w, h }: { spec: RealCrestSpec; code: string
       );
     }
     if (field === 'quarters' || field === 'checker') {
-      const n = field === 'quarters' ? 2 : 4;
+      const n = field === 'quarters' || compact ? 2 : 4;
       return (
-        <View style={[fill, { transform: field === 'checker' && !isDiamond ? [{ rotate: '45deg' }, { scale: 1.45 }] : undefined }]}>
+        <View style={[fill, { transform: field === 'checker' && !isDiamond && !compact ? [{ rotate: '45deg' }, { scale: 1.45 }] : undefined }]}>
           {Array.from({ length: n }).map((_, r) => (
             <View key={r} style={{ flex: 1, flexDirection: 'row' }}>
               {Array.from({ length: n }).map((__, c) => (
@@ -4222,15 +4263,15 @@ function RealClubCrest({ spec, code, w, h }: { spec: RealCrestSpec; code: string
     if (field === 'sash') {
       return (
         <View style={[fill, { alignItems: 'center', justifyContent: 'center' }]}>
-          <View style={{ width: bw * 1.8, height: Math.max(5, Math.round(bh * 0.26)), backgroundColor: s, transform: [{ rotate: '-38deg' }] }} />
+          <View style={{ width: bw * 1.8, height: Math.max(4, Math.round(bh * 0.26)), backgroundColor: s, transform: [{ rotate: '-38deg' }] }} />
         </View>
       );
     }
     if (field === 'band_mid') {
       return (
         <View style={[fill, { justifyContent: 'center' }]}>
-          <View style={{ height: Math.max(6, Math.round(bh * 0.34)), backgroundColor: s, justifyContent: 'center' }}>
-            {t.toUpperCase() !== s.toUpperCase() && t.toUpperCase() !== p.toUpperCase() && (
+          <View style={{ height: Math.max(5, Math.round(bh * 0.34)), backgroundColor: s, justifyContent: 'center' }}>
+            {!compact && t.toUpperCase() !== s.toUpperCase() && t.toUpperCase() !== p.toUpperCase() && (
               <View style={{ height: Math.max(1.5, Math.round(bh * 0.06)), backgroundColor: t }} />
             )}
           </View>
@@ -4240,12 +4281,12 @@ function RealClubCrest({ spec, code, w, h }: { spec: RealCrestSpec; code: string
     if (field === 'center_stripe') {
       return (
         <View style={[fill, { alignItems: 'center' }]}>
-          <View style={{ width: Math.max(6, Math.round(bw * 0.34)), height: '100%', backgroundColor: s }} />
+          <View style={{ width: Math.max(5, Math.round(bw * 0.34)), height: '100%', backgroundColor: s }} />
         </View>
       );
     }
     if (field === 'cross') {
-      const cb = Math.max(4, Math.round(bw * 0.22));
+      const cb = Math.max(3, Math.round(bw * 0.22));
       return (
         <View style={[fill, { alignItems: 'center', justifyContent: 'center' }]}>
           <View style={{ position: 'absolute', width: cb, height: '100%', backgroundColor: s }} />
@@ -4266,11 +4307,15 @@ function RealClubCrest({ spec, code, w, h }: { spec: RealCrestSpec; code: string
     return null;
   };
 
-  const bandH = spec.band ? Math.max(8, Math.round(bh * (shape === 'round' ? 0.32 : 0.3))) : 0;
+  const bandH = spec.band ? Math.max(7, Math.round(bh * (shape === 'round' ? 0.32 : 0.3))) : 0;
   const hasEmblem = emblem !== 'none';
   const emSize = Math.round(Math.min(bw, bh) * (hasEmblem && !spec.band ? 0.34 : 0.3));
   const topSize = Math.max(6, Math.round(Math.min(bw, bh) * 0.24));
-  const baseFont = code.length >= 4 ? Math.max(7, Math.round(w * 0.175)) : Math.max(8, Math.round(w * 0.215));
+  const baseFont = compact
+    ? Math.max(8, Math.round(w * 0.26))
+    : code.length >= 4
+      ? Math.max(7, Math.round(w * 0.175))
+      : Math.max(8, Math.round(w * 0.215));
   const codeFont = hasEmblem ? Math.max(6.5, Math.round(baseFont * 0.85)) : baseFont;
 
   const mainBg = p;
@@ -4282,7 +4327,7 @@ function RealClubCrest({ spec, code, w, h }: { spec: RealCrestSpec; code: string
   const shadowClr = rcIsLight(plainCodeColor) ? 'rgba(11, 17, 32, 0.92)' : 'rgba(255, 255, 255, 0.88)';
 
   const codeEl = (onBand: boolean) => {
-    if (spec.bjkTri) {
+    if (spec.bjkTri && !compact) {
       const bjkLetters = (code || 'BJK').slice(0, 3).split('');
       return (
         <View style={{ flexDirection: 'row', width: '100%', alignItems: 'center', justifyContent: 'center' }}>
@@ -4307,7 +4352,7 @@ function RealClubCrest({ spec, code, w, h }: { spec: RealCrestSpec; code: string
       );
     }
 
-    if (onBand && spec.band) {
+    if (onBand && spec.band && !compact) {
       const bandTxtColor = rcContrast(spec.band, [p, t, s, '#FFFFFF']);
       return (
         <Text
@@ -4331,7 +4376,7 @@ function RealClubCrest({ spec, code, w, h }: { spec: RealCrestSpec; code: string
           color: plainCodeColor,
           fontSize: codeFont,
           fontWeight: '900',
-          letterSpacing: 0.45,
+          letterSpacing: compact ? 0.2 : 0.45,
           marginTop: hasEmblem ? 1 : 0,
           textShadowColor: shadowClr,
           textShadowOffset: { width: 0, height: 1 },
@@ -4365,13 +4410,13 @@ function RealClubCrest({ spec, code, w, h }: { spec: RealCrestSpec; code: string
         }}
       >
         {renderField()}
-        {spec.bottomSplit && (
+        {!compact && spec.bottomSplit && (
           <View style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: '48%', flexDirection: 'row' }}>
             <View style={{ flex: 1, backgroundColor: spec.bottomSplit[0] }} />
             <View style={{ flex: 1, backgroundColor: spec.bottomSplit[1] }} />
           </View>
         )}
-        {spec.band && (
+        {!compact && spec.band && (
           <View style={{ position: 'absolute', top: 0, left: 0, right: 0, height: bandH, backgroundColor: spec.band, alignItems: 'center', justifyContent: 'center' }}>
             {!isDiamond && (codeInBand ? codeEl(true) : <RealCrestEmblemView kind={top} size={topSize} color={topColor} bg={spec.band} />)}
           </View>
@@ -4380,18 +4425,18 @@ function RealClubCrest({ spec, code, w, h }: { spec: RealCrestSpec; code: string
           style={{
             ...fill,
             alignItems: 'center',
-            justifyContent: spec.bottomSplit ? 'flex-start' : 'center',
-            paddingTop: spec.bottomSplit ? (spec.band ? bandH + 2 : 3) : (spec.band && !isDiamond ? bandH : 0),
+            justifyContent: !compact && spec.bottomSplit ? 'flex-start' : 'center',
+            paddingTop: !compact && spec.bottomSplit ? (spec.band ? bandH + 2 : 3) : (!compact && spec.band && !isDiamond ? bandH : 0),
             transform: isDiamond ? [{ rotate: '-45deg' }] : undefined,
           }}
         >
-          {(!spec.band || isDiamond) && top !== 'none' && (
+          {!compact && (!spec.band || isDiamond) && top !== 'none' && (
             <View style={{ marginBottom: 1 }}>
               <RealCrestEmblemView kind={top} size={topSize} color={topColor} bg={p} />
             </View>
           )}
           {hasEmblem && <RealCrestEmblemView kind={emblem} size={emSize} color={emblemColor} bg={p} />}
-          {(!codeInBand || isDiamond) && codeEl(false)}
+          {(!codeInBand || isDiamond || compact) && codeEl(false)}
         </View>
       </View>
     </View>
@@ -4454,12 +4499,59 @@ function getTeamShortCode(teamName: string): string {
 function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?: number; leagueId?: string }) {
   const theme = getTeamTheme(teamName, leagueId);
   const code = getTeamShortCode(teamName);
-  const w = Math.max(32, Math.round(size * 1.12));
+  const isCompact = size <= 30;
+  const effectiveSize = isCompact ? Math.max(30, size + 4) : size;
+  const w = Math.max(34, Math.round(effectiveSize * 1.12));
   const h = Math.round(w * 1.12);
 
   if (theme.styleId === 'c64_real_club_crest') {
     const realSpec = getRealClubCrest(teamName);
-    if (realSpec) return <RealClubCrest spec={realSpec} code={code} w={w} h={h} />;
+    if (realSpec) return <RealClubCrest spec={realSpec} code={code} w={w} h={h} compact={isCompact} />;
+  }
+
+  if (isCompact) {
+    const txtColor = rcContrast(theme.primary, [theme.trim, theme.secondary, '#FFFFFF']);
+    const txtShadow = rcIsLight(txtColor) ? 'rgba(11,17,32,0.92)' : 'rgba(255,255,255,0.9)';
+    return (
+      <View style={{ width: Math.round(w * 1.15), height: h, alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+        <View
+          style={{
+            width: w,
+            height: h,
+            borderTopLeftRadius: Math.round(w * 0.16),
+            borderTopRightRadius: Math.round(w * 0.16),
+            borderBottomLeftRadius: Math.round(w * 0.52),
+            borderBottomRightRadius: Math.round(w * 0.52),
+            backgroundColor: theme.primary,
+            borderWidth: 2,
+            borderColor: theme.trim,
+            overflow: 'hidden',
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <View style={{ flex: 1, height: '100%', backgroundColor: theme.primary }} />
+          <View style={{ flex: 1, height: '100%', backgroundColor: theme.secondary }} />
+          <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, alignItems: 'center', justifyContent: 'center' }}>
+            <Text
+              numberOfLines={1}
+              style={{
+                color: txtColor,
+                fontSize: code.length >= 4 ? 8.5 : 10,
+                fontWeight: '900',
+                letterSpacing: 0.3,
+                textShadowColor: txtShadow,
+                textShadowOffset: { width: 0, height: 1 },
+                textShadowRadius: 2,
+              }}
+            >
+              {code}
+            </Text>
+          </View>
+        </View>
+      </View>
+    );
   }
 
   if (theme.styleId === 'c31_mci_crest') {
@@ -5275,7 +5367,7 @@ const mkPlayer = (
     id,
     name: customName ?? `${pick(FIRST)} ${pick(LAST)}`,
     pos: safePos, pos2, rating, age, height, weight, foot, nationKey,
-    form: 5, morale: 70, inj: 0, val: valueOf(rating, age),
+    form: 5, morale: 70, inj: 0, injReason: undefined, injTotalWeeks: undefined, val: valueOf(rating, age),
     goals: 0, assists: 0, apps: 0,
     euGoals: 0, euAssists: 0, euApps: 0,
     cupGoals: 0, cupAssists: 0, cupApps: 0,
@@ -5283,7 +5375,7 @@ const mkPlayer = (
     intlApps: 0, intlGoals: 0, intlAssists: 0, intlMins: 0,
     wage: wageOf(rating),
     contract: contract ?? rnd(1, 4),
-    yellows: 0, reds: 0, susp: 0,
+    yellows: 0, reds: 0, susp: 0, suspReason: undefined, suspTotalMatches: undefined,
     pot: pot ?? (age <= 22 ? clamp(rating + rnd(3, 12), rating, 94) : undefined),
     devProgress: rnd(5, 35),
     forSale: false, forLoan: false, loanStatus: 'none',
@@ -6032,6 +6124,7 @@ const LEAGUES: League[] = [
     secondDiv: t('Toros Kırmızı SK:58|Güneydoğu Mavi SK:57|Kuzey Anadolu SK:57|Batı Karadeniz SK:57'),
   },
 ];
+
 // ---------- 6 ÜST/ALT LİG ÇİFTİNİN VERİ BANKASI PUAN DURUMUNA GÖRE YÜKSELME / DÜŞME GEÇİŞİ ----------
 function getPairedSixLeague(leagueId: string): { topLeague: League; bottomLeague: League } | null {
   for (const [topId, botId] of SIX_LEAGUE_PAIRS) {
@@ -6513,7 +6606,6 @@ function advanceWorldLeaguesWeek(
 
   return next;
 }
-
 // ---------- GERÇEK FORMATTA DÜNYA KUPASI (48 TAKIM) & AVRUPA ŞAMPİYONASI (24 TAKIM) ----------
 const NATIONS_POOL: NationTeam[] = [
   { id: 'nat-esp', countryKey: 'İspanya', flag: '🇪🇸', rating: 89, confed: 'UEFA' },
@@ -7735,7 +7827,7 @@ function StandingsTable({
                 onPress={() => onSelectTeam && onSelectTeam(r.teamId)}
                 style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 7, marginRight: 6, minWidth: 150 }}
               >
-                <TeamShield teamName={r.name} size={24} leagueId={leagueId} />
+                <TeamShield teamName={r.name} size={26} leagueId={leagueId} />
                 <Text style={[s.text, { flex: 1, fontSize: 13, fontWeight: isMe ? '800' : '600' }]} numberOfLines={1}>
                   {r.name}
                 </Text>
@@ -7755,7 +7847,6 @@ function StandingsTable({
     </ScrollView>
   );
 }
-
 function DataBankView({
   g,
   me,
@@ -8500,6 +8591,9 @@ function hydratePlayer(p: any): Player {
     ? p.nationKey.trim()
     : defaultNationForSeed(seedKey);
 
+  const injVal = p?.inj ?? 0;
+  const suspVal = p?.susp ?? 0;
+
   return {
     ...p,
     pos, pos2, height, weight, foot, nationKey,
@@ -8520,10 +8614,14 @@ function hydratePlayer(p: any): Player {
     intlApps: p?.intlApps ?? 0, intlGoals: p?.intlGoals ?? 0, intlAssists: p?.intlAssists ?? 0, intlMins: p?.intlMins ?? 0,
     wage: p?.wage ?? wageOf(rating),
     contract: p?.contract ?? rnd(1, 3),
-    yellows: p?.yellows ?? 0, reds: p?.reds ?? 0, susp: p?.susp ?? 0,
+    yellows: p?.yellows ?? 0, reds: p?.reds ?? 0, susp: suspVal,
+    inj: injVal,
+    injReason: injVal > 0 ? (typeof p?.injReason === 'string' && p.injReason ? p.injReason : rollInjuryReason(injVal, 'tr')) : undefined,
+    injTotalWeeks: injVal > 0 ? (typeof p?.injTotalWeeks === 'number' ? Math.max(injVal, p.injTotalWeeks) : injVal) : undefined,
+    suspReason: suspVal > 0 ? (typeof p?.suspReason === 'string' && p.suspReason ? p.suspReason : 'Kart Cezası') : undefined,
+    suspTotalMatches: suspVal > 0 ? (typeof p?.suspTotalMatches === 'number' ? Math.max(suspVal, p.suspTotalMatches) : suspVal) : undefined,
   };
 }
-
 function hydrateSetPieces(raw: any, players: Player[]): SetPieceAssignments {
   const base = defaultSetPiecesForSquad(players);
   if (!raw || typeof raw !== 'object') return base;
@@ -9102,27 +9200,46 @@ function applyCardOutcome(
   isMyTeam: boolean,
   news: string[],
   lang: LangCode = 'tr'
-): { yellows: number; reds: number; susp: number } {
-  if (p.susp > 0) return { yellows: p.yellows, reds: p.reds, susp: p.susp - 1 };
+): { yellows: number; reds: number; susp: number; suspReason?: string; suspTotalMatches?: number } {
+  if (p.susp > 0) {
+    const rem = p.susp - 1;
+    return {
+      yellows: p.yellows,
+      reds: p.reds,
+      susp: rem,
+      suspReason: rem > 0 ? p.suspReason : undefined,
+      suspTotalMatches: rem > 0 ? (p.suspTotalMatches ?? p.susp) : undefined,
+    };
+  }
   const addY = yellowMap.get(p.id) || 0;
   const redKind = redMap.get(p.id);
   const nextYellows = p.yellows + addY;
   let nextReds = p.reds;
   let nextSusp = 0;
+  let suspReason: string | undefined;
 
   if (addY > 0 && Math.floor(nextYellows / 4) > Math.floor(p.yellows / 4)) {
     nextSusp += 1;
+    suspReason = lang === 'tr' ? '4 Sarı Kart Cezası' : '4 Yellow Cards Ban';
     if (isMyTeam) news.push(tNews(lang, 'susp', { player: p.name }));
   }
   if (redKind) {
     const ban = redKind === 'direct' ? 2 : 1;
     nextReds += 1;
     nextSusp += ban;
+    suspReason = redKind === 'direct'
+      ? (lang === 'tr' ? 'Direkt Kırmızı Kart' : 'Straight Red Card')
+      : (lang === 'tr' ? 'Çift Sarıdan Kırmızı Kart' : 'Second Yellow Red Card');
     if (isMyTeam) news.push(tNews(lang, 'red', { player: p.name, ban }));
   }
-  return { yellows: nextYellows, reds: nextReds, susp: nextSusp };
+  return {
+    yellows: nextYellows,
+    reds: nextReds,
+    susp: nextSusp,
+    suspReason: nextSusp > 0 ? suspReason : undefined,
+    suspTotalMatches: nextSusp > 0 ? nextSusp : undefined,
+  };
 }
-
 function tickLoanPlayer(
   p: Player,
   news: string[],
@@ -9988,6 +10105,7 @@ function Live({ session, lang = 'tr', onComplete }: { session: LiveSession; lang
 }
 
 type Tab =
+  | 'anasayfa'
   | 'lig'
   | 'avrupa'
   | 'ulusal'
@@ -10014,6 +10132,7 @@ function Home() {
   const [saveToast, setSaveToast] = useState('');
   const [driveStatus, setDriveStatus] = useState<string>('');
   const [syncingDrive, setSyncingDrive] = useState<boolean>(false);
+  const [newCareerLoading, setNewCareerLoading] = useState<boolean>(false);
   const [newspaper, setNewspaper] = useState<NewspaperIssue | null>(null);
   const [queuedLive, setQueuedLive] = useState<LiveSession | null>(null);
 
@@ -10021,7 +10140,7 @@ function Home() {
   const [showPendingSquad, setShowPendingSquad] = useState<boolean>(false);
 
   const [loaded, setLoaded] = useState(false);
-  const [tab, setTab] = useState<Tab>('lig');
+  const [tab, setTab] = useState<Tab>('anasayfa');
   const [leagueSection, setLeagueSection] = useState<LeagueSection>('tablo');
   const [euroSection, setEuroSection] = useState<EuroSection>('kupa');
   const [cupSection, setCupSection] = useState<CupSection>('kupa');
@@ -10044,6 +10163,7 @@ function Home() {
 
   const [inspectTeamId, setInspectTeamId] = useState<string | null>(null);
   const [analysisTeamId, setAnalysisTeamId] = useState<string | null>(null);
+  const [inspectedFixtureMatch, setInspectedFixtureMatch] = useState<{ match: Match; compLabel: string; compColor: string } | null>(null);
   const [offerModal, setOfferModal] = useState<{
     teamId: string;
     teamName: string;
@@ -10076,7 +10196,7 @@ function Home() {
     }, 100);
   };
 
-  const syncDriveSquads = async (showFeedback = false) => {
+  const syncDriveSquads = async (showFeedback = false): Promise<number> => {
     if (showFeedback) {
       setSyncingDrive(true);
       setDriveStatus('Drive (Kadrolar)...');
@@ -10086,9 +10206,11 @@ function Home() {
       if (Object.keys(result.squads).length > 0) {
         DYNAMIC_DRIVE_SQUADS = result.squads;
         await AsyncStorage.setItem(DRIVE_SQUADS_CACHE_KEY, JSON.stringify(result.squads));
+        const count = Object.keys(result.squads).length;
         if (showFeedback) {
-          setDriveStatus(`Drive ✓ (${result.loadedFiles}/${DRIVE_SQUAD_FILES.length} • ${Object.keys(result.squads).length})`);
+          setDriveStatus(`Drive ✓ (${result.loadedFiles}/${DRIVE_SQUAD_FILES.length} • ${count})`);
         }
+        return count;
       } else if (showFeedback) {
         setDriveStatus(`Drive: ${Object.keys(DYNAMIC_DRIVE_SQUADS).length}`);
       }
@@ -10101,6 +10223,7 @@ function Home() {
         setSyncingDrive(false);
       }
     }
+    return Object.keys(DYNAMIC_DRIVE_SQUADS).length;
   };
 
   const loadSlotSummaries = async () => {
@@ -10214,7 +10337,7 @@ function Home() {
     return () => clearTimeout(id);
   }, [g, loaded, screen, activeSlot]);
 
-  const openNewInSlot = (slot: number) => {
+  const openNewInSlot = async (slot: number) => {
     setConfirmDel(null);
     setPendingSelect(null);
     setShowPendingSquad(false);
@@ -10226,23 +10349,28 @@ function Home() {
     setDetailId(null);
     setInspectTeamId(null);
     setAnalysisTeamId(null);
+    setInspectedFixtureMatch(null);
     setOfferModal(null);
     setSearchQuery('');
     setAllVisibleLimit(120);
-    setTab('lig');
+    setTab('anasayfa');
     setLeagueSection('tablo');
     setEuroSection('kupa');
     setCupSection('kupa');
     setPlanSection('formasyon');
     setHint('');
     setMsg('');
+    setNewCareerLoading(true);
     setScreen('play');
+    await syncDriveSquads(false);
+    setNewCareerLoading(false);
   };
 
   const loadSlot = async (slot: number) => {
     setConfirmDel(null);
     setPendingSelect(null);
     setShowPendingSquad(false);
+    setNewCareerLoading(false);
     try {
       const raw = await AsyncStorage.getItem(SLOT_KEYS[slot]);
       if (!raw) return;
@@ -10258,10 +10386,11 @@ function Home() {
       setDetailId(null);
       setInspectTeamId(null);
       setAnalysisTeamId(null);
+      setInspectedFixtureMatch(null);
       setOfferModal(null);
       setSearchQuery('');
       setAllVisibleLimit(120);
-      setTab('lig');
+      setTab('anasayfa');
       setLeagueSection('tablo');
       setEuroSection('kupa');
       setCupSection('kupa');
@@ -10286,12 +10415,14 @@ function Home() {
     }
     setPendingSelect(null);
     setShowPendingSquad(false);
+    setNewCareerLoading(false);
     setLive(null);
     setQueuedLive(null);
     setNewspaper(null);
     setDetailId(null);
     setInspectTeamId(null);
     setAnalysisTeamId(null);
+    setInspectedFixtureMatch(null);
     setOfferModal(null);
     setHint('');
     setMsg('');
@@ -10305,7 +10436,6 @@ function Home() {
     setSaveToast(`${trText(lang, 'slotWord')} ${activeSlot + 1} ✓`);
     setTimeout(() => setSaveToast(''), 1800);
   };
-
   const startGame = (
     leagueId: string,
     index: number,
@@ -10436,7 +10566,7 @@ function Home() {
 
       setG(freshGame);
       setAllVisibleLimit(120);
-      setTab('lig');
+      setTab('anasayfa');
       setLeagueSection('tablo');
       setPlanSection('formasyon');
       setHint('');
@@ -10527,11 +10657,17 @@ function Home() {
       const step = simulateIntlBreakWindow(curCycle, meNow, leagueObj.country, prev.season, prev.week, lang);
       const teams = prev.teams.map((tm) => {
         if (tm.id === meNow.id) {
-          const healed = step.updatedPlayers.map((p) => ({ ...p, inj: p.inj > 0 ? p.inj - 1 : 0 }));
+          const healed = step.updatedPlayers.map((p) => {
+            const nextInj = p.inj > 0 ? p.inj - 1 : 0;
+            return { ...p, inj: nextInj, injReason: nextInj > 0 ? p.injReason : undefined, injTotalWeeks: nextInj > 0 ? p.injTotalWeeks : undefined };
+          });
           const nextXi = buildXI(healed, tm.formation, tm.xi);
           return { ...tm, players: healed, xi: nextXi };
         }
-        const healedOpp = tm.players.map((p) => ({ ...p, inj: p.inj > 0 ? p.inj - 1 : 0 }));
+        const healedOpp = tm.players.map((p) => {
+          const nextInj = p.inj > 0 ? p.inj - 1 : 0;
+          return { ...p, inj: nextInj, injReason: nextInj > 0 ? p.injReason : undefined, injTotalWeeks: nextInj > 0 ? p.injTotalWeeks : undefined };
+        });
         return { ...tm, players: healedOpp, xi: buildXI(healedOpp, tm.formation, tm.xi) };
       });
 
@@ -10566,7 +10702,13 @@ function Home() {
         const nextPlayers: Player[] = [];
 
         for (const p of tm.players) {
-          const healed: Player = { ...p, inj: p.inj > 0 ? p.inj - 1 : 0 };
+          const nextInj = p.inj > 0 ? p.inj - 1 : 0;
+          const healed: Player = {
+            ...p,
+            inj: nextInj,
+            injReason: nextInj > 0 ? p.injReason : undefined,
+            injTotalWeeks: nextInj > 0 ? p.injTotalWeeks : undefined,
+          };
           if (isMe && (healed.loanStatus === 'loaned_out' || healed.loanStatus === 'loaned_in')) {
             const ticked = tickLoanPlayer(
               healed,
@@ -10953,13 +11095,20 @@ function Home() {
       if (p.inj > 0) return { ...p, ...cardRes };
       const gl = goalMap.get(p.id) || 0, as = assistMap.get(p.id) || 0, played = playedSet.has(p.id);
       let { form, morale, inj } = p;
+      let injReason = p.injReason;
+      let injTotalWeeks = p.injTotalWeeks;
       if (played) {
         form += (myResult === 'W' ? 0.4 : myResult === 'L' ? -0.4 : 0) + gl * 0.5 + as * 0.3;
         morale += myResult === 'W' ? 3 : myResult === 'L' ? -2 : 0;
-        if (Math.random() < 0.02) { inj = rnd(1, 4); news.push(tNews(lang, 'injury', { player: p.name, weeks: inj })); }
+        if (Math.random() < 0.02) {
+          inj = rnd(1, 4);
+          injReason = rollInjuryReason(inj, lang);
+          injTotalWeeks = inj;
+          news.push(tNews(lang, 'injury', { player: p.name, weeks: inj }));
+        }
       }
       return {
-        ...p, ...cardRes, form: clamp(form, 1, 10), morale: clamp(morale, 40, 100), inj,
+        ...p, ...cardRes, form: clamp(form, 1, 10), morale: clamp(morale, 40, 100), inj, injReason, injTotalWeeks,
         euGoals: p.euGoals + gl, euAssists: p.euAssists + as, euApps: p.euApps + (played ? 1 : 0),
         cGoals: p.cGoals + gl, cAssists: p.cAssists + as, cApps: p.cApps + (played ? 1 : 0),
       };
@@ -11089,15 +11238,22 @@ function Home() {
       const cardRes = applyCardOutcome(pl, yellowMap, redMap, true, news, lang);
       if (pl.inj > 0) return { ...pl, ...cardRes };
       let { form, morale, inj } = pl;
+      let injReason = pl.injReason;
+      let injTotalWeeks = pl.injTotalWeeks;
       if (played) {
         form += (won ? 0.4 : -0.3) + gl * 0.5 + as * 0.3;
         morale += won ? 3 : -2;
-        if (Math.random() < 0.02) { inj = rnd(1, 3); news.push(tNews(lang, 'injury', { player: pl.name, weeks: inj })); }
+        if (Math.random() < 0.02) {
+          inj = rnd(1, 3);
+          injReason = rollInjuryReason(inj, lang);
+          injTotalWeeks = inj;
+          news.push(tNews(lang, 'injury', { player: pl.name, weeks: inj }));
+        }
       }
       return {
-        ...pl, ...cardRes, form: clamp(form, 1, 10), morale: clamp(morale, 40, 100), inj,
+        ...pl, ...cardRes, form: clamp(form, 1, 10), morale: clamp(morale, 40, 100), inj, injReason, injTotalWeeks,
         cupGoals: pl.cupGoals + gl, cupAssists: pl.cupAssists + as, cupApps: pl.cupApps + (played ? 1 : 0),
-        cGoals: pl.cGoals + gl, cAssists: pl.cAssists + as, cApps: pl.cApps + (played ? 1 : 0),
+        cGoals: p.cGoals + gl, cAssists: p.cAssists + as, cApps: p.cApps + (played ? 1 : 0),
       };
     };
 
@@ -11215,23 +11371,31 @@ function Home() {
         }
         const cardRes = applyCardOutcome(cur, yellowMap, redMap, isMe, news, lang);
         let { form, morale, inj } = cur;
+        let injReason = cur.injReason;
+        let injTotalWeeks = cur.injTotalWeeks;
         const gl = goalMap.get(cur.id) || 0, as = assistMap.get(cur.id) || 0;
         const played = isMe ? myPlayed.has(cur.id) : tm.xi.includes(cur.id);
         if (inj > 0) {
           const fastHeal = isMe && (trMeta.focus === 'Kondisyon' || fitStars >= 4) && Math.random() < 0.25 ? 2 : 1;
           inj = Math.max(0, inj - fastHeal);
+          if (inj === 0) { injReason = undefined; injTotalWeeks = undefined; }
         } else if (played) {
           form += (r === 'W' ? 0.5 : r === 'L' ? -0.5 : 0) + gl * 0.5 + as * 0.3 + (isMe ? trMeta.formDelta : 0);
           morale += r === 'W' ? 3 : r === 'L' ? -3 : 0;
           const injProb = 0.03 * (isMe ? trMeta.injRisk * (1 - fitStars * 0.05) : 1);
-          if (Math.random() < injProb) { inj = rnd(1, 6); if (isMe) news.push(tNews(lang, 'injury', { player: cur.name, weeks: inj })); }
+          if (Math.random() < injProb) {
+            inj = rnd(1, 6);
+            injReason = rollInjuryReason(inj, lang);
+            injTotalWeeks = inj;
+            if (isMe) news.push(tNews(lang, 'injury', { player: cur.name, weeks: inj }));
+          }
         } else {
           form += (5 - form) * 0.3 + (isMe ? trMeta.formDelta * 0.5 : 0);
           morale -= 1;
         }
 
         let updated: Player = {
-          ...cur, ...cardRes, form: clamp(form, 1, 10), morale: clamp(morale, 40, 100), inj,
+          ...cur, ...cardRes, form: clamp(form, 1, 10), morale: clamp(morale, 40, 100), inj, injReason, injTotalWeeks,
           goals: cur.goals + gl, assists: cur.assists + as, apps: cur.apps + (played ? 1 : 0),
           cGoals: cur.cGoals + gl, cAssists: cur.cAssists + as, cApps: cur.cApps + (played ? 1 : 0),
         };
@@ -11567,7 +11731,8 @@ function Home() {
           const nextContract = isMe ? Math.max(1, p.contract - 1) : p.contract <= 1 ? rnd(2, 4) : p.contract - 1;
           return {
             ...p, age, rating, devProgress: +clamp(prog, 0, 99.9).toFixed(2),
-            form: 5, morale: 70, inj: 0, yellows: 0, reds: 0, susp: 0,
+            form: 5, morale: 70, inj: 0, injReason: undefined, injTotalWeeks: undefined,
+            yellows: 0, reds: 0, susp: 0, suspReason: undefined, suspTotalMatches: undefined,
             goals: 0, assists: 0, apps: 0, euGoals: 0, euAssists: 0, euApps: 0, cupGoals: 0, cupAssists: 0, cupApps: 0,
             val: valueOf(rating, age), wage: isMe ? p.wage : wageOf(rating), contract: nextContract,
             retiring, forSale: false, forLoan: false, sellLockSeason: undefined,
@@ -11775,7 +11940,7 @@ function Home() {
     const readyNewSeason = applyAgreedFutureTransfers(baseNewSeason, 'summer').game;
     setG(readyNewSeason);
     setDetailId(null);
-    setTab('lig');
+    setTab('anasayfa');
     setLeagueSection('tablo');
     if (activeSlot !== null) {
       void saveToSlot(activeSlot, readyNewSeason);
@@ -12023,7 +12188,7 @@ function Home() {
                       <Text style={s.title}>{trText(lang, 'slotWord')} {idx + 1}</Text>
                       <Text style={s.dim}>{trText(lang, 'emptySlot')}</Text>
                     </View>
-                    <Pressable onPress={() => openNewInSlot(idx)} style={[s.mini, { paddingHorizontal: 14, paddingVertical: 9 }]}>
+                    <Pressable onPress={() => void openNewInSlot(idx)} style={[s.mini, { paddingHorizontal: 14, paddingVertical: 9 }]}>
                       <Text style={s.miniText}>{trText(lang, 'newCareer')}</Text>
                     </Pressable>
                   </View>
@@ -12075,6 +12240,18 @@ function Home() {
             );
           })}
         </ScrollView>
+      </SafeAreaView>
+    );
+  }
+
+  if (newCareerLoading) {
+    return (
+      <SafeAreaView style={[s.root, { justifyContent: 'center', alignItems: 'center', padding: 24 }]}>
+        <ActivityIndicator size="large" color={C.accent} />
+        <Text style={[s.title, { fontSize: 18, marginTop: 14, color: C.accent }]}>{trText(lang, 'loadingSquads')}</Text>
+        <Text style={[s.dim, { marginTop: 6, textAlign: 'center' }]}>
+          {DRIVE_SQUAD_FILES.length} • {Object.keys(DYNAMIC_DRIVE_SQUADS).length}
+        </Text>
       </SafeAreaView>
     );
   }
@@ -12767,7 +12944,6 @@ function Home() {
   const activeOffers = g.offers.filter((o) => me.players.some((p) => p.id === o.playerId && !p.retiring && p.loanStatus === 'none'));
   const euroLeagueStandings = g.euro ? euroLeagueTable(g.euro, [me, ...g.teams]) : [];
   const inRelZone = pos > table.length - league.rel;
-  const lateSeason = g.week >= totalWeeks - 6;
 
   type UnifiedFixture = {
     key: string;
@@ -12812,10 +12988,12 @@ function Home() {
     return list.sort((a, b) => a.week - b.week || a.order - b.order);
   })();
 
-  const squadAlertCount = retiringPlayers.length + (lateSeason ? expiringPlayers.length : 0);
+  const absentPlayers = me.players.filter((p) => p.inj > 0 || p.susp > 0);
+  const squadAlertCount = retiringPlayers.length + absentPlayers.length;
   const academyAlertCount = pendingAge20List.length;
 
   const tabs: [Tab, string][] = [
+    ['anasayfa', trText(lang, 'tabHome')],
     ['lig', trText(lang, 'tabLeague')],
     ['avrupa', trText(lang, 'tabEuro')],
     ['ulusal', trText(lang, 'tabCup')],
@@ -12853,9 +13031,12 @@ function Home() {
                       <Text style={[s.title, { fontSize: 20, marginTop: 2 }]}>{detailPlayer.name}</Text>
                       <Text style={s.dim}>
                         {detailPlayer.age}y {detailPlayer.pot && detailPlayer.age <= 24 ? `• ${trText(lang, 'acadPotLabel')} ${detailPlayer.pot}` : ''}
-                        {detailPlayer.inj > 0 ? ` • ${trText(lang, 'statInj')} ${detailPlayer.inj}${wkU}` : ''}
-                        {detailPlayer.susp > 0 ? ` • ${trText(lang, 'statBan')} ${detailPlayer.susp}` : ''}
                       </Text>
+                      {getPlayerAbsenceSummary(detailPlayer, lang, wkU) && (
+                        <Text style={{ color: C.warn, fontSize: 12, fontWeight: '800', marginTop: 4 }}>
+                          {getPlayerAbsenceSummary(detailPlayer, lang, wkU)}
+                        </Text>
+                      )}
                       <Text style={[s.dim, { marginTop: 4 }]}>
                         {detailPlayer.height || 180}cm • {detailPlayer.weight || 75}kg • {tFoot(lang, detailPlayer.foot)} • {detailNat.flag} {tCountryName(lang, detailNat.countryKey)}
                       </Text>
@@ -12932,6 +13113,66 @@ function Home() {
                     </>
                   )}
                   <Btn ghost label="X" onPress={() => setDetailId(null)} />
+                </ScrollView>
+              </Pressable>
+            )}
+          </Pressable>
+        </Modal>
+
+        {/* FİKSTÜR MAÇ VERİLERİ (GOLLER & KARTLAR) MODALI */}
+        <Modal visible={!!inspectedFixtureMatch} transparent animationType="fade" onRequestClose={() => setInspectedFixtureMatch(null)}>
+          <Pressable style={s.modalBg} onPress={() => setInspectedFixtureMatch(null)}>
+            {inspectedFixtureMatch && (
+              <Pressable style={[s.modalCard, { maxHeight: '86%' }]} onPress={() => {}}>
+                <ScrollView>
+                  <Text style={{ color: inspectedFixtureMatch.compColor, fontSize: 12, fontWeight: '800', marginBottom: 4 }}>
+                    {inspectedFixtureMatch.compLabel} • {trText(lang, 'fixWeekShort')}{inspectedFixtureMatch.match.week + 1}
+                  </Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 4 }}>
+                    <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <TeamShield teamName={nameOf(inspectedFixtureMatch.match.home)} size={32} leagueId={league.id} />
+                      <Text style={[s.title, { flex: 1, fontSize: 14 }]} numberOfLines={2}>{nameOf(inspectedFixtureMatch.match.home)}</Text>
+                    </View>
+                    <Text style={{ color: C.accent, fontSize: 22, fontWeight: '900' }}>
+                      {inspectedFixtureMatch.match.hg !== undefined && inspectedFixtureMatch.match.ag !== undefined
+                        ? `${inspectedFixtureMatch.match.hg} - ${inspectedFixtureMatch.match.ag}`
+                        : 'vs'}
+                    </Text>
+                    <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 6 }}>
+                      <Text style={[s.title, { flex: 1, fontSize: 14, textAlign: 'right' }]} numberOfLines={2}>{nameOf(inspectedFixtureMatch.match.away)}</Text>
+                      <TeamShield teamName={nameOf(inspectedFixtureMatch.match.away)} size={32} leagueId={league.id} />
+                    </View>
+                  </View>
+
+                  {inspectedFixtureMatch.match.penH !== undefined && inspectedFixtureMatch.match.penA !== undefined && (
+                    <Text style={[s.dim, { textAlign: 'center', marginTop: 4, color: C.accent, fontWeight: '700' }]}>
+                      Pen: {inspectedFixtureMatch.match.penH} - {inspectedFixtureMatch.match.penA}
+                    </Text>
+                  )}
+
+                  <View style={[s.card, { marginHorizontal: 0, marginTop: 12, backgroundColor: C.bg }]}>
+                    {(() => {
+                      const evs = (inspectedFixtureMatch.match.events || []).filter((e) => e.kind === 'goal' || e.kind === 'yellow' || e.kind === 'red');
+                      if (evs.length === 0) {
+                        return <Text style={s.dim}>-</Text>;
+                      }
+                      return evs.map((ev, i) => {
+                        const sideName = ev.team === 'home' ? nameOf(inspectedFixtureMatch.match.home) : nameOf(inspectedFixtureMatch.match.away);
+                        const icon = ev.kind === 'goal' ? '⚽' : ev.kind === 'red' ? '🟥' : '🟨';
+                        const extraTxt = ev.kind === 'goal' && ev.assist ? ` (${ev.assist})` : '';
+                        return (
+                          <View key={i} style={[s.row, { paddingVertical: 6 }]}>
+                            <Text style={{ width: 38, color: C.accent, fontWeight: '800', fontSize: 12 }}>{ev.minute}'</Text>
+                            <Text style={{ fontSize: 14, marginRight: 6 }}>{icon}</Text>
+                            <Text style={[s.text, { flex: 1, fontSize: 13, fontWeight: ev.kind === 'goal' ? '800' : '600' }]} numberOfLines={2}>
+                              {ev.player}{extraTxt} <Text style={s.dim}>({sideName})</Text>
+                            </Text>
+                          </View>
+                        );
+                      });
+                    })()}
+                  </View>
+                  <Btn ghost label="X" onPress={() => setInspectedFixtureMatch(null)} />
                 </ScrollView>
               </Pressable>
             )}
@@ -13023,7 +13264,10 @@ function Home() {
             {offerModal && (
               <Pressable style={s.modalCard} onPress={() => {}}>
                 <Text style={[s.title, { fontSize: 19 }]}>{offerModal.player.name}</Text>
-                <Text style={s.dim}>{offerModal.teamName} • {tPos(lang, offerModal.player.pos)} • {offerModal.player.rating} • {fmt(offerModal.player.val)}</Text>
+                <Text style={s.dim}>{offerModal.teamName} • {tPos(lang, offerModal.player.pos)} • OVR {offerModal.player.rating} • {tFoot(lang, offerModal.player.foot)}</Text>
+                <Text style={[s.dim, { marginTop: 4, color: C.text }]}>
+                  {fmt(me.budget)} • {fmt(offerModal.player.val)} • {offerModal.player.contract}Y • {fmtWage(offerModal.player.wage || wageOf(offerModal.player.rating), lang)}/{wkU}
+                </Text>
 
                 {offerModal.step === 'club_offer' ? (
                   <>
@@ -13031,6 +13275,18 @@ function Home() {
                       <Chip label={trText(lang, 'trSale')} on={offerModal.mode === 'buy'} onPress={() => switchOfferMode('buy')} />
                       <Chip label={trText(lang, 'trLoan')} on={offerModal.mode === 'loan'} onPress={() => switchOfferMode('loan')} />
                     </View>
+                    {offerModal.mode === 'loan' && (
+                      <View style={[s.chipWrap, { marginTop: 10 }]}>
+                        {[12, 16, 20].map((wks) => (
+                          <Chip
+                            key={wks}
+                            label={`${wks} ${wkU}`}
+                            on={offerModal.loanWeeks === wks}
+                            onPress={() => setOfferModal({ ...offerModal, loanWeeks: wks })}
+                          />
+                        ))}
+                      </View>
+                    )}
                     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14 }}>
                       <Pressable onPress={() => { setOfferFeedback(''); setOfferAmount((v) => Math.max(0.2, +(v - 0.5).toFixed(1))); }} style={[s.miniGhost, { paddingHorizontal: 16, paddingVertical: 10 }]}>
                         <Text style={[s.text, { fontWeight: '800' }]}>-0.5</Text>
@@ -13113,99 +13369,110 @@ function Home() {
             </View>
           </View>
 
-          <View style={s.card}>
-            {finished ? (
-              <>
-                <Text style={s.title}>S{g.season} • 🏆 {table[0]?.name || me.name}</Text>
-                <Text style={[s.dim, { marginTop: 4 }]}>#{pos} ({exp})</Text>
-                <Btn label={inRelZone ? `S${g.season}` : `${me.name} • S${g.season + 1}`} onPress={newSeason} />
-              </>
-            ) : inIntlBreak ? (
-              <>
-                <Text style={[s.title, { color: '#FACC15' }]}>🌍 {trText(lang, 'intlBreakBanner')}</Text>
-                <Text style={[s.dim, { marginTop: 4 }]}>{trText(lang, 'intlBreakDesc')}</Text>
-                <Btn label={trText(lang, 'intlBreakPlayBtn')} color="#FACC15" onPress={playIntlBreak} />
-              </>
-            ) : inBreak ? (
-              <>
-                <Text style={[s.title, { color: C.good }]}>{tw.label}</Text>
-                <Text style={[s.dim, { marginTop: 4 }]}>{tw.detail}</Text>
-                <Btn label={trText(lang, 'advanceBreakBtn')} color={C.good} onPress={advanceBreakWeek} />
-              </>
-            ) : pendingEuro && euroOpp && g.euro ? (
-              <>
-                <Text style={[s.dim, { color: CUP_META[g.euro.cup].color, fontWeight: '700' }]}>{tCupName(lang, g.euro.cup)} • {pendingEuro.stage}</Text>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 }}>
-                  <TeamShield teamName={nameOf(pendingEuro.home)} size={28} />
-                  <Text style={[s.title, { flex: 1, fontSize: 16 }]} numberOfLines={1}>{nameOf(pendingEuro.home)} - {nameOf(pendingEuro.away)}</Text>
-                  <TeamShield teamName={nameOf(pendingEuro.away)} size={28} />
-                </View>
-                <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
-                  <View style={{ flex: 1 }}>
-                    <Pressable onPress={() => currentMatchOppId && setAnalysisTeamId(currentMatchOppId)} style={[s.miniGhost, { alignItems: 'center', paddingVertical: 12 }]}>
-                      <Text style={[s.text, { fontWeight: '700', fontSize: 14 }]}>{trText(lang, 'oppAnalysis')}</Text>
-                    </Pressable>
+          {tab === 'anasayfa' && (
+            <View style={[s.card, { borderColor: C.accent, padding: 18 }]}>
+              {finished ? (
+                <>
+                  <Text style={[s.title, { fontSize: 20 }]}>S{g.season} • 🏆 {table[0]?.name || me.name}</Text>
+                  <Text style={[s.dim, { marginTop: 4, fontSize: 14 }]}>#{pos} ({exp})</Text>
+                  <Btn label={inRelZone ? `S${g.season}` : `${me.name} • S${g.season + 1}`} onPress={newSeason} />
+                </>
+              ) : inIntlBreak ? (
+                <>
+                  <Text style={[s.title, { fontSize: 20, color: '#FACC15' }]}>🌍 {trText(lang, 'intlBreakBanner')}</Text>
+                  <Text style={[s.dim, { marginTop: 6, fontSize: 14 }]}>{trText(lang, 'intlBreakDesc')}</Text>
+                  <Btn label={trText(lang, 'intlBreakPlayBtn')} color="#FACC15" onPress={playIntlBreak} />
+                </>
+              ) : inBreak ? (
+                <>
+                  <Text style={[s.title, { fontSize: 20, color: C.good }]}>{tw.label}</Text>
+                  <Text style={[s.dim, { marginTop: 6, fontSize: 14 }]}>{tw.detail}</Text>
+                  <Btn label={trText(lang, 'advanceBreakBtn')} color={C.good} onPress={advanceBreakWeek} />
+                </>
+              ) : pendingEuro && euroOpp && g.euro ? (
+                <>
+                  <Text style={[s.dim, { color: CUP_META[g.euro.cup].color, fontWeight: '800', fontSize: 13 }]}>{tCupName(lang, g.euro.cup)} • {pendingEuro.stage}</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10 }}>
+                    <TeamShield teamName={nameOf(pendingEuro.home)} size={42} />
+                    <Text style={[s.title, { flex: 1, fontSize: 18 }]} numberOfLines={2}>{nameOf(pendingEuro.home)} - {nameOf(pendingEuro.away)}</Text>
+                    <TeamShield teamName={nameOf(pendingEuro.away)} size={42} />
                   </View>
-                  <View style={{ flex: 1.5 }}>
-                    <Pressable onPress={startEuroLive} style={[s.btn, { marginTop: 0, backgroundColor: CUP_META[g.euro.cup].color }]}>
-                      <Text style={s.btnText}>{trText(lang, 'playCup')}</Text>
-                    </Pressable>
-                  </View>
-                </View>
-              </>
-            ) : pendingCup && cupOpp && g.cup ? (
-              <>
-                <Text style={[s.dim, { color: DOM_COLOR, fontWeight: '700' }]}>{tLeagueCupName(lang, league)} • {pendingCup.stage}</Text>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 }}>
-                  <TeamShield teamName={nameOf(pendingCup.home)} size={28} leagueId={league.id} />
-                  <Text style={[s.title, { flex: 1, fontSize: 16 }]} numberOfLines={1}>{nameOf(pendingCup.home)} - {nameOf(pendingCup.away)}</Text>
-                  <TeamShield teamName={nameOf(pendingCup.away)} size={28} leagueId={league.id} />
-                </View>
-                <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
-                  <View style={{ flex: 1 }}>
-                    <Pressable onPress={() => currentMatchOppId && setAnalysisTeamId(currentMatchOppId)} style={[s.miniGhost, { alignItems: 'center', paddingVertical: 12 }]}>
-                      <Text style={[s.text, { fontWeight: '700', fontSize: 14 }]}>{trText(lang, 'oppAnalysis')}</Text>
-                    </Pressable>
-                  </View>
-                  <View style={{ flex: 1.5 }}>
-                    <Pressable onPress={startCupLive} style={[s.btn, { marginTop: 0, backgroundColor: DOM_COLOR }]}>
-                      <Text style={s.btnText}>{trText(lang, 'playCup')}</Text>
-                    </Pressable>
-                  </View>
-                </View>
-              </>
-            ) : (
-              <>
-                {next && opp && (
-                  <>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                      <TeamShield teamName={nameOf(next.home)} size={28} leagueId={league.id} />
-                      <Text style={[s.title, { flex: 1, fontSize: 16 }]} numberOfLines={1}>{nameOf(next.home)} - {nameOf(next.away)}</Text>
-                      <TeamShield teamName={nameOf(next.away)} size={28} leagueId={league.id} />
-                    </View>
-                    <Text style={[s.dim, { marginTop: 6 }]}>
-                      OVR {teamPower(me).toFixed(1)} vs {teamPower(opp).toFixed(1)} • {formOf(opp.id) || '-'}
-                    </Text>
-                  </>
-                )}
-                {problem && <Text style={[s.dim, { color: C.warn, marginTop: 6 }]}>{problem}</Text>}
-                <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
-                  {currentMatchOppId && (
+                  <Text style={[s.dim, { marginTop: 8 }]}>
+                    OVR {teamPower(me).toFixed(1)} vs {teamPower(euroOpp).toFixed(1)} • {formOf(euroOpp.id) || '-'}
+                  </Text>
+                  <View style={{ flexDirection: 'row', gap: 8, marginTop: 14 }}>
                     <View style={{ flex: 1 }}>
-                      <Pressable onPress={() => setAnalysisTeamId(currentMatchOppId)} style={[s.miniGhost, { alignItems: 'center', paddingVertical: 12 }]}>
+                      <Pressable onPress={() => currentMatchOppId && setAnalysisTeamId(currentMatchOppId)} style={[s.miniGhost, { alignItems: 'center', paddingVertical: 13 }]}>
                         <Text style={[s.text, { fontWeight: '700', fontSize: 14 }]}>{trText(lang, 'oppAnalysis')}</Text>
                       </Pressable>
                     </View>
-                  )}
-                  <View style={{ flex: 1.5 }}>
-                    <Pressable onPress={startLeagueLive} style={[s.btn, { marginTop: 0 }]}>
-                      <Text style={s.btnText}>{trText(lang, 'playWeek')}</Text>
-                    </Pressable>
+                    <View style={{ flex: 1.5 }}>
+                      <Pressable onPress={startEuroLive} style={[s.btn, { marginTop: 0, paddingVertical: 13, backgroundColor: CUP_META[g.euro.cup].color }]}>
+                        <Text style={s.btnText}>{trText(lang, 'playCup')}</Text>
+                      </Pressable>
+                    </View>
                   </View>
-                </View>
-              </>
-            )}
-          </View>
+                </>
+              ) : pendingCup && cupOpp && g.cup ? (
+                <>
+                  <Text style={[s.dim, { color: DOM_COLOR, fontWeight: '800', fontSize: 13 }]}>{tLeagueCupName(lang, league)} • {pendingCup.stage}</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10 }}>
+                    <TeamShield teamName={nameOf(pendingCup.home)} size={42} leagueId={league.id} />
+                    <Text style={[s.title, { flex: 1, fontSize: 18 }]} numberOfLines={2}>{nameOf(pendingCup.home)} - {nameOf(pendingCup.away)}</Text>
+                    <TeamShield teamName={nameOf(pendingCup.away)} size={42} leagueId={league.id} />
+                  </View>
+                  <Text style={[s.dim, { marginTop: 8 }]}>
+                    OVR {teamPower(me).toFixed(1)} vs {teamPower(cupOpp).toFixed(1)} • {formOf(cupOpp.id) || '-'}
+                  </Text>
+                  <View style={{ flexDirection: 'row', gap: 8, marginTop: 14 }}>
+                    <View style={{ flex: 1 }}>
+                      <Pressable onPress={() => currentMatchOppId && setAnalysisTeamId(currentMatchOppId)} style={[s.miniGhost, { alignItems: 'center', paddingVertical: 13 }]}>
+                        <Text style={[s.text, { fontWeight: '700', fontSize: 14 }]}>{trText(lang, 'oppAnalysis')}</Text>
+                      </Pressable>
+                    </View>
+                    <View style={{ flex: 1.5 }}>
+                      <Pressable onPress={startCupLive} style={[s.btn, { marginTop: 0, paddingVertical: 13, backgroundColor: DOM_COLOR }]}>
+                        <Text style={s.btnText}>{trText(lang, 'playCup')}</Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                </>
+              ) : (
+                <>
+                  {next && opp && (
+                    <>
+                      <Text style={[s.dim, { color: C.accent, fontWeight: '800', fontSize: 12 }]}>
+                        {tLeagueName(lang, league)} • {trText(lang, 'fixWeekShort')}{Math.min(g.week + 1, totalWeeks)}/{totalWeeks}
+                      </Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10 }}>
+                        <TeamShield teamName={nameOf(next.home)} size={44} leagueId={league.id} />
+                        <Text style={[s.title, { flex: 1, fontSize: 18 }]} numberOfLines={2}>{nameOf(next.home)} - {nameOf(next.away)}</Text>
+                        <TeamShield teamName={nameOf(next.away)} size={44} leagueId={league.id} />
+                      </View>
+                      <Text style={[s.dim, { marginTop: 8, fontSize: 13 }]}>
+                        OVR {teamPower(me).toFixed(1)} vs {teamPower(opp).toFixed(1)} • {formOf(opp.id) || '-'}
+                      </Text>
+                    </>
+                  )}
+                  {problem && <Text style={[s.dim, { color: C.warn, marginTop: 6 }]}>{problem}</Text>}
+                  <View style={{ flexDirection: 'row', gap: 8, marginTop: 14 }}>
+                    {currentMatchOppId && (
+                      <View style={{ flex: 1 }}>
+                        <Pressable onPress={() => setAnalysisTeamId(currentMatchOppId)} style={[s.miniGhost, { alignItems: 'center', paddingVertical: 13 }]}>
+                          <Text style={[s.text, { fontWeight: '700', fontSize: 14 }]}>{trText(lang, 'oppAnalysis')}</Text>
+                        </Pressable>
+                      </View>
+                    )}
+                    <View style={{ flex: 1.5 }}>
+                      <Pressable onPress={startLeagueLive} style={[s.btn, { marginTop: 0, paddingVertical: 13 }]}>
+                        <Text style={s.btnText}>{trText(lang, 'playWeek')}</Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                </>
+              )}
+            </View>
+          )}
 
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.tabWrap}>
             {tabs.map(([k, label]) => (
@@ -13365,14 +13632,18 @@ function Home() {
                               const slot = assignedById.get(p.id);
                               const on = !!slot;
                               const tagColor = !on ? C.dim : slot.fit === 'main' ? C.accent : slot.fit === 'sec' ? C.sec : C.red;
+                              const absTxt = getPlayerAbsenceSummary(p, lang, wkU);
                               return (
                                 <Pressable key={p.id} onPress={() => toggle(p)} style={[s.row, on && { backgroundColor: C.card }]}>
                                   <Text style={[s.cellN, { color: tagColor, width: 38, fontWeight: on ? '700' : '400', fontSize: 12 }]}>
                                     {!on ? '-' : slot.fit === 'main' ? '11' : tPos(lang, slot.slotPos)}
                                   </Text>
-                                  <Text style={[s.cellName, !isAvailable(p) ? { color: C.warn } : s.text]} numberOfLines={1}>
-                                    {p.name}{p.pos2 ? <Text style={s.dim}> ({tPos(lang, p.pos2)})</Text> : null}
-                                  </Text>
+                                  <View style={{ flex: 1, marginRight: 6 }}>
+                                    <Text style={[!isAvailable(p) ? { color: C.warn } : s.text, { fontSize: 14 }]} numberOfLines={1}>
+                                      {p.name}{p.pos2 ? <Text style={s.dim}> ({tPos(lang, p.pos2)})</Text> : null}
+                                    </Text>
+                                    {absTxt && <Text style={{ color: C.warn, fontSize: 11, fontWeight: '700' }}>{absTxt}</Text>}
+                                  </View>
                                   <Text style={[s.cell, { color: C.text, fontWeight: '700' }]}>
                                     {on ? Math.round(Math.max(20, eff(p) - fitPenalty(p, slot.slotPos))) : Math.round(eff(p))}
                                   </Text>
@@ -13438,10 +13709,32 @@ function Home() {
                     {trText(lang, 'sqForSale')}: {saleListedCount} • {trText(lang, 'sqForLoan')}: {loanListedCount} • {trText(lang, 'sqLoanedOut')}: {loanedOutCount} • {trText(lang, 'sqLoanedIn')}: {loanedInCount}
                   </Text>
                 </View>
+
+                {absentPlayers.length > 0 && (
+                  <View style={[s.card, { marginHorizontal: 0, marginBottom: 12, borderColor: C.warn }]}>
+                    <Text style={[s.title, { fontSize: 15, color: C.warn, marginBottom: 6 }]}>
+                      {trText(lang, 'statInj')} / {trText(lang, 'statBan')} ({absentPlayers.length})
+                    </Text>
+                    {absentPlayers.map((ab) => {
+                      const desc = getPlayerAbsenceSummary(ab, lang, wkU);
+                      return (
+                        <Pressable key={`abs-${ab.id}`} onPress={() => setDetailId(ab.id)} style={[s.row, { paddingVertical: 6 }]}>
+                          <Text style={[s.cellN, { color: C.accent, width: 42, fontSize: 12, fontWeight: '800' }]}>{tPos(lang, ab.pos)}</Text>
+                          <View style={{ flex: 1, marginRight: 6 }}>
+                            <Text style={[s.text, { fontSize: 13, fontWeight: '700' }]} numberOfLines={1}>{ab.name} ({ab.rating})</Text>
+                            {desc && <Text style={{ color: C.warn, fontSize: 11, fontWeight: '700' }}>{desc}</Text>}
+                          </View>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                )}
+
                 {POS.flatMap((ps) => me.players.filter((x) => x.pos === ps).sort((a, b) => b.rating - a.rating)).map((p) => {
                   const gainRate = weeklyDevGain(p, p.loanStatus === 'loaned_out', me.staff, me.trainingFocus, trainingFacLvl);
                   const arch = getPlayerArchetype(p, lang);
                   const nat = resolvePlayerNation(p, league.country);
+                  const absTxt = getPlayerAbsenceSummary(p, lang, wkU);
                   return (
                     <Pressable key={p.id} onPress={() => setDetailId(p.id)} style={s.prow}>
                       <View style={{ flex: 1 }}>
@@ -13453,6 +13746,9 @@ function Home() {
                         <Text style={s.dim}>
                           {tPosName(lang, p.pos)} • {p.age}y • {p.height || 180}cm/{p.weight || 75}kg • {tFoot(lang, p.foot)} • <Text style={{ color: ARCHETYPE_TONE_COLOR[arch.tone] }}>{arch.label}</Text> • %{Math.round(p.devProgress ?? 0)} (+{gainRate.toFixed(1)}/{wkU}) • {fmtWage(effectiveWage(p), lang)}/{wkU}
                         </Text>
+                        {absTxt && (
+                          <Text style={{ color: C.warn, fontSize: 11, fontWeight: '800', marginTop: 2 }}>{absTxt}</Text>
+                        )}
                       </View>
                       <Text style={[s.text, { fontWeight: '800', width: 34, textAlign: 'right' }]}>{p.rating}</Text>
                     </Pressable>
@@ -13699,7 +13995,10 @@ function Home() {
             {tab === 'transfer' && (
               <>
                 <View style={[s.card, { marginHorizontal: 0, marginBottom: 10, borderColor: tw.open ? C.good : C.warn }]}>
-                  <Text style={[s.text, { fontWeight: '800', color: tw.open ? C.good : C.warn }]}>{tw.label}</Text>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <Text style={[s.text, { fontWeight: '800', color: tw.open ? C.good : C.warn, flex: 1 }]}>{tw.label}</Text>
+                    <Text style={{ color: C.accent, fontWeight: '800', fontSize: 13 }}>{fmt(me.budget)}</Text>
+                  </View>
                   <Text style={[s.dim, { marginTop: 3 }]}>{tw.detail}</Text>
                 </View>
                 {!!msg && <Text style={[s.dim, { color: C.accent, marginBottom: 10 }]}>{msg}</Text>}
@@ -13716,11 +14015,27 @@ function Home() {
                       ))}
                     </View>
                   </ScrollView>
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }}>
                     <View style={s.chipWrap}>
                       {(['ALL', 'Sağ', 'Sol', 'Çift'] as (Foot | 'ALL')[]).map((ft) => (
                         <Chip key={ft} label={ft === 'ALL' ? trText(lang, 'trFootAll') : tFoot(lang, ft)} on={footFilter === ft} onPress={() => setFootFilter(ft)} />
                       ))}
+                      {([0, 75, 80, 85] as number[]).map((mr) => (
+                        <Chip key={`r-${mr}`} label={mr === 0 ? 'OVR +' : `${mr}+`} on={minRatingFilter === mr} onPress={() => setMinRatingFilter(mr)} />
+                      ))}
+                    </View>
+                  </ScrollView>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                    <View style={s.chipWrap}>
+                      {(['rating', 'pot', 'age', 'val'] as SortMode[]).map((sm) => (
+                        <Chip
+                          key={sm}
+                          label={sm === 'rating' ? 'OVR' : sm === 'pot' ? trText(lang, 'acadPotLabel') : sm === 'age' ? 'Age' : '€'}
+                          on={sortBy === sm}
+                          onPress={() => setSortBy(sm)}
+                        />
+                      ))}
+                      <Chip label="≤23" on={youthOnlyFilter} onPress={() => setYouthOnlyFilter((v) => !v)} />
                     </View>
                   </ScrollView>
                 </View>
@@ -13755,7 +14070,7 @@ function Home() {
                     <Chip label={`${trText(lang, 'trFree')} (${filteredFreeAgents.length})`} on={marketMode === 'free'} onPress={() => setMarketMode('free')} />
                   </View>
                 </ScrollView>
-                <Btn ghost label={trText(lang, 'trScoutBtn')} onPress={scout} />
+                <Btn ghost label={trText(lang, 'trScoutBtn')} onPress={scout} disabled={me.budget < 2} />
 
                 {marketMode === 'all' && filteredAllPlayers.slice(0, hasActiveScoutFilter ? filteredAllPlayers.length : allVisibleLimit).map((entry) => {
                   const { player: p, teamName, isMine, isFreeAgent } = entry;
@@ -13763,37 +14078,62 @@ function Home() {
                   return (
                     <Pressable key={`${entry.teamId || 'fa'}-${p.id}`} onPress={() => { if (isMine) setDetailId(p.id); else if (sourceTeam) openFutureOfferModal(sourceTeam, p, 'buy'); }} style={s.prow}>
                       <View style={{ flex: 1 }}>
-                        <Text style={s.text}><Text style={{ color: C.accent, fontWeight: '700' }}>{tPos(lang, p.pos)}</Text> {p.name} ({p.rating})</Text>
-                        <Text style={s.dim}>{teamName} • {p.age}y • {tFoot(lang, p.foot)} • {fmt(p.val)}</Text>
+                        <Text style={s.text}><Text style={{ color: C.accent, fontWeight: '700' }}>{tPos(lang, p.pos)}{p.pos2 ? `/${tPos(lang, p.pos2)}` : ''}</Text> {p.name} ({p.rating})</Text>
+                        <Text style={s.dim}>{teamName} • {p.age}y • {tFoot(lang, p.foot)} • {fmt(p.val)} • {fmtWage(p.wage || wageOf(p.rating), lang)}/{wkU}</Text>
                       </View>
+                      {!isMine && !isFreeAgent && sourceTeam && (
+                        <Pressable onPress={() => openFutureOfferModal(sourceTeam, p, 'buy')} style={s.mini}>
+                          <Text style={s.miniText}>{trText(lang, 'trOfferBtn')}</Text>
+                        </Pressable>
+                      )}
                       {isFreeAgent && <Pressable onPress={() => signFreeAgent(p)} style={[s.mini, { backgroundColor: C.good }]}><Text style={s.miniText}>+</Text></Pressable>}
                     </Pressable>
                   );
                 })}
 
-                {marketMode === 'sale' && filteredSaleList.map((item) => (
-                  <View key={item.player.id} style={s.prow}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={s.text}><Text style={{ color: C.accent, fontWeight: '700' }}>{tPos(lang, item.player.pos)}</Text> {item.player.name} ({item.player.rating})</Text>
-                      <Text style={s.dim}>{item.clubName} • {item.player.age}y • {tFoot(lang, item.player.foot)}</Text>
+                {marketMode === 'sale' && filteredSaleList.map((item) => {
+                  const srcTm = allWorldTeamsForSearch.find((t) => t.id === item.clubId);
+                  return (
+                    <View key={item.player.id} style={s.prow}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={s.text}><Text style={{ color: C.accent, fontWeight: '700' }}>{tPos(lang, item.player.pos)}</Text> {item.player.name} ({item.player.rating})</Text>
+                        <Text style={s.dim}>{item.clubName} • {item.player.age}y • {tFoot(lang, item.player.foot)}</Text>
+                      </View>
+                      <View style={{ flexDirection: 'row', gap: 6 }}>
+                        {srcTm && (
+                          <Pressable onPress={() => openFutureOfferModal(srcTm, item.player, 'buy')} style={s.miniGhost}>
+                            <Text style={{ color: C.accent, fontWeight: '700', fontSize: 12 }}>{trText(lang, 'trOfferBtn')}</Text>
+                          </Pressable>
+                        )}
+                        <Pressable onPress={() => buyListedPlayer(item)} style={[s.mini, (!tw.open || me.budget < item.fee) && { opacity: 0.35 }]}>
+                          <Text style={s.miniText}>{item.fee.toFixed(1)}</Text>
+                        </Pressable>
+                      </View>
                     </View>
-                    <Pressable onPress={() => buyListedPlayer(item)} style={[s.mini, (!tw.open || me.budget < item.fee) && { opacity: 0.35 }]}>
-                      <Text style={s.miniText}>{item.fee.toFixed(1)}</Text>
-                    </Pressable>
-                  </View>
-                ))}
+                  );
+                })}
 
-                {marketMode === 'loan' && filteredLoanList.map((item) => (
-                  <View key={item.player.id} style={s.prow}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={s.text}><Text style={{ color: C.accent, fontWeight: '700' }}>{tPos(lang, item.player.pos)}</Text> {item.player.name} ({item.player.rating})</Text>
-                      <Text style={s.dim}>{item.clubName} • {item.loanWeeks ?? 16}{wkU}</Text>
+                {marketMode === 'loan' && filteredLoanList.map((item) => {
+                  const srcTm = allWorldTeamsForSearch.find((t) => t.id === item.clubId);
+                  return (
+                    <View key={item.player.id} style={s.prow}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={s.text}><Text style={{ color: C.accent, fontWeight: '700' }}>{tPos(lang, item.player.pos)}</Text> {item.player.name} ({item.player.rating})</Text>
+                        <Text style={s.dim}>{item.clubName} • {item.loanWeeks ?? 16}{wkU}{item.buyOptionFee ? ` • ${fmt(item.buyOptionFee)}` : ''}</Text>
+                      </View>
+                      <View style={{ flexDirection: 'row', gap: 6 }}>
+                        {srcTm && (
+                          <Pressable onPress={() => openFutureOfferModal(srcTm, item.player, 'loan')} style={s.miniGhost}>
+                            <Text style={{ color: C.sec, fontWeight: '700', fontSize: 12 }}>{trText(lang, 'trOfferBtn')}</Text>
+                          </Pressable>
+                        )}
+                        <Pressable onPress={() => loanListedPlayer(item)} style={[s.mini, { backgroundColor: C.sec }, (!tw.open || me.budget < item.fee) && { opacity: 0.35 }]}>
+                          <Text style={s.miniText}>{item.fee.toFixed(1)}</Text>
+                        </Pressable>
+                      </View>
                     </View>
-                    <Pressable onPress={() => loanListedPlayer(item)} style={[s.mini, { backgroundColor: C.sec }, (!tw.open || me.budget < item.fee) && { opacity: 0.35 }]}>
-                      <Text style={s.miniText}>{item.fee.toFixed(1)}</Text>
-                    </Pressable>
-                  </View>
-                ))}
+                  );
+                })}
 
                 {marketMode === 'free' && filteredFreeAgents.map((p) => (
                   <View key={p.id} style={s.prow}>
@@ -13807,12 +14147,13 @@ function Home() {
               </>
             )}
 
-            {/* 10. FİKSTÜR */}
+            {/* 10. FİKSTÜR (MAÇ VERİLERİ + RAKİP KADROSU ETKİLEŞİMLİ) */}
             {tab === 'fikstur' && unifiedFixtures.map((item) => {
               const m = item.match;
               const isHome = m.home === me.id;
               const homeName = nameOf(m.home);
               const awayName = nameOf(m.away);
+              const oppId = isHome ? m.away : m.home;
               const played = m.hg !== undefined && m.ag !== undefined;
               const pen = m.penH !== undefined && m.penA !== undefined ? ` (${m.penH}-${m.penA}P)` : '';
               const isCurrent = m.week === g.week && !played;
@@ -13828,8 +14169,9 @@ function Home() {
                     : C.accent;
 
               return (
-                <View
+                <Pressable
                   key={item.key}
+                  onPress={() => setInspectedFixtureMatch({ match: m, compLabel: item.compLabel, compColor: item.compColor })}
                   style={[
                     s.card,
                     {
@@ -13847,36 +14189,47 @@ function Home() {
                     <Text style={{ color: item.compColor, fontSize: 11, fontWeight: '800' }} numberOfLines={1}>
                       {item.compLabel}
                     </Text>
-                    <Text style={[s.dim, { fontSize: 11, fontWeight: '700' }]}>
-                      {trText(lang, 'fixWeekShort')}{m.week + 1} • {isHome ? trText(lang, 'fixHome') : trText(lang, 'fixAway')}
-                    </Text>
+                    <Pressable
+                      onPress={() => setInspectTeamId(oppId)}
+                      style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
+                    >
+                      <Text style={[s.dim, { fontSize: 11, fontWeight: '700', color: C.accent }]}>
+                        {trText(lang, 'fixWeekShort')}{m.week + 1} • {isHome ? trText(lang, 'fixHome') : trText(lang, 'fixAway')}
+                      </Text>
+                    </Pressable>
                   </View>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <Pressable
+                      onPress={() => !isHome && setInspectTeamId(m.home)}
+                      style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 }}
+                    >
                       <TeamShield teamName={homeName} size={26} leagueId={league.id} />
                       <Text
-                        style={[s.text, { flex: 1, fontSize: 13, fontWeight: isHome ? '800' : '500' }]}
+                        style={[s.text, { flex: 1, fontSize: 13, fontWeight: isHome ? '800' : '500', color: !isHome ? C.accent : C.text }]}
                         numberOfLines={1}
                       >
                         {homeName}
                       </Text>
-                    </View>
+                    </Pressable>
                     <View style={{ minWidth: 52, alignItems: 'center', paddingHorizontal: 6, paddingVertical: 3, borderRadius: 6, backgroundColor: C.bg }}>
                       <Text style={{ color: scoreColor, fontWeight: '800', fontSize: 13 }}>
                         {played ? `${m.hg}-${m.ag}${pen}` : 'vs'}
                       </Text>
                     </View>
-                    <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 6 }}>
+                    <Pressable
+                      onPress={() => isHome && setInspectTeamId(m.away)}
+                      style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 6 }}
+                    >
                       <Text
-                        style={[s.text, { flex: 1, fontSize: 13, textAlign: 'right', fontWeight: !isHome ? '800' : '500' }]}
+                        style={[s.text, { flex: 1, fontSize: 13, textAlign: 'right', fontWeight: !isHome ? '800' : '500', color: isHome ? C.accent : C.text }]}
                         numberOfLines={1}
                       >
                         {awayName}
                       </Text>
                       <TeamShield teamName={awayName} size={26} leagueId={league.id} />
-                    </View>
+                    </Pressable>
                   </View>
-                </View>
+                </Pressable>
               );
             })}
 
