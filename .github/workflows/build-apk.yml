@@ -33,16 +33,25 @@ jobs:
       - name: Expo Prebuild Android
         run: npx expo prebuild --platform android --clean --no-install
 
-      - name: Export JS Bundle and Build APK
+      - name: Embed JS Bundle into APK
         run: |
-          mkdir -p android/app/src/main/assets
-          npx expo export --platform android --output-dir dist
-          cp dist/bundles/android-*.js android/app/src/main/assets/index.android.bundle || true
+          mkdir -p android/app/src/main/assets android/app/src/main/res
+          npx expo export --platform android --dev false --output-dir dist
+          BUNDLE_FILE=$(find dist -name "*.hbc" -o -name "*.js" | grep -E "bundles|android" | head -n 1)
+          if [ -n "$BUNDLE_FILE" ]; then
+            cp "$BUNDLE_FILE" android/app/src/main/assets/index.android.bundle
+          fi
+          if [ -d "dist/assets" ]; then
+            cp -r dist/assets/* android/app/src/main/res/ 2>/dev/null || true
+          fi
+
+      - name: Build Release APK
+        run: |
           cd android
-          ./gradlew assembleDebug
+          ./gradlew assembleRelease
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: football-team-leader-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: android/app/build/outputs/apk/release/app-release.apk
