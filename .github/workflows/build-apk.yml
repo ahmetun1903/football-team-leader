@@ -33,8 +33,9 @@ jobs:
       - name: Expo Prebuild Android
         run: npx expo prebuild --platform android --clean --no-install
 
-      - name: Build Debug APK
+      - name: Build Debug APK with Bundle
         run: |
+          echo "bundleInDebug=true" >> android/gradle.properties
           cd android
           ./gradlew assembleDebug
 
