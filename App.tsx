@@ -3901,7 +3901,7 @@ const REAL_CLUB_CRESTS: Record<string, RealCrestSpec> = {
   'Radnik Radnici SC': rc('shield', 'split_v', 'none', '#E30613', RC_K, RC_W, { cc: RC_W }),
   'Mačva Provincijalci FC': rc('round', 'split_v', 'none', '#00853E', RC_W, RC_W, { ring: true, cc: RC_K }),
   'Zemun Taurunum FC': rc('shield', 'split_h', 'none', '#E30613', '#004B93', RC_W, { cc: RC_W }),
-  'Slavia Sešívaní': rc('round', 'solid', 'star', RC_W, '#E30613', '#E30613', { ring: true, ec: RC_E30613, cc: '#E30613' }),
+  'Slavia Sešívaní': rc('round', 'solid', 'star', RC_W, '#E30613', '#E30613', { ring: true, ec: '#E30613', cc: '#E30613' }),
   'Sparta Rudí': rc('shield', 'solid', 'none', '#8E1F2F', '#FACC15', '#1E3A8A', { band: '#FACC15', ring: true, cc: '#FACC15' }),
   'Viktoria Plzeňáci': rc('shield', 'split_v', 'none', '#E30613', '#004B93', RC_W, { cc: RC_W }),
   'Baník Chachar': rc('shield', 'solid', 'none', '#004B93', RC_W, RC_W, { band: RC_W, cc: RC_W }),
