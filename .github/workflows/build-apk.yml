@@ -33,9 +33,15 @@ jobs:
       - name: Expo Prebuild Android
         run: npx expo prebuild --platform android --clean --no-install
 
-      - name: Build Debug APK with Bundle
+      - name: Build Debug APK with JS Bundle
         run: |
-          echo "bundleInDebug=true" >> android/gradle.properties
+          mkdir -p android/app/src/main/assets
+          npx react-native bundle \
+            --platform android \
+            --dev false \
+            --entry-file index.ts \
+            --bundle-output android/app/src/main/assets/index.android.bundle \
+            --assets-dest android/app/src/main/res
           cd android
           ./gradlew assembleDebug
 
