@@ -5,6 +5,7 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
+    "icon": "./1796837801763.jpg",
     "android": {
       "package": "com.ahmetarifun.footballteamleader"
     }
