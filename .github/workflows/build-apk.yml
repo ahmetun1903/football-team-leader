@@ -33,18 +33,6 @@ jobs:
       - name: Expo Prebuild Android
         run: npx expo prebuild --platform android --clean --no-install
 
-      - name: Embed JS Bundle into APK
-        run: |
-          mkdir -p android/app/src/main/assets android/app/src/main/res
-          npx expo export --platform android --dev false --output-dir dist
-          BUNDLE_FILE=$(find dist -name "*.hbc" -o -name "*.js" | grep -E "bundles|android" | head -n 1)
-          if [ -n "$BUNDLE_FILE" ]; then
-            cp "$BUNDLE_FILE" android/app/src/main/assets/index.android.bundle
-          fi
-          if [ -d "dist/assets" ]; then
-            cp -r dist/assets/* android/app/src/main/res/ 2>/dev/null || true
-          fi
-
       - name: Build Release APK
         run: |
           cd android
