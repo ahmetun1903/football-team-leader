@@ -129,17 +129,27 @@ function StarBoxRating({
 
           if (isFull) {
             return (
-              <Text
+              <View
                 key={idx}
                 style={{
-                  color,
-                  fontSize: starGlyphSize,
-                  lineHeight: starBoxH,
-                  fontWeight: '900',
+                  width: starGlyphSize,
+                  height: starBoxH,
+                  justifyContent: 'center',
+                  alignItems: 'center',
                 }}
               >
-                ★
-              </Text>
+                <Text
+                  style={{
+                    color,
+                    fontSize: starGlyphSize,
+                    lineHeight: starBoxH,
+                    fontWeight: '900',
+                    textAlign: 'center',
+                  }}
+                >
+                  ★
+                </Text>
+              </View>
             );
           }
 
@@ -161,6 +171,7 @@ function StarBoxRating({
                     fontSize: starGlyphSize,
                     lineHeight: starBoxH,
                     fontWeight: '900',
+                    textAlign: 'center',
                   }}
                 >
                   ☆
@@ -173,6 +184,7 @@ function StarBoxRating({
                     left: 0,
                     width: halfWidth,
                     overflow: 'hidden',
+                    alignItems: 'flex-start',
                     justifyContent: 'center',
                   }}
                 >
@@ -183,6 +195,7 @@ function StarBoxRating({
                       lineHeight: starBoxH,
                       fontWeight: '900',
                       width: starGlyphSize,
+                      textAlign: 'center',
                     }}
                   >
                     ★
@@ -193,17 +206,27 @@ function StarBoxRating({
           }
 
           return (
-            <Text
+            <View
               key={idx}
               style={{
-                color: C.dim,
-                fontSize: starGlyphSize,
-                lineHeight: starBoxH,
-                fontWeight: '900',
+                width: starGlyphSize,
+                height: starBoxH,
+                justifyContent: 'center',
+                alignItems: 'center',
               }}
             >
-              ☆
-            </Text>
+              <Text
+                style={{
+                  color: C.dim,
+                  fontSize: starGlyphSize,
+                  lineHeight: starBoxH,
+                  fontWeight: '900',
+                  textAlign: 'center',
+                }}
+              >
+                ☆
+              </Text>
+            </View>
           );
         })}
       </View>
@@ -2046,7 +2069,7 @@ const STYLE_DESC_BY_LANG: Record<LangCode, Record<Style, string>> = {
     'Tiki Taka': 'Kratki pasovi i posed lopte koji čuvaju odbranu.',
     'Uzun Top': 'Direktne duge lopte i vazdušni dueli; odgovara visokim napadačima.',
     'Kanat Oyunu': 'Prodori po bokovima i centaršutevi; ističe krila i bekove.',
-    'Kontra Atak': 'Kompaktan blok i brze kontre; mala potrošnja energije.',
+    'Kontra Atak': 'Kompaktan blok i brze kontre; niska potrošnja energije.',
     'Komple Hücum': 'Svi u napad: velika opasnost, ranjiva odbrana.',
     'Komple Savunma': 'Dubok odbrambeni blok za minimum primljenih golova.',
   },
@@ -2601,7 +2624,7 @@ const PARTIAL_UI: Record<LangCode, Partial<UiDict>> = {
     boardRuleImpact: 'Impacto: Resultados, troféus e transferências alteram a confiança; instalações dão +2/+3.',
     boardAcadCard: 'Melhorar Academia', boardAcadDesc: 'Melhora a captação e o teto de potencial. Aprovação: +2 confiança.',
     boardTrainCard: 'Melhorar Treino', boardTrainDesc: 'Aumenta a evolução semanal em +6% por nível. Aprovação: +2 confiança.',
-    boardStadCard: 'Ampliar Estádio', boardStadDesc: 'Adiciona +0.35 M€/sem por nível (Nv 3+ exige 58+ reputação). Aprobación: +3 confiança.',
+    boardStadCard: 'Ampliar Estádio', boardStadDesc: 'Adiciona +0.35 M€/sem por nível (Nv 3+ exige 58+ reputação). Aprovação: +3 confiança.',
     boardBudgetCard: 'Pedir Orçamento', boardBudgetDesc: 'Injeta +6.0 M€ (ou +12.0 M€ com alta rep/confiança). Aprovação custa -2 confiança.',
     boardUsed: 'Usado Nesta Janela', boardMax: 'Máximo (5/5)', boardBudgetBtn: 'Pedir Orçamento',
     boardApprovedLvl: 'Pedido aprovado! Novo nível: {lvl}', boardBudgetAdded: 'Orçamento aprovado! +{amt} adicionados.',
@@ -6404,7 +6427,6 @@ function generateTeam(id: string, seed: TeamSeed, leagueObj?: League, quotaObj?:
     stadiumLevel,
   };
 }
-
 function flagInitialRetirees(team: Team): { team: Team; names: string[] } {
   const names: string[] = [];
   const players = team.players.map((p) => {
@@ -8463,6 +8485,7 @@ function StandingsTable({
     </ScrollView>
   );
 }
+
 function DataBankView({
   g,
   me,
@@ -9364,7 +9387,7 @@ function slimGame(g: Game): Game {
   const strip = (m: Match) => (m.events && m.week < g.week - 1 ? { ...m, events: undefined } : m);
   return {
     ...g,
-    savedAt: Date.now(),
+    savedAt: g.savedAt || Date.now(),
     matches: g.matches.map(strip),
     euro: g.euro
       ? { ...g.euro, leagueMatches: g.euro.leagueMatches.map(strip), knockout: g.euro.knockout.map(strip) }
@@ -13459,6 +13482,63 @@ function Home() {
     ? computeMatchdayAtmosphere(g, homeTeamForMatch, me, mgrStars, pos, table.length, league.rel, g.week, totalWeeks, activeMatchContext.isKoOrFinal, lang)
     : null;
 
+  const renderMatchdayInfoPanel = () => {
+    if (!matchAtmosphereInfo || !matchRefInfo) return null;
+    const attColor =
+      matchAtmosphereInfo.attendancePct >= 75
+        ? C.good
+        : matchAtmosphereInfo.attendancePct < 55
+          ? C.warn
+          : C.accent;
+    return (
+      <View style={{ marginTop: 10, padding: 10, borderRadius: 10, backgroundColor: C.bg, borderWidth: 1, borderColor: C.line, gap: 8 }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+          <Text style={{ color: C.text, fontSize: 12, fontWeight: '800', flex: 1 }} numberOfLines={1}>
+            {matchAtmosphereInfo.weather}
+          </Text>
+          <Text style={{ color: C.accent, fontSize: 11, fontWeight: '700' }} numberOfLines={1}>
+            {matchAtmosphereInfo.stadiumQuality} • {matchAtmosphereInfo.pitchCondition}
+          </Text>
+        </View>
+
+        <View style={{ gap: 4 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+            <Text style={{ color: attColor, fontSize: 12, fontWeight: '800' }}>
+              Doluluk: %{matchAtmosphereInfo.attendancePct}
+            </Text>
+            {matchAtmosphereInfo.attendanceNote ? (
+              <Text style={{ color: C.dim, fontSize: 11, fontWeight: '600', flex: 1, textAlign: 'right' }} numberOfLines={1}>
+                {matchAtmosphereInfo.attendanceNote}
+              </Text>
+            ) : null}
+          </View>
+          <View style={{ height: 5, backgroundColor: C.line, borderRadius: 3, overflow: 'hidden' }}>
+            <View style={{ width: `${matchAtmosphereInfo.attendancePct}%`, height: '100%', backgroundColor: attColor, borderRadius: 3 }} />
+          </View>
+        </View>
+
+        <View style={{ borderTopWidth: 1, borderTopColor: C.line, paddingTop: 6, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: C.text, fontSize: 12, fontWeight: '800' }} numberOfLines={1}>
+              Hakem: {matchRefInfo.name}
+            </Text>
+            <Text style={{ color: C.dim, fontSize: 11, fontWeight: '600', marginTop: 1 }}>
+              Sertlik: {matchRefInfo.strictness}
+            </Text>
+          </View>
+          <View style={{ alignItems: 'flex-end', gap: 2 }}>
+            <Text style={{ color: C.sec, fontSize: 11, fontWeight: '800' }}>
+              {matchRefInfo.avgYellows.toFixed(1)} SK / {matchRefInfo.avgReds.toFixed(2)} KK
+            </Text>
+            <Text style={{ color: C.accent, fontSize: 11, fontWeight: '700' }}>
+              Penaltı: %{Math.round(matchRefInfo.penRate * 100)}
+            </Text>
+          </View>
+        </View>
+      </View>
+    );
+  };
+
   const zoneColor = (rank: number): string | undefined => {
     if (rank <= activeQuota.ucl) return CUP_META.UCL.color;
     if (rank <= activeQuota.ucl + activeQuota.uel) return CUP_META.UEL.color;
@@ -14306,185 +14386,166 @@ function Home() {
           <View style={{ paddingHorizontal: 16 }}>
             {/* 0. ANA SAYFA */}
             {tab === 'anasayfa' && (
-              <View style={[s.card, { backgroundColor: C.card, borderColor: C.line, marginHorizontal: 0 }]}>
-                {finished ? (
-                  <>
-                    <Text style={[s.title, { color: C.text }]}>S{g.season} • 🏆 {table[0]?.name || me.name}</Text>
-                    <Text style={[s.dim, { marginTop: 4, color: C.dim }]}>#{pos} ({exp}) • {g.profile.w}W {g.profile.d}D {g.profile.l}L</Text>
-                    <Btn label={inRelZone ? `S${g.season}` : `${me.name} • S${g.season + 1}`} onPress={newSeason} />
-                  </>
-                ) : inIntlBreak ? (
-                  <>
-                    <Text style={[s.title, { color: C.sec }]}>🌍 {trText(lang, 'intlBreakBanner')}</Text>
-                    <Text style={[s.dim, { marginTop: 4, color: C.dim }]}>{trText(lang, 'intlBreakDesc')}</Text>
-                    <Btn label={trText(lang, 'intlBreakPlayBtn')} color={C.sec} onPress={playIntlBreak} />
-                  </>
-                ) : inBreak ? (
-                  <>
-                    <Text style={[s.title, { color: C.good }]}>{tw.label}</Text>
-                    <Text style={[s.dim, { marginTop: 4, color: C.dim }]}>{tw.detail}</Text>
-                    <Text style={[s.dim, { marginTop: 4, color: C.accent }]}>
-                      {trText(lang, 'fixWeekShort')}{Math.min(g.week + 1, totalWeeks)}/{totalWeeks} • {fmt(me.budget)}
-                    </Text>
-                    {g.phase === 'summer' && (
-                      <View style={{ marginTop: 8 }}>
-                        <Text style={[s.dim, { color: C.text, fontWeight: '700' }]}>
-                          {trText(lang, 'campTitle')} • {g.profile.lastSeasonGrade ? `${g.profile.lastSeasonGrade} • ` : ''}{mgrStars.toFixed(1)}★
-                        </Text>
-                        <Text style={[s.dim, { fontSize: 11, color: C.dim, marginTop: 2 }]}>
-                          {g.season === 1
-                            ? trText(lang, 'campFirstSummerLocked')
-                            : g.profile.campUsedSeason === g.season
-                              ? trText(lang, 'campAlreadyUsed')
-                              : 'A: +1★ (%100) • B: +1★ (%75)/+0.5★ (%25) • C: +1★ (%25)/+0.5★ (%50)/0★ (%25) • D: +0.5★ (%25)/0★ (%75) • F: 0★ (%100)'}
-                        </Text>
-                        <Btn
-                          ghost={!canAttendCamp}
-                          label={trText(lang, 'campAttendBtn')}
-                          color={C.sec}
-                          disabled={!canAttendCamp}
-                          onPress={attendCoachingCamp}
-                        />
-                      </View>
-                    )}
-                    <Btn label={trText(lang, 'advanceBreakBtn')} color={C.good} onPress={advanceBreakWeek} />
-                  </>
-                ) : pendingEuro && euroOpp && g.euro ? (
-                  <>
-                    <Text style={[s.dim, { color: CUP_META[g.euro.cup].color, fontWeight: '700' }]}>
-                      {tCupName(lang, g.euro.cup)} • {pendingEuro.stage}{pendingEuro.leg ? ` (${pendingEuro.leg})` : ''} • {trText(lang, 'fixWeekShort')}{g.week + 1}/{totalWeeks}
-                    </Text>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 }}>
-                      <TeamShield teamName={nameOf(pendingEuro.home)} size={32} />
-                      <Text style={[s.title, { flex: 1, fontSize: 16, color: C.text }]} numberOfLines={1}>{nameOf(pendingEuro.home)} - {nameOf(pendingEuro.away)}</Text>
-                      <TeamShield teamName={nameOf(pendingEuro.away)} size={32} />
-                    </View>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
-                      <StarBoxRating stars={ratingToStars(me.rating)} size={12} color={C.accent} />
-                      <Text style={[s.dim, { color: C.dim }]}>vs</Text>
-                      <StarBoxRating stars={ratingToStars(euroOpp.rating)} size={12} color={CUP_META[g.euro.cup].color} />
-                      <Text style={[s.dim, { color: C.dim }]}>• {euroOpp.formation} • {tStyle(lang, euroOpp.style)}</Text>
-                    </View>
-                    {matchAtmosphereInfo && matchRefInfo && (
-                      <View style={{ marginTop: 8, padding: 8, borderRadius: 8, backgroundColor: C.bg, borderWidth: 1, borderColor: C.line, gap: 3 }}>
-                        <Text style={[s.dim, { fontSize: 11, color: C.text, fontWeight: '700' }]}>
-                          {matchAtmosphereInfo.weather} • {matchAtmosphereInfo.stadiumQuality} ({matchAtmosphereInfo.pitchCondition})
-                        </Text>
-                        <Text style={[s.dim, { fontSize: 11, color: C.good, fontWeight: '700' }]}>
-                          Doluluk: %{matchAtmosphereInfo.attendancePct}{matchAtmosphereInfo.attendanceNote ? ` (${matchAtmosphereInfo.attendanceNote})` : ''}
-                        </Text>
-                        <Text style={[s.dim, { fontSize: 11, color: C.sec, fontWeight: '700' }]}>
-                          Hakem: {matchRefInfo.name} ({matchRefInfo.strictness}) • Kart Ort: {matchRefInfo.avgYellows.toFixed(1)} SK / {matchRefInfo.avgReds.toFixed(2)} KK • Penaltı: %{Math.round(matchRefInfo.penRate * 100)}
-                        </Text>
-                      </View>
-                    )}
-                    {problem && <Text style={[s.dim, { color: C.warn, marginTop: 6 }]}>{problem}</Text>}
-                    <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
-                      <View style={{ flex: 1 }}>
-                        <Pressable onPress={() => currentMatchOppId && setAnalysisTeamId(currentMatchOppId)} style={[s.miniGhost, { borderColor: C.line, alignItems: 'center', paddingVertical: 12 }]}>
-                          <Text style={[s.text, { fontWeight: '700', fontSize: 14, color: C.text }]}>{trText(lang, 'oppAnalysis')}</Text>
-                        </Pressable>
-                      </View>
-                      <View style={{ flex: 1.5 }}>
-                        <Pressable onPress={startEuroLive} style={[s.btn, { marginTop: 0, backgroundColor: CUP_META[g.euro.cup].color }]}>
-                          <Text style={s.btnText}>{trText(lang, 'playCup')}</Text>
-                        </Pressable>
-                      </View>
-                    </View>
-                  </>
-                ) : pendingCup && cupOpp && g.cup ? (
-                  <>
-                    <Text style={[s.dim, { color: DOM_COLOR, fontWeight: '700' }]}>
-                      {tLeagueCupName(lang, league)} • {pendingCup.stage}{pendingCup.leg ? ` (${pendingCup.leg})` : ''} • {trText(lang, 'fixWeekShort')}{g.week + 1}/{totalWeeks}
-                    </Text>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 }}>
-                      <TeamShield teamName={nameOf(pendingCup.home)} size={32} leagueId={league.id} />
-                      <Text style={[s.title, { flex: 1, fontSize: 16, color: C.text }]} numberOfLines={1}>{nameOf(pendingCup.home)} - {nameOf(pendingCup.away)}</Text>
-                      <TeamShield teamName={nameOf(pendingCup.away)} size={32} leagueId={league.id} />
-                    </View>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
-                      <StarBoxRating stars={ratingToStars(me.rating)} size={12} color={C.accent} />
-                      <Text style={[s.dim, { color: C.dim }]}>vs</Text>
-                      <StarBoxRating stars={ratingToStars(cupOpp.rating)} size={12} color={DOM_COLOR} />
-                      <Text style={[s.dim, { color: C.dim }]}>• {cupOpp.formation} • {tStyle(lang, cupOpp.style)}</Text>
-                    </View>
-                    {matchAtmosphereInfo && matchRefInfo && (
-                      <View style={{ marginTop: 8, padding: 8, borderRadius: 8, backgroundColor: C.bg, borderWidth: 1, borderColor: C.line, gap: 3 }}>
-                        <Text style={[s.dim, { fontSize: 11, color: C.text, fontWeight: '700' }]}>
-                          {matchAtmosphereInfo.weather} • {matchAtmosphereInfo.stadiumQuality} ({matchAtmosphereInfo.pitchCondition})
-                        </Text>
-                        <Text style={[s.dim, { fontSize: 11, color: C.good, fontWeight: '700' }]}>
-                          Doluluk: %{matchAtmosphereInfo.attendancePct}{matchAtmosphereInfo.attendanceNote ? ` (${matchAtmosphereInfo.attendanceNote})` : ''}
-                        </Text>
-                        <Text style={[s.dim, { fontSize: 11, color: C.sec, fontWeight: '700' }]}>
-                          Hakem: {matchRefInfo.name} ({matchRefInfo.strictness}) • Kart Ort: {matchRefInfo.avgYellows.toFixed(1)} SK / {matchRefInfo.avgReds.toFixed(2)} KK • Penaltı: %{Math.round(matchRefInfo.penRate * 100)}
-                        </Text>
-                      </View>
-                    )}
-                    {problem && <Text style={[s.dim, { color: C.warn, marginTop: 6 }]}>{problem}</Text>}
-                    <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
-                      <View style={{ flex: 1 }}>
-                        <Pressable onPress={() => currentMatchOppId && setAnalysisTeamId(currentMatchOppId)} style={[s.miniGhost, { borderColor: C.line, alignItems: 'center', paddingVertical: 12 }]}>
-                          <Text style={[s.text, { fontWeight: '700', fontSize: 14, color: C.text }]}>{trText(lang, 'oppAnalysis')}</Text>
-                        </Pressable>
-                      </View>
-                      <View style={{ flex: 1.5 }}>
-                        <Pressable onPress={startCupLive} style={[s.btn, { marginTop: 0, backgroundColor: DOM_COLOR }]}>
-                          <Text style={s.btnText}>{trText(lang, 'playCup')}</Text>
-                        </Pressable>
-                      </View>
-                    </View>
-                  </>
-                ) : (
-                  <>
-                    {next && opp && (
-                      <>
-                        <Text style={[s.dim, { color: C.accent, fontWeight: '700', marginBottom: 6 }]}>
-                          {tLeagueName(lang, league)} • {trText(lang, 'fixWeekShort')}{g.week + 1}/{totalWeeks} • #{pos}
-                        </Text>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                          <TeamShield teamName={nameOf(next.home)} size={32} leagueId={league.id} />
-                          <Text style={[s.title, { flex: 1, fontSize: 16, color: C.text }]} numberOfLines={1}>{nameOf(next.home)} - {nameOf(next.away)}</Text>
-                          <TeamShield teamName={nameOf(next.away)} size={32} leagueId={league.id} />
+              <View style={{ gap: 12 }}>
+                <View style={[s.card, { backgroundColor: C.card, borderColor: C.line, marginHorizontal: 0 }]}>
+                  {finished ? (
+                    <>
+                      <Text style={[s.title, { color: C.text }]}>S{g.season} • 🏆 {table[0]?.name || me.name}</Text>
+                      <Text style={[s.dim, { marginTop: 4, color: C.dim }]}>#{pos} ({exp}) • {g.profile.w}W {g.profile.d}D {g.profile.l}L</Text>
+                      <Btn label={inRelZone ? `S${g.season}` : `${me.name} • S${g.season + 1}`} onPress={newSeason} />
+                    </>
+                  ) : inIntlBreak ? (
+                    <>
+                      <Text style={[s.title, { color: C.sec }]}>🌍 {trText(lang, 'intlBreakBanner')}</Text>
+                      <Text style={[s.dim, { marginTop: 4, color: C.dim }]}>{trText(lang, 'intlBreakDesc')}</Text>
+                      <Btn label={trText(lang, 'intlBreakPlayBtn')} color={C.sec} onPress={playIntlBreak} />
+                    </>
+                  ) : inBreak ? (
+                    <>
+                      <Text style={[s.title, { color: C.good }]}>{tw.label}</Text>
+                      <Text style={[s.dim, { marginTop: 4, color: C.dim }]}>{tw.detail}</Text>
+                      <Text style={[s.dim, { marginTop: 4, color: C.accent }]}>
+                        {trText(lang, 'fixWeekShort')}{Math.min(g.week + 1, totalWeeks)}/{totalWeeks} • {fmt(me.budget)}
+                      </Text>
+                      {g.phase === 'summer' && (
+                        <View style={{ marginTop: 8 }}>
+                          <Text style={[s.dim, { color: C.text, fontWeight: '700' }]}>
+                            {trText(lang, 'campTitle')} • {g.profile.lastSeasonGrade ? `${g.profile.lastSeasonGrade} • ` : ''}{mgrStars.toFixed(1)}★
+                          </Text>
+                          <Text style={[s.dim, { fontSize: 11, color: C.dim, marginTop: 2 }]}>
+                            {g.season === 1
+                              ? trText(lang, 'campFirstSummerLocked')
+                              : g.profile.campUsedSeason === g.season
+                                ? trText(lang, 'campAlreadyUsed')
+                                : 'A: +1★ (%100) • B: +1★ (%75)/+0.5★ (%25) • C: +1★ (%25)/+0.5★ (%50)/0★ (%25) • D: +0.5★ (%25)/0★ (%75) • F: 0★ (%100)'}
+                          </Text>
+                          <Btn
+                            ghost={!canAttendCamp}
+                            label={trText(lang, 'campAttendBtn')}
+                            color={C.sec}
+                            disabled={!canAttendCamp}
+                            onPress={attendCoachingCamp}
+                          />
                         </View>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
-                          <StarBoxRating stars={ratingToStars(me.rating)} size={12} color={C.accent} />
-                          <Text style={[s.dim, { color: C.dim }]}>vs</Text>
-                          <StarBoxRating stars={ratingToStars(opp.rating)} size={12} color={C.sec} />
-                          <Text style={[s.dim, { color: C.dim }]}>• {formOf(opp.id) || '-'} • {opp.formation} • {tStyle(lang, opp.style)}</Text>
-                        </View>
-                        {matchAtmosphereInfo && matchRefInfo && (
-                          <View style={{ marginTop: 8, padding: 8, borderRadius: 8, backgroundColor: C.bg, borderWidth: 1, borderColor: C.line, gap: 3 }}>
-                            <Text style={[s.dim, { fontSize: 11, color: C.text, fontWeight: '700' }]}>
-                              {matchAtmosphereInfo.weather} • {matchAtmosphereInfo.stadiumQuality} ({matchAtmosphereInfo.pitchCondition})
-                            </Text>
-                            <Text style={[s.dim, { fontSize: 11, color: matchAtmosphereInfo.attendancePct >= 75 ? C.good : matchAtmosphereInfo.attendancePct < 55 ? C.warn : C.accent, fontWeight: '700' }]}>
-                              Doluluk: %{matchAtmosphereInfo.attendancePct}{matchAtmosphereInfo.attendanceNote ? ` (${matchAtmosphereInfo.attendanceNote})` : ''}
-                            </Text>
-                            <Text style={[s.dim, { fontSize: 11, color: C.sec, fontWeight: '700' }]}>
-                              Hakem: {matchRefInfo.name} ({matchRefInfo.strictness}) • Kart Ort: {matchRefInfo.avgYellows.toFixed(1)} SK / {matchRefInfo.avgReds.toFixed(2)} KK • Penaltı: %{Math.round(matchRefInfo.penRate * 100)}
-                            </Text>
-                          </View>
-                        )}
-                      </>
-                    )}
-                    {problem && <Text style={[s.dim, { color: C.warn, marginTop: 6 }]}>{problem}</Text>}
-                    <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
-                      {currentMatchOppId && (
+                      )}
+                      <Btn label={trText(lang, 'advanceBreakBtn')} color={C.good} onPress={advanceBreakWeek} />
+                    </>
+                  ) : pendingEuro && euroOpp && g.euro ? (
+                    <>
+                      <Text style={[s.dim, { color: CUP_META[g.euro.cup].color, fontWeight: '700' }]}>
+                        {tCupName(lang, g.euro.cup)} • {pendingEuro.stage}{pendingEuro.leg ? ` (${pendingEuro.leg})` : ''} • {trText(lang, 'fixWeekShort')}{g.week + 1}/{totalWeeks}
+                      </Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 }}>
+                        <TeamShield teamName={nameOf(pendingEuro.home)} size={32} />
+                        <Text style={[s.title, { flex: 1, fontSize: 16, color: C.text }]} numberOfLines={1}>{nameOf(pendingEuro.home)} - {nameOf(pendingEuro.away)}</Text>
+                        <TeamShield teamName={nameOf(pendingEuro.away)} size={32} />
+                      </View>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+                        <StarBoxRating stars={ratingToStars(me.rating)} size={12} color={C.accent} />
+                        <Text style={[s.dim, { color: C.dim }]}>vs</Text>
+                        <StarBoxRating stars={ratingToStars(euroOpp.rating)} size={12} color={CUP_META[g.euro.cup].color} />
+                        <Text style={[s.dim, { color: C.dim }]}>• {euroOpp.formation} • {tStyle(lang, euroOpp.style)}</Text>
+                      </View>
+                      {renderMatchdayInfoPanel()}
+                      {problem && <Text style={[s.dim, { color: C.warn, marginTop: 6 }]}>{problem}</Text>}
+                      <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
                         <View style={{ flex: 1 }}>
-                          <Pressable onPress={() => setAnalysisTeamId(currentMatchOppId)} style={[s.miniGhost, { borderColor: C.line, alignItems: 'center', paddingVertical: 12 }]}>
+                          <Pressable onPress={() => currentMatchOppId && setAnalysisTeamId(currentMatchOppId)} style={[s.miniGhost, { borderColor: C.line, alignItems: 'center', paddingVertical: 12 }]}>
                             <Text style={[s.text, { fontWeight: '700', fontSize: 14, color: C.text }]}>{trText(lang, 'oppAnalysis')}</Text>
                           </Pressable>
                         </View>
-                      )}
-                      <View style={{ flex: 1.5 }}>
-                        <Pressable onPress={startLeagueLive} style={[s.btn, { marginTop: 0, backgroundColor: C.accent }]}>
-                          <Text style={s.btnText}>{trText(lang, 'playWeek')}</Text>
-                        </Pressable>
+                        <View style={{ flex: 1.5 }}>
+                          <Pressable onPress={startEuroLive} style={[s.btn, { marginTop: 0, backgroundColor: CUP_META[g.euro.cup].color }]}>
+                            <Text style={s.btnText}>{trText(lang, 'playCup')}</Text>
+                          </Pressable>
+                        </View>
                       </View>
-                    </View>
-                  </>
-                )}
+                    </>
+                  ) : pendingCup && cupOpp && g.cup ? (
+                    <>
+                      <Text style={[s.dim, { color: DOM_COLOR, fontWeight: '700' }]}>
+                        {tLeagueCupName(lang, league)} • {pendingCup.stage}{pendingCup.leg ? ` (${pendingCup.leg})` : ''} • {trText(lang, 'fixWeekShort')}{g.week + 1}/{totalWeeks}
+                      </Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 }}>
+                        <TeamShield teamName={nameOf(pendingCup.home)} size={32} leagueId={league.id} />
+                        <Text style={[s.title, { flex: 1, fontSize: 16, color: C.text }]} numberOfLines={1}>{nameOf(pendingCup.home)} - {nameOf(pendingCup.away)}</Text>
+                        <TeamShield teamName={nameOf(pendingCup.away)} size={32} leagueId={league.id} />
+                      </View>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+                        <StarBoxRating stars={ratingToStars(me.rating)} size={12} color={C.accent} />
+                        <Text style={[s.dim, { color: C.dim }]}>vs</Text>
+                        <StarBoxRating stars={ratingToStars(cupOpp.rating)} size={12} color={DOM_COLOR} />
+                        <Text style={[s.dim, { color: C.dim }]}>• {cupOpp.formation} • {tStyle(lang, cupOpp.style)}</Text>
+                      </View>
+                      {renderMatchdayInfoPanel()}
+                      {problem && <Text style={[s.dim, { color: C.warn, marginTop: 6 }]}>{problem}</Text>}
+                      <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+                        <View style={{ flex: 1 }}>
+                          <Pressable onPress={() => currentMatchOppId && setAnalysisTeamId(currentMatchOppId)} style={[s.miniGhost, { borderColor: C.line, alignItems: 'center', paddingVertical: 12 }]}>
+                            <Text style={[s.text, { fontWeight: '700', fontSize: 14, color: C.text }]}>{trText(lang, 'oppAnalysis')}</Text>
+                          </Pressable>
+                        </View>
+                        <View style={{ flex: 1.5 }}>
+                          <Pressable onPress={startCupLive} style={[s.btn, { marginTop: 0, backgroundColor: DOM_COLOR }]}>
+                            <Text style={s.btnText}>{trText(lang, 'playCup')}</Text>
+                          </Pressable>
+                        </View>
+                      </View>
+                    </>
+                  ) : (
+                    <>
+                      {next && opp && (
+                        <>
+                          <Text style={[s.dim, { color: C.accent, fontWeight: '700', marginBottom: 6 }]}>
+                            {tLeagueName(lang, league)} • {trText(lang, 'fixWeekShort')}{g.week + 1}/{totalWeeks} • #{pos}
+                          </Text>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                            <TeamShield teamName={nameOf(next.home)} size={32} leagueId={league.id} />
+                            <Text style={[s.title, { flex: 1, fontSize: 16, color: C.text }]} numberOfLines={1}>{nameOf(next.home)} - {nameOf(next.away)}</Text>
+                            <TeamShield teamName={nameOf(next.away)} size={32} leagueId={league.id} />
+                          </View>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+                            <StarBoxRating stars={ratingToStars(me.rating)} size={12} color={C.accent} />
+                            <Text style={[s.dim, { color: C.dim }]}>vs</Text>
+                            <StarBoxRating stars={ratingToStars(opp.rating)} size={12} color={C.sec} />
+                            <Text style={[s.dim, { color: C.dim }]}>• {formOf(opp.id) || '-'} • {opp.formation} • {tStyle(lang, opp.style)}</Text>
+                          </View>
+                          {renderMatchdayInfoPanel()}
+                        </>
+                      )}
+                      {problem && <Text style={[s.dim, { color: C.warn, marginTop: 6 }]}>{problem}</Text>}
+                      <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+                        {currentMatchOppId && (
+                          <View style={{ flex: 1 }}>
+                            <Pressable onPress={() => setAnalysisTeamId(currentMatchOppId)} style={[s.miniGhost, { borderColor: C.line, alignItems: 'center', paddingVertical: 12 }]}>
+                              <Text style={[s.text, { fontWeight: '700', fontSize: 14, color: C.text }]}>{trText(lang, 'oppAnalysis')}</Text>
+                            </Pressable>
+                          </View>
+                        )}
+                        <View style={{ flex: 1.5 }}>
+                          <Pressable onPress={startLeagueLive} style={[s.btn, { marginTop: 0, backgroundColor: C.accent }]}>
+                            <Text style={s.btnText}>{trText(lang, 'playWeek')}</Text>
+                          </Pressable>
+                        </View>
+                      </View>
+                    </>
+                  )}
+                </View>
+
+                <View style={[s.card, { backgroundColor: C.card, borderColor: C.line, marginHorizontal: 0, gap: 8 }]}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <Text style={[s.title, { fontSize: 14, color: C.accent }]}>{me.name}</Text>
+                    <Text style={{ color: C.good, fontSize: 12, fontWeight: '800' }}>{formOf(me.id) || '-'}</Text>
+                  </View>
+                  <Text style={[s.dim, { fontSize: 12, color: C.dim }]}>
+                    {me.formation} • {tStyle(lang, me.style)} • {tDefenseAggression(lang, me.defenseAggression || 'Orta')} • {tTraining(lang, me.trainingFocus || 'Dengeli')}
+                  </Text>
+                  {g.news[0] ? (
+                    <Text style={[s.dim, { fontSize: 12, color: C.text }]} numberOfLines={2}>
+                      {g.news[0]}
+                    </Text>
+                  ) : null}
+                </View>
               </View>
             )}
 
