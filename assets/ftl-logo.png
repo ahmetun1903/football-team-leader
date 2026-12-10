@@ -1,0 +1,1 @@
+const FTL_SPLASH_LOGO = require('./assets/ftl-logo.png');
