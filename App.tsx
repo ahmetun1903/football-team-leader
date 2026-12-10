@@ -61,13 +61,13 @@ const LIGHT_PALETTE: Palette = {
   card: '#FFFFFF',
   line: '#CBD5E1',
   text: '#0F172A',
-  dim: '#475569',
+  dim: '#334155',
   accent: '#0284C7',
   warn: '#DC2626',
   red: '#B91C1C',
   pitch: '#DCFCE7',
-  good: '#16A34A',
-  sec: '#D97706',
+  good: '#15803D',
+  sec: '#B45309',
   highlightRow: '#E0F2FE',
   modalBackdrop: 'rgba(15,23,42,0.55)',
   statusBarStyle: 'dark-content',
@@ -1227,12 +1227,13 @@ const DEFENSE_AGGRESSION_LABELS: Record<LangCode, Record<DefenseAggression, stri
   ru: { Yumuşak: 'Мягкая', Orta: 'Средняя', Sert: 'Жёсткая' },
   uk: { Yumuşak: 'Мʼяка', Orta: 'Середня', Sert: 'Жорстка' },
   pl: { Yumuşak: 'Miękka', Orta: 'Średnia', Sert: 'Twarda' },
-  el: { Yumuşak: 'Ήπια', Orta: 'Μέτρια', Sert: 'Σκληρή' },
+  el: { Yumuşak: 'Ήπια', Orta: 'Μέτρια', Yüksek: 'Σκληρή' } as any,
   sr: { Yumuşak: 'Blaga', Orta: 'Srednja', Sert: 'Oštra' },
   cs: { Yumuşak: 'Mírná', Orta: 'Střední', Sert: 'Tvrdá' },
   ro: { Yumuşak: 'Moale', Orta: 'Medie', Sert: 'Dură' },
   ar_ma: { Yumuşak: 'ناعم', Orta: 'متوسط', Sert: 'قوي' },
 };
+DEFENSE_AGGRESSION_LABELS.el = { Yumuşak: 'Ήπια', Orta: 'Μέτρια', Sert: 'Σκληρή' };
 
 const COUNTRY_NAMES_BY_LANG: Partial<Record<LangCode, Record<string, string>>> = {
   en: {
@@ -2069,7 +2070,7 @@ const STYLE_DESC_BY_LANG: Record<LangCode, Record<Style, string>> = {
     'Tiki Taka': 'Kratki pasovi i posed lopte koji čuvaju odbranu.',
     'Uzun Top': 'Direktne duge lopte i vazdušni dueli; odgovara visokim napadačima.',
     'Kanat Oyunu': 'Prodori po bokovima i centaršutevi; ističe krila i bekove.',
-    'Kontra Atak': 'Kompaktan blok i brze kontre; niska potrošnja energije.',
+    'Kontra Atak': 'Kompaktan blok i brze kontre; mala potrošnja energije.',
     'Komple Hücum': 'Svi u napad: velika opasnost, ranjiva odbrana.',
     'Komple Savunma': 'Dubok odbrambeni blok za minimum primljenih golova.',
   },
@@ -2624,7 +2625,7 @@ const PARTIAL_UI: Record<LangCode, Partial<UiDict>> = {
     boardRuleImpact: 'Impacto: Resultados, troféus e transferências alteram a confiança; instalações dão +2/+3.',
     boardAcadCard: 'Melhorar Academia', boardAcadDesc: 'Melhora a captação e o teto de potencial. Aprovação: +2 confiança.',
     boardTrainCard: 'Melhorar Treino', boardTrainDesc: 'Aumenta a evolução semanal em +6% por nível. Aprovação: +2 confiança.',
-    boardStadCard: 'Ampliar Estádio', boardStadDesc: 'Adiciona +0.35 M€/sem por nível (Nv 3+ exige 58+ reputação). Aprovação: +3 confiança.',
+    boardStadCard: 'Ampliar Estádio', boardStadDesc: 'Adiciona +0.35 M€/sem por nível (Nv 3+ exige 58+ reputação). Aprobación: +3 confiança.',
     boardBudgetCard: 'Pedir Orçamento', boardBudgetDesc: 'Injeta +6.0 M€ (ou +12.0 M€ com alta rep/confiança). Aprovação custa -2 confiança.',
     boardUsed: 'Usado Nesta Janela', boardMax: 'Máximo (5/5)', boardBudgetBtn: 'Pedir Orçamento',
     boardApprovedLvl: 'Pedido aprovado! Novo nível: {lvl}', boardBudgetAdded: 'Orçamento aprovado! +{amt} adicionados.',
@@ -8228,8 +8229,8 @@ function LanguageSelectScreen({ currentLang, onSelect }: { currentLang: LangCode
     <SafeAreaView style={[s.root, { backgroundColor: C.bg }]}>
       <View style={{ padding: 18, paddingBottom: 10 }}>
         <Text style={{ color: C.accent, fontSize: 12, fontWeight: '800', letterSpacing: 1.2 }}>FOOTBALL TEAM LEADER</Text>
-        <Text style={[s.title, { fontSize: 24, marginTop: 4 }]}>{trText(currentLang, 'selectLangTitle')}</Text>
-        <Text style={[s.dim, { marginTop: 4 }]}>{trText(currentLang, 'selectLangSub')}</Text>
+        <Text style={[s.title, { fontSize: 24, marginTop: 4, color: C.text }]}>{trText(currentLang, 'selectLangTitle')}</Text>
+        <Text style={[s.dim, { marginTop: 4, color: C.dim }]}>{trText(currentLang, 'selectLangSub')}</Text>
       </View>
       <ScrollView contentContainerStyle={{ padding: 14, gap: 10, paddingBottom: 40 }}>
         {LANGUAGES.map((item) => {
@@ -8420,7 +8421,7 @@ function StandingsTable({
   highlightTeamId,
   onSelectTeam,
   getZoneColor,
-  ptsColor = C.text,
+  ptsColor,
   leagueId,
 }: {
   rows: Row[];
@@ -8430,20 +8431,21 @@ function StandingsTable({
   ptsColor?: string;
   leagueId?: string;
 }) {
+  const effectivePtsColor = ptsColor || C.text;
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false}>
       <View style={{ minWidth: 500 }}>
         <View style={[s.row, { borderBottomWidth: 1, borderBottomColor: C.line, paddingVertical: 7, backgroundColor: C.bg }]}>
-          <Text style={[s.cellN, s.dim, { fontSize: 11, fontWeight: '800', width: 26 }]}>#</Text>
-          <Text style={[s.dim, { flex: 1, fontSize: 11, fontWeight: '800', minWidth: 150 }]}>Takım</Text>
-          <Text style={[s.dim, { width: 28, textAlign: 'center', fontSize: 11, fontWeight: '800' }]}>O</Text>
-          <Text style={[s.dim, { width: 28, textAlign: 'center', fontSize: 11, fontWeight: '800' }]}>G</Text>
-          <Text style={[s.dim, { width: 28, textAlign: 'center', fontSize: 11, fontWeight: '800' }]}>B</Text>
-          <Text style={[s.dim, { width: 28, textAlign: 'center', fontSize: 11, fontWeight: '800' }]}>M</Text>
-          <Text style={[s.dim, { width: 32, textAlign: 'center', fontSize: 11, fontWeight: '800' }]}>A</Text>
-          <Text style={[s.dim, { width: 32, textAlign: 'center', fontSize: 11, fontWeight: '800' }]}>Y</Text>
-          <Text style={[s.dim, { width: 38, textAlign: 'center', fontSize: 11, fontWeight: '800' }]}>AV</Text>
-          <Text style={[s.dim, { width: 38, textAlign: 'right', fontSize: 11, fontWeight: '800' }]}>P</Text>
+          <Text style={[s.cellN, { color: C.dim, fontSize: 11, fontWeight: '800', width: 26 }]}>#</Text>
+          <Text style={{ color: C.dim, flex: 1, fontSize: 11, fontWeight: '800', minWidth: 150 }}>Takım</Text>
+          <Text style={{ color: C.dim, width: 28, textAlign: 'center', fontSize: 11, fontWeight: '800' }}>O</Text>
+          <Text style={{ color: C.dim, width: 28, textAlign: 'center', fontSize: 11, fontWeight: '800' }}>G</Text>
+          <Text style={{ color: C.dim, width: 28, textAlign: 'center', fontSize: 11, fontWeight: '800' }}>B</Text>
+          <Text style={{ color: C.dim, width: 28, textAlign: 'center', fontSize: 11, fontWeight: '800' }}>M</Text>
+          <Text style={{ color: C.dim, width: 32, textAlign: 'center', fontSize: 11, fontWeight: '800' }}>A</Text>
+          <Text style={{ color: C.dim, width: 32, textAlign: 'center', fontSize: 11, fontWeight: '800' }}>Y</Text>
+          <Text style={{ color: C.dim, width: 38, textAlign: 'center', fontSize: 11, fontWeight: '800' }}>AV</Text>
+          <Text style={{ color: C.dim, width: 38, textAlign: 'right', fontSize: 11, fontWeight: '800' }}>P</Text>
         </View>
         {rows.map((r, i) => {
           const rank = i + 1;
@@ -8455,6 +8457,7 @@ function StandingsTable({
               key={r.teamId}
               style={[
                 s.row,
+                { borderBottomColor: C.line },
                 isMe && { backgroundColor: C.highlightRow },
                 { borderLeftWidth: 3, borderLeftColor: zc || 'transparent', paddingLeft: 6 },
               ]}
@@ -8466,18 +8469,18 @@ function StandingsTable({
                 style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 7, marginRight: 6, minWidth: 150 }}
               >
                 <TeamShield teamName={r.name} size={24} leagueId={leagueId} />
-                <Text style={[s.text, { flex: 1, fontSize: 13, fontWeight: isMe ? '800' : '600' }]} numberOfLines={1}>
+                <Text style={{ color: C.text, flex: 1, fontSize: 13, fontWeight: isMe ? '800' : '600' }} numberOfLines={1}>
                   {r.name}
                 </Text>
               </Pressable>
-              <Text style={[s.text, { width: 28, textAlign: 'center', fontSize: 12 }]}>{r.p}</Text>
-              <Text style={[s.text, { width: 28, textAlign: 'center', fontSize: 12, color: r.w > 0 ? C.good : C.text }]}>{r.w}</Text>
-              <Text style={[s.text, { width: 28, textAlign: 'center', fontSize: 12 }]}>{r.d}</Text>
-              <Text style={[s.text, { width: 28, textAlign: 'center', fontSize: 12, color: r.l > 0 ? C.warn : C.text }]}>{r.l}</Text>
-              <Text style={[s.text, { width: 32, textAlign: 'center', fontSize: 12 }]}>{r.gf}</Text>
-              <Text style={[s.text, { width: 32, textAlign: 'center', fontSize: 12 }]}>{r.ga}</Text>
-              <Text style={[s.text, { width: 38, textAlign: 'center', fontSize: 12, fontWeight: '700', color: r.gd > 0 ? C.good : r.gd < 0 ? C.warn : C.dim }]}>{gdLabel}</Text>
-              <Text style={[s.text, { width: 38, textAlign: 'right', fontSize: 13, fontWeight: '800', color: isMe ? C.accent : ptsColor }]}>{r.pts}</Text>
+              <Text style={{ color: C.text, width: 28, textAlign: 'center', fontSize: 12 }}>{r.p}</Text>
+              <Text style={{ width: 28, textAlign: 'center', fontSize: 12, color: r.w > 0 ? C.good : C.text }}>{r.w}</Text>
+              <Text style={{ color: C.text, width: 28, textAlign: 'center', fontSize: 12 }}>{r.d}</Text>
+              <Text style={{ width: 28, textAlign: 'center', fontSize: 12, color: r.l > 0 ? C.warn : C.text }}>{r.l}</Text>
+              <Text style={{ color: C.text, width: 32, textAlign: 'center', fontSize: 12 }}>{r.gf}</Text>
+              <Text style={{ color: C.text, width: 32, textAlign: 'center', fontSize: 12 }}>{r.ga}</Text>
+              <Text style={{ width: 38, textAlign: 'center', fontSize: 12, fontWeight: '700', color: r.gd > 0 ? C.good : r.gd < 0 ? C.warn : C.dim }}>{gdLabel}</Text>
+              <Text style={{ width: 38, textAlign: 'right', fontSize: 13, fontWeight: '800', color: isMe ? C.accent : effectivePtsColor }}>{r.pts}</Text>
             </View>
           );
         })}
@@ -8686,13 +8689,13 @@ function DataBankView({
 
     return (
       <View>
-        <View style={[s.card, { marginHorizontal: 0, marginBottom: 12, borderColor: kind === 'WC' ? '#FACC15' : C.accent }]}>
+        <View style={[s.card, { marginHorizontal: 0, marginBottom: 12, backgroundColor: C.card, borderColor: kind === 'WC' ? '#FACC15' : C.accent }]}>
           <Text style={[s.title, { color: kind === 'WC' ? '#FACC15' : C.accent }]}>{title} ({nextYearForKind})</Text>
-          <Text style={[s.text, { fontSize: 12, fontWeight: '700', marginTop: 4, color: C.good }]}>{formatBadge}</Text>
-          <Text style={[s.dim, { marginTop: 4 }]}>
+          <Text style={{ fontSize: 12, fontWeight: '700', marginTop: 4, color: C.good }}>{formatBadge}</Text>
+          <Text style={[s.dim, { marginTop: 4, color: C.dim }]}>
             {trText(lang, 'dbNextCycle', { kind: activeKindName, year: cycle.targetYear })}
           </Text>
-          <Text style={[s.dim, { marginTop: 4 }]}>
+          <Text style={[s.dim, { marginTop: 4, color: C.dim }]}>
             {isActiveCycle
               ? `${trText(lang, 'dbQualStage')}: ${cycle.qualMdPlayed}/${cycle.totalQualMds} (${availQualGroups.length * 4} ${trText(lang, 'dbTeamsWord')})`
               : `${nextYearForKind}`}
@@ -8701,7 +8704,7 @@ function DataBankView({
 
         {isActiveCycle && (
           <View style={{ marginBottom: 14 }}>
-            <Text style={[s.title, { fontSize: 15, marginBottom: 8 }]}>{trText(lang, 'dbQualStage')}</Text>
+            <Text style={[s.title, { fontSize: 15, marginBottom: 8, color: C.text }]}>{trText(lang, 'dbQualStage')}</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }}>
               <View style={s.chipWrap}>
                 {availQualGroups.map((grp) => (
@@ -8715,27 +8718,27 @@ function DataBankView({
               </View>
             </ScrollView>
 
-            <View style={[s.card, { marginHorizontal: 0, marginBottom: 10 }]}>
+            <View style={[s.card, { marginHorizontal: 0, marginBottom: 10, backgroundColor: C.card, borderColor: C.line }]}>
               <Text style={[s.title, { fontSize: 14, color: C.accent, marginBottom: 6 }]}>
                 {trText(lang, 'dbGroupWord')} {activeGroup} • {trText(lang, 'secTable')}
               </Text>
               {buildQualTable(cycle.qualGroups[activeGroup] || [], cycle.qualMatches, activeGroup).map((row, idx) => {
                 const nat = NATION_BY_ID.get(row.teamId);
                 return (
-                  <View key={row.teamId} style={[s.row, { borderLeftWidth: 3, borderLeftColor: idx < 2 ? C.good : idx === 2 ? C.sec : 'transparent', paddingLeft: 6 }]}>
+                  <View key={row.teamId} style={[s.row, { borderBottomColor: C.line, borderLeftWidth: 3, borderLeftColor: idx < 2 ? C.good : idx === 2 ? C.sec : 'transparent', paddingLeft: 6 }]}>
                     <Text style={[s.cellN, { color: idx < 2 ? C.good : idx === 2 ? C.sec : C.dim, fontWeight: '700' }]}>{idx + 1}</Text>
-                    <Text style={[s.cellName, s.text]} numberOfLines={1}>
+                    <Text style={[s.cellName, { color: C.text }]} numberOfLines={1}>
                       {nat?.flag || ''} {tCountryName(lang, nat?.countryKey || row.teamId)}
                     </Text>
-                    <Text style={[s.cell, s.text]}>{row.p}</Text>
-                    <Text style={[s.cell, s.text]}>{row.gd}</Text>
-                    <Text style={[s.cell, s.text, { fontWeight: '800' }]}>{row.pts}</Text>
+                    <Text style={[s.cell, { color: C.text }]}>{row.p}</Text>
+                    <Text style={[s.cell, { color: C.text }]}>{row.gd}</Text>
+                    <Text style={[s.cell, { color: C.text, fontWeight: '800' }]}>{row.pts}</Text>
                   </View>
                 );
               })}
             </View>
 
-            <View style={[s.card, { marginHorizontal: 0 }]}>
+            <View style={[s.card, { marginHorizontal: 0, backgroundColor: C.card, borderColor: C.line }]}>
               <Text style={[s.title, { fontSize: 14, color: C.good, marginBottom: 8 }]}>
                 {trText(lang, 'dbGroupWord')} {activeGroup} • {trText(lang, 'dbQualFixtures')}
               </Text>
@@ -8754,7 +8757,7 @@ function DataBankView({
                       borderColor: isNextMd ? C.accent : C.line,
                     }}
                   >
-                    <Text style={[s.dim, { fontSize: 11, fontWeight: '800', color: isNextMd ? C.accent : C.dim, marginBottom: 4 }]}>
+                    <Text style={{ fontSize: 11, fontWeight: '800', color: isNextMd ? C.accent : C.dim, marginBottom: 4 }}>
                       {trText(lang, 'dbMatchdayWord')} {mdNum}
                     </Text>
                     {mdMatches.map((m) => {
@@ -8762,14 +8765,14 @@ function DataBankView({
                       const aNat = NATION_BY_ID.get(m.away);
                       const played = m.hg !== undefined && m.ag !== undefined;
                       return (
-                        <View key={m.id} style={[s.row, { paddingVertical: 5 }]}>
-                          <Text style={[s.cellName, s.text, { fontSize: 13 }]} numberOfLines={1}>
+                        <View key={m.id} style={[s.row, { borderBottomColor: C.line, paddingVertical: 5 }]}>
+                          <Text style={[s.cellName, { color: C.text, fontSize: 13 }]} numberOfLines={1}>
                             {hNat?.flag || ''} {tCountryName(lang, hNat?.countryKey || m.home)}
                           </Text>
                           <Text style={{ minWidth: 52, textAlign: 'center', fontWeight: '800', fontSize: 13, color: played ? C.good : C.dim }}>
                             {played ? `${m.hg} - ${m.ag}` : 'vs'}
                           </Text>
-                          <Text style={[s.cellName, s.text, { fontSize: 13, textAlign: 'right' }]} numberOfLines={1}>
+                          <Text style={[s.cellName, { color: C.text, fontSize: 13, textAlign: 'right' }]} numberOfLines={1}>
                             {tCountryName(lang, aNat?.countryKey || m.away)} {aNat?.flag || ''}
                           </Text>
                         </View>
@@ -8782,10 +8785,10 @@ function DataBankView({
           </View>
         )}
 
-        <Text style={[s.title, { fontSize: 15, marginBottom: 8 }]}>{trText(lang, 'dbFinalsHistory')}</Text>
+        <Text style={[s.title, { fontSize: 15, marginBottom: 8, color: C.text }]}>{trText(lang, 'dbFinalsHistory')}</Text>
         {history.length === 0 ? (
-          <View style={[s.card, { marginHorizontal: 0, marginBottom: 12 }]}>
-            <Text style={s.dim}>{trText(lang, 'dbNoFinalsYet', { year: nextYearForKind })}</Text>
+          <View style={[s.card, { marginHorizontal: 0, marginBottom: 12, backgroundColor: C.card, borderColor: C.line }]}>
+            <Text style={{ color: C.dim, fontSize: 13 }}>{trText(lang, 'dbNoFinalsYet', { year: nextYearForKind })}</Text>
           </View>
         ) : (
           history.map((ed) => {
@@ -8795,26 +8798,26 @@ function DataBankView({
             const sfs = ed.knockout.filter((m) => m.stage === 'Yarı Final');
             const grpCount = Object.keys(ed.groups || {}).length;
             return (
-              <View key={`${ed.kind}-${ed.year}`} style={[s.card, { marginHorizontal: 0, marginBottom: 10, borderColor: '#FACC15' }]}>
+              <View key={`${ed.kind}-${ed.year}`} style={[s.card, { marginHorizontal: 0, marginBottom: 10, backgroundColor: C.card, borderColor: '#FACC15' }]}>
                 <Text style={[s.title, { color: '#FACC15', fontSize: 16 }]}>
                   🏆 {title} {ed.year}: {ch?.flag} {tCountryName(lang, ch?.countryKey || '')}
                 </Text>
-                <Text style={[s.dim, { fontSize: 11, marginTop: 2 }]}>
+                <Text style={[s.dim, { fontSize: 11, marginTop: 2, color: C.dim }]}>
                   {grpCount * 4} {trText(lang, 'dbTeamsWord')} • {grpCount} {trText(lang, 'dbGroupWord')}
                 </Text>
                 {fin && (
-                  <Text style={[s.text, { fontSize: 13, fontWeight: '700', marginTop: 6 }]}>
+                  <Text style={{ color: C.text, fontSize: 13, fontWeight: '700', marginTop: 6 }}>
                     Final: {NATION_BY_ID.get(fin.home)?.flag} {tCountryName(lang, NATION_BY_ID.get(fin.home)?.countryKey || '')} {fin.hg}-{fin.ag}
                     {fin.penH !== undefined ? ` (${fin.penH}-${fin.penA} P)` : ''} {NATION_BY_ID.get(fin.away)?.flag} {tCountryName(lang, NATION_BY_ID.get(fin.away)?.countryKey || '')}
                   </Text>
                 )}
                 {sfs.map((sf) => (
-                  <Text key={sf.id} style={[s.dim, { fontSize: 12, marginTop: 2 }]}>
+                  <Text key={sf.id} style={[s.dim, { fontSize: 12, marginTop: 2, color: C.dim }]}>
                     SF: {NATION_BY_ID.get(sf.home)?.flag} {tCountryName(lang, NATION_BY_ID.get(sf.home)?.countryKey || '')} {sf.hg}-{sf.ag}
                     {sf.penH !== undefined ? ` (${sf.penH}-${sf.penA} P)` : ''} {NATION_BY_ID.get(sf.away)?.flag} {tCountryName(lang, NATION_BY_ID.get(sf.away)?.countryKey || '')}
                   </Text>
                 ))}
-                <Text style={[s.dim, { marginTop: 4 }]}>2.: {ru?.flag} {tCountryName(lang, ru?.countryKey || '')}</Text>
+                <Text style={[s.dim, { marginTop: 4, color: C.dim }]}>2.: {ru?.flag} {tCountryName(lang, ru?.countryKey || '')}</Text>
               </View>
             );
           })
@@ -8879,8 +8882,8 @@ function DataBankView({
             <Chip label={trText(lang, 'secAssists')} on={leagueSub === 'asist'} onPress={() => setLeagueSub('asist')} />
           </View>
 
-          <View style={[s.card, { marginHorizontal: 0 }]}>
-            <Text style={[s.title, { fontSize: 15, marginBottom: 8 }]}>
+          <View style={[s.card, { marginHorizontal: 0, backgroundColor: C.card, borderColor: C.line }]}>
+            <Text style={[s.title, { fontSize: 15, marginBottom: 8, color: C.text }]}>
               {COUNTRY_FLAGS[selectedLeagueObj.country] || ''} {tLeagueName(lang, selectedLeagueObj)}
             </Text>
 
@@ -8902,22 +8905,22 @@ function DataBankView({
             )}
 
             {leagueSub === 'gol' && (
-              displayScorers.length === 0 ? <Text style={s.dim}>{trText(lang, 'dbNoPlayersYet')}</Text> :
+              displayScorers.length === 0 ? <Text style={{ color: C.dim, fontSize: 13 }}>{trText(lang, 'dbNoPlayersYet')}</Text> :
               displayScorers.map((p, idx) => (
-                <View key={p.id} style={s.row}>
+                <View key={p.id} style={[s.row, { borderBottomColor: C.line }]}>
                   <Text style={[s.cellN, { color: idx < 3 ? C.accent : C.dim, fontWeight: '700' }]}>{idx + 1}</Text>
-                  <Text style={[s.cellName, s.text]} numberOfLines={1}>{p.name} <Text style={s.dim}>({p.teamName})</Text></Text>
+                  <Text style={[s.cellName, { color: C.text }]} numberOfLines={1}>{p.name} <Text style={{ color: C.dim }}>({p.teamName})</Text></Text>
                   <Text style={[s.cell, { color: C.accent, fontWeight: '800' }]}>{p.goals}</Text>
                 </View>
               ))
             )}
 
             {leagueSub === 'asist' && (
-              displayAssisters.length === 0 ? <Text style={s.dim}>{trText(lang, 'dbNoPlayersYet')}</Text> :
+              displayAssisters.length === 0 ? <Text style={{ color: C.dim, fontSize: 13 }}>{trText(lang, 'dbNoPlayersYet')}</Text> :
               displayAssisters.map((p, idx) => (
-                <View key={p.id} style={s.row}>
+                <View key={p.id} style={[s.row, { borderBottomColor: C.line }]}>
                   <Text style={[s.cellN, { color: idx < 3 ? C.good : C.dim, fontWeight: '700' }]}>{idx + 1}</Text>
-                  <Text style={[s.cellName, s.text]} numberOfLines={1}>{p.name} <Text style={s.dim}>({p.teamName})</Text></Text>
+                  <Text style={[s.cellName, { color: C.text }]} numberOfLines={1}>{p.name} <Text style={{ color: C.dim }}>({p.teamName})</Text></Text>
                   <Text style={[s.cell, { color: C.good, fontWeight: '800' }]}>{p.assists}</Text>
                 </View>
               ))
@@ -8954,7 +8957,7 @@ function DataBankView({
             </ScrollView>
           )}
 
-          <View style={[s.card, { marginHorizontal: 0, borderColor: euroSub === 'katsayi' ? C.accent : CUP_META[selectedEuroCup].color }]}>
+          <View style={[s.card, { marginHorizontal: 0, backgroundColor: C.card, borderColor: euroSub === 'katsayi' ? C.accent : CUP_META[selectedEuroCup].color }]}>
             {euroSub !== 'katsayi' && (
               <Text style={[s.title, { fontSize: 16, color: CUP_META[selectedEuroCup].color, marginBottom: 8 }]}>
                 {tCupName(lang, selectedEuroCup)} ({tCupShort(lang, selectedEuroCup)}) • {activeEuroCupData.rows.length} {trText(lang, 'dbTeamsWord')}
@@ -8972,39 +8975,39 @@ function DataBankView({
             )}
 
             {euroSub === 'fikstur' && (
-              activeEuroCupData.fixtures.length === 0 ? <Text style={s.dim}>-</Text> :
+              activeEuroCupData.fixtures.length === 0 ? <Text style={{ color: C.dim, fontSize: 13 }}>-</Text> :
               activeEuroCupData.fixtures.map((fx) => {
                 const played = fx.hg !== undefined && fx.ag !== undefined;
                 return (
-                  <View key={fx.id} style={[s.row, { paddingVertical: 7 }]}>
-                    <Text style={[s.dim, { width: 58, fontSize: 11, fontWeight: '700', color: CUP_META[selectedEuroCup].color }]}>{fx.stage}</Text>
-                    <Text style={[s.cellName, s.text, { fontSize: 13 }]} numberOfLines={1}>{fx.homeName}</Text>
+                  <View key={fx.id} style={[s.row, { borderBottomColor: C.line, paddingVertical: 7 }]}>
+                    <Text style={{ width: 58, fontSize: 11, fontWeight: '700', color: CUP_META[selectedEuroCup].color }}>{fx.stage}</Text>
+                    <Text style={[s.cellName, { color: C.text, fontSize: 13 }]} numberOfLines={1}>{fx.homeName}</Text>
                     <Text style={{ minWidth: 46, textAlign: 'center', fontWeight: '800', fontSize: 13, color: played ? C.good : C.dim }}>
                       {played ? `${fx.hg}-${fx.ag}` : 'vs'}
                     </Text>
-                    <Text style={[s.cellName, s.text, { fontSize: 13, textAlign: 'right' }]} numberOfLines={1}>{fx.awayName}</Text>
+                    <Text style={[s.cellName, { color: C.text, fontSize: 13, textAlign: 'right' }]} numberOfLines={1}>{fx.awayName}</Text>
                   </View>
                 );
               })
             )}
 
             {euroSub === 'gol' && (
-              activeEuroCupData.scorers.length === 0 ? <Text style={s.dim}>{trText(lang, 'dbNoPlayersYet')}</Text> :
+              activeEuroCupData.scorers.length === 0 ? <Text style={{ color: C.dim, fontSize: 13 }}>{trText(lang, 'dbNoPlayersYet')}</Text> :
               activeEuroCupData.scorers.map((p, idx) => (
-                <View key={p.id} style={s.row}>
+                <View key={p.id} style={[s.row, { borderBottomColor: C.line }]}>
                   <Text style={[s.cellN, { color: idx < 3 ? CUP_META[selectedEuroCup].color : C.dim, fontWeight: '700' }]}>{idx + 1}</Text>
-                  <Text style={[s.cellName, s.text]} numberOfLines={1}>{p.name} <Text style={s.dim}>({p.teamName})</Text></Text>
+                  <Text style={[s.cellName, { color: C.text }]} numberOfLines={1}>{p.name} <Text style={{ color: C.dim }}>({p.teamName})</Text></Text>
                   <Text style={[s.cell, { color: CUP_META[selectedEuroCup].color, fontWeight: '800' }]}>{p.goals}</Text>
                 </View>
               ))
             )}
 
             {euroSub === 'asist' && (
-              activeEuroCupData.assisters.length === 0 ? <Text style={s.dim}>{trText(lang, 'dbNoPlayersYet')}</Text> :
+              activeEuroCupData.assisters.length === 0 ? <Text style={{ color: C.dim, fontSize: 13 }}>{trText(lang, 'dbNoPlayersYet')}</Text> :
               activeEuroCupData.assisters.map((p, idx) => (
-                <View key={p.id} style={s.row}>
+                <View key={p.id} style={[s.row, { borderBottomColor: C.line }]}>
                   <Text style={[s.cellN, { color: idx < 3 ? C.good : C.dim, fontWeight: '700' }]}>{idx + 1}</Text>
-                  <Text style={[s.cellName, s.text]} numberOfLines={1}>{p.name} <Text style={s.dim}>({p.teamName})</Text></Text>
+                  <Text style={[s.cellName, { color: C.text }]} numberOfLines={1}>{p.name} <Text style={{ color: C.dim }}>({p.teamName})</Text></Text>
                   <Text style={[s.cell, { color: C.good, fontWeight: '800' }]}>{p.assists}</Text>
                 </View>
               ))
@@ -9015,16 +9018,16 @@ function DataBankView({
                 <Text style={[s.title, { fontSize: 16, color: C.accent, marginBottom: 4 }]}>
                   {trText(lang, 'secCoeff')} • {tCupShort(lang, 'UCL')} + {tCupShort(lang, 'UEL')} + {tCupShort(lang, 'UECL')}
                 </Text>
-                <Text style={[s.dim, { fontSize: 11, marginBottom: 8 }]}>
+                <Text style={{ fontSize: 11, marginBottom: 8, color: C.dim }}>
                   {tCupName(lang, 'UCL')} • {tCupName(lang, 'UEL')} • {tCupName(lang, 'UECL')}
                 </Text>
                 {euroCoeffRanking.map((lg, idx) => {
                   const q = getLeagueQuota(g, lg);
                   const ptsVal = combinedCountryPts[lg.id] ?? 0;
                   return (
-                    <View key={lg.id} style={[s.row, lg.id === myLeague.id && { backgroundColor: C.bg }]}>
-                      <Text style={[s.cellN, s.dim]}>{idx + 1}</Text>
-                      <Text style={[s.cellName, s.text]}>{COUNTRY_FLAGS[lg.country] || ''} {tCountryName(lang, lg.country)}</Text>
+                    <View key={lg.id} style={[s.row, { borderBottomColor: C.line }, lg.id === myLeague.id && { backgroundColor: C.highlightRow }]}>
+                      <Text style={[s.cellN, { color: C.dim }]}>{idx + 1}</Text>
+                      <Text style={[s.cellName, { color: C.text }]}>{COUNTRY_FLAGS[lg.country] || ''} {tCountryName(lang, lg.country)}</Text>
                       <Text style={[s.cell, { width: 52, color: C.good, fontWeight: '700' }]}>{fmtPts(ptsVal)}</Text>
                       <Text style={[s.cell, { width: 66, color: C.text }]}>{q.ucl}/{q.uel}/{q.uecl}</Text>
                     </View>
@@ -9042,29 +9045,29 @@ function DataBankView({
 
       {section === 'milli_oyuncular' && (
         <View>
-          <Text style={[s.title, { fontSize: 16, marginBottom: 8 }]}>{trText(lang, 'dbCallupsTitle')}</Text>
+          <Text style={[s.title, { fontSize: 16, marginBottom: 8, color: C.text }]}>{trText(lang, 'dbCallupsTitle')}</Text>
           {cycle.callupReports.length === 0 ? (
-            <View style={[s.card, { marginHorizontal: 0 }]}>
-              <Text style={s.dim}>{trText(lang, 'dbNoCallups')}</Text>
+            <View style={[s.card, { marginHorizontal: 0, backgroundColor: C.card, borderColor: C.line }]}>
+              <Text style={{ color: C.dim, fontSize: 13 }}>{trText(lang, 'dbNoCallups')}</Text>
             </View>
           ) : (
             cycle.callupReports.slice(0, 35).map((rep) => {
               const natLabel = tCountryName(lang, rep.nationKey);
               const oppLabel = rep.opponentKey ? tCountryName(lang, rep.opponentKey) : '';
               return (
-                <View key={rep.id} style={[s.card, { marginHorizontal: 0, marginBottom: 8 }]}>
+                <View key={rep.id} style={[s.card, { marginHorizontal: 0, marginBottom: 8, backgroundColor: C.card, borderColor: C.line }]}>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <Text style={[s.text, { fontWeight: '800' }]}>
+                    <Text style={{ color: C.text, fontSize: 15, fontWeight: '800' }}>
                       {tPos(lang, rep.pos)} {rep.playerName}
                     </Text>
-                    <Text style={[s.dim, { fontSize: 11 }]}>S{rep.season} • {trText(lang, 'fixWeekShort')}{rep.week + 1}</Text>
+                    <Text style={{ color: C.dim, fontSize: 11 }}>S{rep.season} • {trText(lang, 'fixWeekShort')}{rep.week + 1}</Text>
                   </View>
-                  <Text style={[s.text, { fontSize: 13, fontWeight: '700', color: C.accent, marginTop: 4 }]}>
+                  <Text style={{ fontSize: 13, fontWeight: '700', color: C.accent, marginTop: 4 }}>
                     {rep.nationFlag} {natLabel}
                     {oppLabel ? ` vs ${rep.opponentFlag || ''} ${oppLabel}` : ''}
                     {rep.scoreLine ? ` (${rep.scoreLine})` : ''}
                   </Text>
-                  <Text style={[s.dim, { fontSize: 12, marginTop: 2 }]}>{rep.eventLabel}</Text>
+                  <Text style={{ color: C.dim, fontSize: 12, marginTop: 2 }}>{rep.eventLabel}</Text>
                   <Text style={{ color: C.good, fontWeight: '700', fontSize: 13, marginTop: 4 }}>
                     {rep.minutes}' • {rep.goals} {trText(lang, 'statGoals')} • {rep.assists} {trText(lang, 'statAssists')}
                   </Text>
@@ -10335,7 +10338,7 @@ function Btn({ label, onPress, ghost, disabled, color }: { label: string; onPres
       onPress={disabled ? undefined : onPress}
       style={[s.btn, { backgroundColor: C.accent }, ghost && [s.btnGhost, { backgroundColor: 'transparent', borderColor: C.line }], color && !ghost ? { backgroundColor: color } : null, disabled && { opacity: 0.4 }]}
     >
-      <Text style={[s.btnText, ghost && { color: C.text }]}>{label}</Text>
+      <Text style={[s.btnText, { color: '#0B1120' }, ghost && { color: C.text }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -10343,7 +10346,7 @@ function Btn({ label, onPress, ghost, disabled, color }: { label: string; onPres
 function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
   return (
     <Pressable onPress={onPress} style={[s.chip, { backgroundColor: C.card, borderColor: C.line }, on && [s.chipOn, { backgroundColor: C.accent, borderColor: C.accent }]]}>
-      <Text style={[s.chipText, { color: C.text }, on && s.chipTextOn]}>{label}</Text>
+      <Text style={[s.chipText, { color: C.text }, on && { color: '#0B1120' }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -10542,36 +10545,36 @@ function Live({ session, lang = 'tr', onComplete }: { session: LiveSession; lang
   return (
     <SafeAreaView style={[s.root, { backgroundColor: C.bg }]}>
       <View style={[s.card, { backgroundColor: C.card, borderColor: C.line, marginTop: 12, alignItems: 'center' }]}>
-        <Text style={[s.dim, { color: accent, fontWeight: '700', marginBottom: 2 }]}>{subtitle}</Text>
-        <Text style={s.dim}>
+        <Text style={{ color: accent, fontSize: 13, fontWeight: '700', marginBottom: 2 }}>{subtitle}</Text>
+        <Text style={{ color: C.dim, fontSize: 13 }}>
           {sim.done ? 'FT' : paused || showSubs || showTactics ? `${sim.min}' (${trText(lang, 'livePause')})` : `${sim.min}'`}
         </Text>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 6, width: '100%' }}>
           <View style={{ flexShrink: 0 }}><TeamShield teamName={homeName} size={44} /></View>
-          <Text style={[s.title, { flex: 1, fontSize: 15, textAlign: 'center' }]} numberOfLines={2}>{homeName} - {awayName}</Text>
+          <Text style={[s.title, { flex: 1, fontSize: 15, textAlign: 'center', color: C.text }]} numberOfLines={2}>{homeName} - {awayName}</Text>
           <View style={{ flexShrink: 0 }}><TeamShield teamName={awayName} size={44} /></View>
         </View>
         <Text style={{ color: accent, fontSize: 40, fontWeight: '800', marginTop: 2 }}>{sim.hg} - {sim.ag}</Text>
         {session.match.leg === 2 && (
-          <Text style={[s.dim, { color: C.text, fontWeight: '700', marginTop: 2 }]}>
+          <Text style={{ color: C.text, fontSize: 13, fontWeight: '700', marginTop: 2 }}>
             Agg: {sim.hg + aggBaseHome} - {sim.ag + aggBaseAway}
           </Text>
         )}
         {sim.done && sim.penH !== undefined && sim.penA !== undefined && (
-          <Text style={[s.text, { color: C.accent, fontWeight: '700', marginTop: 2 }]}>
+          <Text style={{ color: C.accent, fontSize: 15, fontWeight: '700', marginTop: 2 }}>
             Pen: {sim.penH} - {sim.penA}
           </Text>
         )}
 
         <View style={{ width: '100%', marginTop: 10 }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 }}>
-            <Text style={[s.dim, { fontSize: 11, fontWeight: '800', color: sim.activeAttackSide === 'home' ? C.good : C.dim }]}>
+            <Text style={{ fontSize: 11, fontWeight: '800', color: sim.activeAttackSide === 'home' ? C.good : C.dim }}>
               {homeName} %{homeAttackPct}
             </Text>
             <Text style={{ fontSize: 11, fontWeight: '800', color: sim.activeAttackSide ? C.accent : C.text }}>
               {attackingTeamLabel}
             </Text>
-            <Text style={[s.dim, { fontSize: 11, fontWeight: '800', color: sim.activeAttackSide === 'away' ? C.good : C.dim }]}>
+            <Text style={{ fontSize: 11, fontWeight: '800', color: sim.activeAttackSide === 'away' ? C.good : C.dim }}>
               %{awayAttackPct} {awayName}
             </Text>
           </View>
@@ -10587,21 +10590,21 @@ function Live({ session, lang = 'tr', onComplete }: { session: LiveSession; lang
           <View style={{ flexDirection: 'row', gap: 8 }}>
             <Pressable
               onPress={() => { setShowSubs(false); setShowTactics(false); setPaused((p) => !p); }}
-              style={[s.miniGhost, { borderColor: C.line, flex: 1, alignItems: 'center', paddingVertical: 9 }]}
+              style={[s.miniGhost, { backgroundColor: C.card, borderColor: C.line, flex: 1, alignItems: 'center', paddingVertical: 9 }]}
             >
-              <Text style={s.text}>{paused ? trText(lang, 'liveResume') : trText(lang, 'livePause')}</Text>
+              <Text style={{ color: C.text, fontSize: 13, fontWeight: '700' }}>{paused ? trText(lang, 'liveResume') : trText(lang, 'livePause')}</Text>
             </Pressable>
             <Pressable
               onPress={() => { setOutId(null); setShowTactics(false); setShowSubs((v) => !v); }}
               style={[s.mini, { flex: 1, alignItems: 'center', paddingVertical: 9, backgroundColor: showSubs ? C.good : C.accent }]}
             >
-              <Text style={s.miniText}>{trText(lang, 'liveSubs')} ({sim.subsUsed}/5)</Text>
+              <Text style={[s.miniText, { color: '#0B1120' }]}>{trText(lang, 'liveSubs')} ({sim.subsUsed}/5)</Text>
             </Pressable>
             <Pressable
               onPress={() => { setShowSubs(false); setShowTactics((v) => !v); }}
               style={[s.mini, { flex: 1, alignItems: 'center', paddingVertical: 9, backgroundColor: showTactics ? C.good : C.sec }]}
             >
-              <Text style={s.miniText}>{trText(lang, 'liveTactics')}</Text>
+              <Text style={[s.miniText, { color: '#0B1120' }]}>{trText(lang, 'liveTactics')}</Text>
             </Pressable>
           </View>
 
@@ -10645,7 +10648,7 @@ function Live({ session, lang = 'tr', onComplete }: { session: LiveSession; lang
 
       {showSubs && !sim.done ? (
         <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16 }}>
-          <Text style={[s.title, { fontSize: 15, marginBottom: 6 }]}>XI ({sim.myXI.length})</Text>
+          <Text style={[s.title, { fontSize: 15, marginBottom: 6, color: C.text }]}>XI ({sim.myXI.length})</Text>
           {sim.myXI.map((p) => {
             const en = Math.round(sim.energy[p.id] ?? 100);
             const selected = outId === p.id;
@@ -10655,15 +10658,15 @@ function Live({ session, lang = 'tr', onComplete }: { session: LiveSession; lang
                 onPress={() => sim.subsUsed < 5 && setOutId(selected ? null : p.id)}
                 style={[s.row, { borderBottomColor: C.line }, selected && { backgroundColor: C.card, borderWidth: 1, borderColor: C.accent }]}
               >
-                <Text style={[s.cellN, s.dim, { width: 52, fontSize: 12 }]}>{tPos(lang, p.pos)}</Text>
-                <Text style={[s.cellName, s.text]} numberOfLines={1}>{p.name}</Text>
-                <Text style={[s.dim, { width: 46, textAlign: 'right', color: en < 60 ? C.warn : C.dim }]}>%{en}</Text>
-                <Text style={[s.cell, s.text, { fontWeight: '700' }]}>{Math.round(liveEff(p, en))}</Text>
+                <Text style={[s.cellN, { color: C.dim, width: 52, fontSize: 12 }]}>{tPos(lang, p.pos)}</Text>
+                <Text style={[s.cellName, { color: C.text }]} numberOfLines={1}>{p.name}</Text>
+                <Text style={{ width: 46, textAlign: 'right', fontSize: 13, color: en < 60 ? C.warn : C.dim }}>%{en}</Text>
+                <Text style={[s.cell, { color: C.text, fontWeight: '700' }]}>{Math.round(liveEff(p, en))}</Text>
               </Pressable>
             );
           })}
 
-          <Text style={[s.title, { fontSize: 15, marginTop: 14, marginBottom: 6 }]}>{trText(lang, 'liveBench')}</Text>
+          <Text style={[s.title, { fontSize: 15, marginTop: 14, marginBottom: 6, color: C.text }]}>{trText(lang, 'liveBench')}</Text>
           {sim.myBench.map((p) => (
             <Pressable
               key={p.id}
@@ -10671,9 +10674,9 @@ function Live({ session, lang = 'tr', onComplete }: { session: LiveSession; lang
               style={[s.row, { borderBottomColor: C.line }, outId ? { backgroundColor: C.card, marginBottom: 4 } : null, !outId && { opacity: 0.6 }]}
             >
               <Text style={[s.cellN, { color: C.good, width: 52, fontSize: 12 }]}>{tPos(lang, p.pos)}</Text>
-              <Text style={[s.cellName, s.text]} numberOfLines={1}>{p.name}</Text>
-              <Text style={[s.dim, { width: 46, textAlign: 'right', color: C.good }]}>%100</Text>
-              <Text style={[s.cell, s.text, { fontWeight: '700' }]}>{Math.round(eff(p))}</Text>
+              <Text style={[s.cellName, { color: C.text }]} numberOfLines={1}>{p.name}</Text>
+              <Text style={{ width: 46, textAlign: 'right', fontSize: 13, color: C.good }}>%100</Text>
+              <Text style={[s.cell, { color: C.text, fontWeight: '700' }]}>{Math.round(eff(p))}</Text>
             </Pressable>
           ))}
         </ScrollView>
@@ -10681,45 +10684,45 @@ function Live({ session, lang = 'tr', onComplete }: { session: LiveSession; lang
         <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16 }}>
           <View style={[s.card, { marginHorizontal: 0, marginBottom: 12, backgroundColor: C.card, borderColor: C.line }]}>
             <View style={[s.row, { borderBottomColor: C.line }]}>
-              <Text style={[s.dim, { flex: 1 }]}>{trText(lang, 'livePoss')}</Text>
-              <Text style={[s.text, { fontWeight: '700', fontSize: 13 }]}>%{sim.stats.possHome} - %{100 - sim.stats.possHome}</Text>
+              <Text style={{ color: C.dim, fontSize: 13, flex: 1 }}>{trText(lang, 'livePoss')}</Text>
+              <Text style={{ color: C.text, fontWeight: '700', fontSize: 13 }}>%{sim.stats.possHome} - %{100 - sim.stats.possHome}</Text>
             </View>
             <View style={[s.row, { borderBottomColor: C.line }]}>
-              <Text style={[s.dim, { flex: 1 }]}>{trText(lang, 'liveShots')}</Text>
-              <Text style={[s.text, { fontWeight: '700', fontSize: 13 }]}>
+              <Text style={{ color: C.dim, fontSize: 13, flex: 1 }}>{trText(lang, 'liveShots')}</Text>
+              <Text style={{ color: C.text, fontWeight: '700', fontSize: 13 }}>
                 {sim.stats.shotsHome} ({sim.stats.onTargetHome}) - {sim.stats.shotsAway} ({sim.stats.onTargetAway})
               </Text>
             </View>
             <View style={[s.row, { borderBottomColor: C.line }]}>
-              <Text style={[s.dim, { flex: 1 }]}>{trText(lang, 'livePasses')}</Text>
-              <Text style={[s.text, { fontWeight: '700', fontSize: 13 }]}>{sim.stats.passesHome} - {sim.stats.passesAway}</Text>
+              <Text style={{ color: C.dim, fontSize: 13, flex: 1 }}>{trText(lang, 'livePasses')}</Text>
+              <Text style={{ color: C.text, fontWeight: '700', fontSize: 13 }}>{sim.stats.passesHome} - {sim.stats.passesAway}</Text>
             </View>
             <View style={[s.row, { borderBottomColor: C.line }]}>
-              <Text style={[s.dim, { flex: 1 }]}>{trText(lang, 'livePassAcc')}</Text>
-              <Text style={[s.text, { fontWeight: '700', fontSize: 13 }]}>%{sim.stats.passAccHome} - %{sim.stats.passAccAway}</Text>
+              <Text style={{ color: C.dim, fontSize: 13, flex: 1 }}>{trText(lang, 'livePassAcc')}</Text>
+              <Text style={{ color: C.text, fontWeight: '700', fontSize: 13 }}>%{sim.stats.passAccHome} - %{sim.stats.passAccAway}</Text>
             </View>
             <View style={[s.row, { borderBottomColor: C.line }]}>
-              <Text style={[s.dim, { flex: 1 }]}>{trText(lang, 'liveBigChances')}</Text>
-              <Text style={[s.text, { fontWeight: '700', fontSize: 13 }]}>{sim.stats.bigChanceHome} - {sim.stats.bigChanceAway}</Text>
+              <Text style={{ color: C.dim, fontSize: 13, flex: 1 }}>{trText(lang, 'liveBigChances')}</Text>
+              <Text style={{ color: C.text, fontWeight: '700', fontSize: 13 }}>{sim.stats.bigChanceHome} - {sim.stats.bigChanceAway}</Text>
             </View>
             <View style={[s.row, { borderBottomColor: C.line }]}>
-              <Text style={[s.dim, { flex: 1 }]}>{trText(lang, 'liveCorners')}</Text>
-              <Text style={[s.text, { fontWeight: '700', fontSize: 13 }]}>{sim.stats.cornersHome} - {sim.stats.cornersAway}</Text>
+              <Text style={{ color: C.dim, fontSize: 13, flex: 1 }}>{trText(lang, 'liveCorners')}</Text>
+              <Text style={{ color: C.text, fontWeight: '700', fontSize: 13 }}>{sim.stats.cornersHome} - {sim.stats.cornersAway}</Text>
             </View>
           </View>
 
           {sim.done && motm && (
             <View style={[s.card, { marginHorizontal: 0, marginBottom: 12, backgroundColor: C.card, borderColor: '#FACC15' }]}>
-              <Text style={[s.dim, { color: '#FACC15', fontWeight: '800' }]}>{trText(lang, 'liveMotm')}</Text>
-              <Text style={[s.title, { fontSize: 16, marginTop: 2 }]}>
+              <Text style={{ color: '#FACC15', fontSize: 13, fontWeight: '800' }}>{trText(lang, 'liveMotm')}</Text>
+              <Text style={[s.title, { fontSize: 16, marginTop: 2, color: C.text }]}>
                 {tPos(lang, motm.pos)} {motm.name} • {motm.rating}
               </Text>
               {ratingsList.slice(0, 5).map((r) => (
                 <View key={r.pid} style={[s.row, { borderBottomColor: C.line, paddingVertical: 5 }]}>
-                  <Text style={[s.cellName, s.text, { fontSize: 13 }]}>
+                  <Text style={[s.cellName, { color: C.text, fontSize: 13 }]}>
                     {tPos(lang, r.pos)} {r.name} {r.goals > 0 ? `(${r.goals}G)` : ''} {r.assists > 0 ? `(${r.assists}A)` : ''}
                   </Text>
-                  <Text style={[s.text, { fontWeight: '800', fontSize: 13, color: r.rating >= 7.5 ? C.good : C.text }]}>{r.rating}</Text>
+                  <Text style={{ fontWeight: '800', fontSize: 13, color: r.rating >= 7.5 ? C.good : C.text }}>{r.rating}</Text>
                 </View>
               ))}
             </View>
@@ -10733,9 +10736,9 @@ function Live({ session, lang = 'tr', onComplete }: { session: LiveSession; lang
                   s.cellName,
                   e.kind === 'goal' ? { color: C.good, fontWeight: '800' }
                   : e.kind === 'red' ? { color: C.red, fontWeight: '800' }
-                  : e.kind === 'yellow' ? { color: '#FACC15' }
+                  : e.kind === 'yellow' ? { color: C.sec }
                   : e.kind === 'miss' ? { color: C.warn }
-                  : s.text,
+                  : { color: C.text },
                 ]}
               >
                 {label(e)}
@@ -10763,7 +10766,6 @@ function Live({ session, lang = 'tr', onComplete }: { session: LiveSession; lang
     </SafeAreaView>
   );
 }
-
 type Tab =
   | 'anasayfa'
   | 'lig'
@@ -12939,18 +12941,18 @@ function Home() {
               <Text style={[s.heroTitle, { marginBottom: 0, flex: 1, color: C.text }]}>FOOTBALL TEAM LEADER</Text>
               <View style={{ alignItems: 'flex-end', gap: 6 }}>
                 <Pressable onPress={() => setScreen('lang')} style={[s.miniGhost, { borderColor: C.line }]}>
-                  <Text style={[s.text, { fontSize: 13, fontWeight: '700', color: C.text }]}>
+                  <Text style={{ fontSize: 13, fontWeight: '700', color: C.text }}>
                     {activeLangMeta.flag} {trText(lang, 'changeLang')}
                   </Text>
                 </Pressable>
                 <Pressable onPress={() => void toggleThemeInMenu()} style={[s.miniGhost, { borderColor: C.line }]}>
-                  <Text style={[s.text, { fontSize: 12, fontWeight: '700', color: C.text }]}>
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: C.text }}>
                     {themeMode === 'dark' ? `☀️ ${trText(lang, 'lightTheme')}` : `🌙 ${trText(lang, 'darkTheme')}`}
                   </Text>
                 </Pressable>
               </View>
             </View>
-            <Text style={[s.dim, { marginTop: 4, color: C.dim }]}>{activeLangMeta.native} • {activeLangMeta.region}</Text>
+            <Text style={{ marginTop: 4, color: C.dim, fontSize: 13 }}>{activeLangMeta.native} • {activeLangMeta.region}</Text>
             {managerNameDisplay ? (
               <Pressable onPress={() => setScreen('profile')} style={{ marginTop: 8, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                 <Text style={{ fontSize: 15 }}>{COUNTRY_FLAGS[careerIdentity.nationality] || '🏳️'}</Text>
@@ -12963,14 +12965,14 @@ function Home() {
 
           {latest && (
             <View style={[s.card, { backgroundColor: C.card, marginTop: 14, borderColor: C.good }]}>
-              <Text style={[s.dim, { color: C.good, fontWeight: '800' }]}>{trText(lang, 'quickContinue')}</Text>
+              <Text style={{ color: C.good, fontWeight: '800', fontSize: 13 }}>{trText(lang, 'quickContinue')}</Text>
               <View style={{ marginTop: 6 }}>
                 <Btn
                   label={`${trText(lang, 'loadBtn')} • ${latest.teamName} (${trText(lang, 'slotWord')} ${latest.slot + 1})`}
                   color={C.good}
                   onPress={() => loadSlot(latest.slot)}
                 />
-                <Text style={[s.dim, { marginTop: 6, textAlign: 'center', color: C.dim }]}>
+                <Text style={{ marginTop: 6, textAlign: 'center', color: C.dim, fontSize: 13 }}>
                   {slotLeagueLabel(latest)} • S{latest.season} • {Math.min(latest.week + 1, latest.totalWeeks)}/{latest.totalWeeks} • {fmtDate(latest.savedAt)}
                 </Text>
               </View>
@@ -12992,10 +12994,10 @@ function Home() {
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <View>
                       <Text style={[s.title, { color: C.text }]}>{trText(lang, 'slotWord')} {idx + 1}</Text>
-                      <Text style={[s.dim, { color: C.dim }]}>{trText(lang, 'emptySlot')}</Text>
+                      <Text style={{ color: C.dim, fontSize: 13 }}>{trText(lang, 'emptySlot')}</Text>
                     </View>
                     <Pressable onPress={() => void openNewInSlot(idx)} style={[s.mini, { backgroundColor: C.accent, paddingHorizontal: 14, paddingVertical: 9 }]}>
-                      <Text style={s.miniText}>{trText(lang, 'newCareer')}</Text>
+                      <Text style={[s.miniText, { color: '#0B1120' }]}>{trText(lang, 'newCareer')}</Text>
                     </Pressable>
                   </View>
                 </View>
@@ -13005,39 +13007,39 @@ function Home() {
             return (
               <View key={idx} style={[s.card, { backgroundColor: C.card, borderColor: isLatest ? C.good : C.line, marginBottom: 12 }]}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <Text style={[s.dim, { color: C.accent, fontWeight: '700' }]}>
+                  <Text style={{ color: C.accent, fontWeight: '700', fontSize: 13 }}>
                     {trText(lang, 'slotWord').toUpperCase()} {idx + 1}
                   </Text>
-                  <Text style={[s.dim, { color: C.dim }]}>{fmtDate(info.savedAt)}</Text>
+                  <Text style={{ color: C.dim, fontSize: 13 }}>{fmtDate(info.savedAt)}</Text>
                 </View>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 6 }}>
                   <TeamShield teamName={info.teamName} size={42} leagueId={info.leagueId} />
                   <View style={{ flex: 1 }}>
                     <Text style={[s.title, { color: C.text }]}>{info.teamName}</Text>
-                    <Text style={[s.dim, { marginTop: 2, color: C.dim }]}>
+                    <Text style={{ marginTop: 2, color: C.dim, fontSize: 13 }}>
                       {slotLeagueLabel(info)} • S{info.season} • {Math.min(info.week + 1, info.totalWeeks)}/{info.totalWeeks}
                     </Text>
                   </View>
                 </View>
-                <Text style={[s.dim, { marginTop: 6, color: C.dim }]}>
+                <Text style={{ marginTop: 6, color: C.dim, fontSize: 13 }}>
                   #{info.pos} • {fmt(info.budget)}{info.trophies > 0 ? ` • 🏆 ${info.trophies}` : ''}
                 </Text>
 
                 {askingDel ? (
                   <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
                     <Pressable onPress={() => deleteSlot(idx)} style={[s.mini, { flex: 1, alignItems: 'center', paddingVertical: 9, backgroundColor: C.warn }]}>
-                      <Text style={s.miniText}>{trText(lang, 'confirmDel')}</Text>
+                      <Text style={[s.miniText, { color: '#0B1120' }]}>{trText(lang, 'confirmDel')}</Text>
                     </Pressable>
-                    <Pressable onPress={() => setConfirmDel(null)} style={[s.miniGhost, { borderColor: C.line, flex: 1, alignItems: 'center', paddingVertical: 9 }]}>
-                      <Text style={[s.text, { color: C.text }]}>{trText(lang, 'cancelBtn')}</Text>
+                    <Pressable onPress={() => setConfirmDel(null)} style={[s.miniGhost, { backgroundColor: C.card, borderColor: C.line, flex: 1, alignItems: 'center', paddingVertical: 9 }]}>
+                      <Text style={{ color: C.text, fontSize: 13, fontWeight: '700' }}>{trText(lang, 'cancelBtn')}</Text>
                     </Pressable>
                   </View>
                 ) : (
                   <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
                     <Pressable onPress={() => loadSlot(idx)} style={[s.mini, { backgroundColor: C.accent, flex: 2, alignItems: 'center', paddingVertical: 9 }]}>
-                      <Text style={s.miniText}>{trText(lang, 'loadBtn')}</Text>
+                      <Text style={[s.miniText, { color: '#0B1120' }]}>{trText(lang, 'loadBtn')}</Text>
                     </Pressable>
-                    <Pressable onPress={() => setConfirmDel(idx)} style={[s.miniGhost, { flex: 1, alignItems: 'center', paddingVertical: 9, borderColor: C.warn }]}>
+                    <Pressable onPress={() => setConfirmDel(idx)} style={[s.miniGhost, { backgroundColor: C.card, flex: 1, alignItems: 'center', paddingVertical: 9, borderColor: C.warn }]}>
                       <Text style={{ color: C.warn, fontWeight: '700', fontSize: 13 }}>{trText(lang, 'deleteBtn')}</Text>
                     </Pressable>
                   </View>
@@ -13081,7 +13083,7 @@ function Home() {
                 <CountryFlag country={item.country} />
                 <View style={{ flex: 1 }}>
                   <Text style={[s.title, { color: C.text }]}>{tLeagueName(lang, item)}</Text>
-                  <Text style={[s.dim, { color: C.dim }]}>
+                  <Text style={{ color: C.dim, fontSize: 13 }}>
                     {tCountryName(lang, item.country)} • {item.teams.length} • {tLeagueCupName(lang, item)} •{' '}
                     {totalQuota > 0
                       ? `${q.ucl} ${tCupShort(lang, 'UCL')} / ${q.uel} ${tCupShort(lang, 'UEL')} / ${q.uecl} ${tCupShort(lang, 'UECL')}`
@@ -13114,7 +13116,7 @@ function Home() {
     return (
       <SafeAreaView style={[s.root, { backgroundColor: C.bg }]}>
         <Text style={[s.h1, { color: C.text }]}>{tLeagueName(lang, league)} • {trText(lang, 'chooseTeam')}</Text>
-        {!!msg && <Text style={[s.dim, { color: C.warn, paddingHorizontal: 16, marginBottom: 8, fontWeight: '700' }]}>{msg}</Text>}
+        {!!msg && <Text style={{ color: C.warn, paddingHorizontal: 16, marginBottom: 8, fontWeight: '700', fontSize: 13 }}>{msg}</Text>}
         <ScrollView contentContainerStyle={{ gap: 8, padding: 16 }} keyboardShouldPersistTaps="handled">
           {league.teams.map((item, index) => {
             const targetSpec = computeTeamSeasonTarget(league, item, activeLeagueQuota);
@@ -13130,14 +13132,14 @@ function Home() {
                 <View style={{ flex: 1, gap: 4 }}>
                   <Text style={[s.title, { color: C.text }]} numberOfLines={1}>{item.name}</Text>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <Text style={[s.dim, { color: C.dim, fontWeight: '700' }]}>{trText(lang, 'powerLbl')}:</Text>
+                    <Text style={{ color: C.dim, fontWeight: '700', fontSize: 13 }}>{trText(lang, 'powerLbl')}:</Text>
                     <StarBoxRating stars={pStars} size={12} color={C.accent} />
                   </View>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <Text style={[s.dim, { color: C.dim, fontWeight: '700' }]}>{trText(lang, 'fansLbl')}:</Text>
+                    <Text style={{ color: C.dim, fontWeight: '700', fontSize: 13 }}>{trText(lang, 'fansLbl')}:</Text>
                     <StarBoxRating stars={fStars} size={12} color="#FACC15" />
                   </View>
-                  <Text style={[s.dim, { fontSize: 11, color: C.accent }]} numberOfLines={1}>
+                  <Text style={{ fontSize: 11, color: C.accent }} numberOfLines={1}>
                     {tSeasonTargetLabel(lang, targetSpec)} (#{targetSpec.targetRank})
                   </Text>
                 </View>
@@ -13158,11 +13160,11 @@ function Home() {
                   <View style={{ flex: 1, gap: 3 }}>
                     <Text style={[s.title, { fontSize: 19, color: C.text }]} numberOfLines={1}>{pendingSelect.name}</Text>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <Text style={[s.dim, { color: C.dim }]}>{trText(lang, 'powerLbl')}:</Text>
+                      <Text style={{ color: C.dim, fontSize: 13 }}>{trText(lang, 'powerLbl')}:</Text>
                       <StarBoxRating stars={ratingToStars(pendingSelect.rating)} size={12} color={C.accent} />
                     </View>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <Text style={[s.dim, { color: C.dim }]}>{trText(lang, 'fansLbl')}:</Text>
+                      <Text style={{ color: C.dim, fontSize: 13 }}>{trText(lang, 'fansLbl')}:</Text>
                       <StarBoxRating stars={fanStarsForName(pendingSelect.name, pendingSelect.rating)} size={12} color="#FACC15" />
                     </View>
                   </View>
@@ -13172,15 +13174,15 @@ function Home() {
                   <View style={[s.card, { marginHorizontal: 0, marginBottom: 10, backgroundColor: C.bg, borderColor: C.line, maxHeight: 240 }]}>
                     <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled">
                       {pendingSquadSeeds.length === 0 ? (
-                        <Text style={[s.dim, { color: C.dim }]}>{trText(lang, 'dbNoPlayersYet')}</Text>
+                        <Text style={{ color: C.dim, fontSize: 13 }}>{trText(lang, 'dbNoPlayersYet')}</Text>
                       ) : (
                         pendingSquadSeeds.map((seed, idx) => {
                           const sNat = resolvePlayerNation({ id: `${pendingSelect.name}-${idx}`, name: seed[0], nationKey: seed[9] ?? undefined } as Player, league.country);
                           return (
                             <View key={`${seed[0]}-${idx}`} style={[s.row, { borderBottomColor: C.line, paddingVertical: 6 }]}>
                               <Text style={[s.cellN, { color: C.accent, width: 42, fontSize: 12, fontWeight: '700' }]}>{tPos(lang, seed[1])}</Text>
-                              <Text style={[s.cellName, s.text, { fontSize: 13 }]} numberOfLines={1}>{seed[0]} ({seed[3]}) • {sNat.flag}</Text>
-                              <Text style={[s.cell, s.text, { fontWeight: '700', fontSize: 13 }]}>{seed[2]}</Text>
+                              <Text style={[s.cellName, { color: C.text, fontSize: 13 }]} numberOfLines={1}>{seed[0]} ({seed[3]}) • {sNat.flag}</Text>
+                              <Text style={[s.cell, { color: C.text, fontWeight: '700', fontSize: 13 }]}>{seed[2]}</Text>
                             </View>
                           );
                         })
@@ -13214,7 +13216,7 @@ function Home() {
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 10 }}>
                     <TeamShield teamName={pendingExpectationsTeam.name} size={46} leagueId={league.id} />
                     <View style={{ flex: 1 }}>
-                      <Text style={[s.dim, { color: C.accent, fontWeight: '800', fontSize: 11 }]}>{trText(lang, 'expectationsTitle').toUpperCase()}</Text>
+                      <Text style={{ color: C.accent, fontWeight: '800', fontSize: 11 }}>{trText(lang, 'expectationsTitle').toUpperCase()}</Text>
                       <Text style={[s.title, { fontSize: 18, color: C.text }]} numberOfLines={1}>{pendingExpectationsTeam.name}</Text>
                     </View>
                   </View>
@@ -13230,7 +13232,7 @@ function Home() {
                         }}
                       >
                         <Text style={{ color: C.accent, fontWeight: '800', fontSize: 12 }}>{expItem.label}</Text>
-                        <Text style={[s.text, { fontSize: 13.5, marginTop: 2, color: C.text }]}>{expItem.detail}</Text>
+                        <Text style={{ fontSize: 13.5, marginTop: 2, color: C.text }}>{expItem.detail}</Text>
                       </View>
                     ))}
                   </View>
@@ -13390,22 +13392,22 @@ function Home() {
         <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
           <Text style={[s.h1, { color: C.text }]}>{g.overReason === 'relegated' ? 'Relegated' : 'Dismissed'}</Text>
           <View style={[s.card, { backgroundColor: C.card, borderColor: C.line }]}>
-            <Text style={[s.text, { color: C.text }]}>{me.name}</Text>
+            <Text style={{ color: C.text, fontSize: 15 }}>{me.name}</Text>
             <View style={{ marginTop: 8 }}>
               <StarBoxRating stars={mgrStars} size={13} color="#FACC15" />
             </View>
-            <Text style={[s.dim, { marginTop: 6, color: C.dim }]}>
+            <Text style={{ marginTop: 6, color: C.dim, fontSize: 13 }}>
               {g.profile.played}M • {g.profile.w}W {g.profile.d}D {g.profile.l}L • 🏆 {g.profile.trophies.length}
             </Text>
           </View>
           {rescueJobs.map((job) => (
             <View key={job.id} style={[s.card, { backgroundColor: C.card, borderColor: C.line, marginTop: 10 }]}>
-              <Text style={[s.dim, { color: C.good, fontWeight: '700' }]}>{job.leagueName} • {job.country}</Text>
+              <Text style={{ color: C.good, fontWeight: '700', fontSize: 13 }}>{job.leagueName} • {job.country}</Text>
               <Text style={[s.title, { color: C.text }]}>{job.teamName}</Text>
               <View style={{ marginTop: 4 }}>
                 <StarBoxRating stars={ratingToStars(job.rating)} size={12} color={C.accent} />
               </View>
-              <Text style={[s.dim, { color: C.dim, marginTop: 4 }]}>{fmt(job.budget)} • {job.cupNote}</Text>
+              <Text style={{ color: C.dim, fontSize: 13, marginTop: 4 }}>{fmt(job.budget)} • {job.cupNote}</Text>
               <Btn label={`${trText(lang, 'careerAcceptJob')} • ${job.teamName}`} color={C.good} onPress={() => acceptJobOffer(job)} />
             </View>
           ))}
@@ -13973,15 +13975,15 @@ function Home() {
                 <ScrollView keyboardShouldPersistTaps="handled">
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                     <View style={{ flex: 1 }}>
-                      <Text style={[s.dim, { color: C.accent, fontWeight: '800' }]}>
+                      <Text style={{ color: C.accent, fontWeight: '800', fontSize: 13 }}>
                         {tPos(lang, detailPlayer.pos)} • {tPosName(lang, detailPlayer.pos)}
                         {detailPlayer.pos2 ? ` | ${tPos(lang, detailPlayer.pos2)} (${tPosName(lang, detailPlayer.pos2)})` : ''}
                       </Text>
                       <Text style={[s.title, { fontSize: 20, marginTop: 2, color: C.text }]}>{detailPlayer.name}</Text>
-                      <Text style={[s.dim, { color: C.dim }]}>
+                      <Text style={{ color: C.dim, fontSize: 13 }}>
                         {detailPlayer.age}y {detailPlayer.pot && detailPlayer.age <= 24 ? `• ${trText(lang, 'acadPotLabel')} ${detailPlayer.pot}` : ''}
                       </Text>
-                      <Text style={[s.dim, { marginTop: 4, color: C.dim }]}>
+                      <Text style={{ marginTop: 4, color: C.dim, fontSize: 13 }}>
                         {detailPlayer.height || 180}cm • {detailPlayer.weight || 75}kg • {tFoot(lang, detailPlayer.foot)} • {detailNat.flag} {tCountryName(lang, detailNat.countryKey)}
                       </Text>
                       <ArchetypeBadge player={detailPlayer} lang={lang} />
@@ -13993,7 +13995,7 @@ function Home() {
                   </View>
 
                   <View style={[s.card, { marginHorizontal: 0, marginTop: 12, backgroundColor: C.bg, borderColor: C.line, gap: 4 }]}>
-                    <Text style={[s.text, { fontSize: 13, fontWeight: '700', color: C.accent }]}>
+                    <Text style={{ fontSize: 13, fontWeight: '700', color: C.accent }}>
                       Form: {detailPlayer.form.toFixed(1)}/10 • Kondisyon: %{getConditionPct(detailPlayer)} • Morale: %{detailPlayer.morale}
                     </Text>
                     {detailPlayer.inj > 0 ? (
@@ -14001,7 +14003,7 @@ function Home() {
                         🩺 {getInjuryDetailLabel(detailPlayer, lang)}
                       </Text>
                     ) : (
-                      <Text style={[s.dim, { fontSize: 12, color: C.good }]}>
+                      <Text style={{ fontSize: 12, color: C.good }}>
                         🩺 {lang === 'tr' ? 'Sakatlık yok' : lang === 'ar_ma' ? 'لا توجد إصابة' : 'Fit / No injury'}
                       </Text>
                     )}
@@ -14010,28 +14012,28 @@ function Home() {
                         🟥 {getSuspensionDetailLabel(detailPlayer, lang)}
                       </Text>
                     ) : (
-                      <Text style={[s.dim, { fontSize: 12, color: C.dim }]}>
+                      <Text style={{ fontSize: 12, color: C.dim }}>
                         🟨 {detailPlayer.yellows} • 🟥 {detailPlayer.reds} ({lang === 'tr' ? 'Ceza yok' : lang === 'ar_ma' ? 'لا يوجد إيقاف' : 'No ban'})
                       </Text>
                     )}
                   </View>
 
                   <View style={[s.statGrid, { marginTop: 12 }]}>
-                    <View style={[s.statBox, { backgroundColor: C.bg, borderColor: C.line }]}><Text style={[s.statVal, { color: C.text }]}>{detailPlayer.apps}</Text><Text style={[s.dim, { color: C.dim }]}>{trText(lang, 'statApps')}</Text></View>
-                    <View style={[s.statBox, { backgroundColor: C.bg, borderColor: C.line }]}><Text style={[s.statVal, { color: C.accent }]}>{detailPlayer.goals}</Text><Text style={[s.dim, { color: C.dim }]}>{trText(lang, 'statGoals')}</Text></View>
-                    <View style={[s.statBox, { backgroundColor: C.bg, borderColor: C.line }]}><Text style={[s.statVal, { color: C.good }]}>{detailPlayer.assists}</Text><Text style={[s.dim, { color: C.dim }]}>{trText(lang, 'statAssists')}</Text></View>
-                    <View style={[s.statBox, { backgroundColor: C.bg, borderColor: C.line }]}><Text style={[s.statVal, { color: C.sec }]}>%{Math.round(detailPlayer.devProgress ?? 0)}</Text><Text style={[s.dim, { color: C.dim }]}>{trText(lang, 'acadDevLabel')}</Text></View>
+                    <View style={[s.statBox, { backgroundColor: C.bg, borderColor: C.line }]}><Text style={[s.statVal, { color: C.text }]}>{detailPlayer.apps}</Text><Text style={{ color: C.dim, fontSize: 13 }}>{trText(lang, 'statApps')}</Text></View>
+                    <View style={[s.statBox, { backgroundColor: C.bg, borderColor: C.line }]}><Text style={[s.statVal, { color: C.accent }]}>{detailPlayer.goals}</Text><Text style={{ color: C.dim, fontSize: 13 }}>{trText(lang, 'statGoals')}</Text></View>
+                    <View style={[s.statBox, { backgroundColor: C.bg, borderColor: C.line }]}><Text style={[s.statVal, { color: C.good }]}>{detailPlayer.assists}</Text><Text style={{ color: C.dim, fontSize: 13 }}>{trText(lang, 'statAssists')}</Text></View>
+                    <View style={[s.statBox, { backgroundColor: C.bg, borderColor: C.line }]}><Text style={[s.statVal, { color: C.sec }]}>%{Math.round(detailPlayer.devProgress ?? 0)}</Text><Text style={{ color: C.dim, fontSize: 13 }}>{trText(lang, 'acadDevLabel')}</Text></View>
                   </View>
 
                   <View style={[s.card, { marginHorizontal: 0, marginTop: 12, backgroundColor: C.bg, borderColor: C.line }]}>
-                    <Text style={[s.dim, { color: C.dim }]}>
+                    <Text style={{ color: C.dim, fontSize: 13 }}>
                       +{weeklyDevGain(detailPlayer, detailPlayer.loanStatus === 'loaned_out', me.staff, me.trainingFocus, trainingFacLvl).toFixed(1)}/{wkU} • Form {detailPlayer.form.toFixed(1)}
                     </Text>
-                    <Text style={[s.dim, { marginTop: 4, color: C.dim }]}>
+                    <Text style={{ marginTop: 4, color: C.dim, fontSize: 13 }}>
                       {fmt(detailPlayer.val)} • {fmtWage(effectiveWage(detailPlayer), lang)}/{wkU} • {detailPlayer.contract}Y
                     </Text>
                     {(detailPlayer.intlApps || 0) > 0 && (
-                      <Text style={[s.dim, { marginTop: 4, color: C.good }]}>
+                      <Text style={{ marginTop: 4, color: C.good, fontSize: 13 }}>
                         {detailNat.flag} {tCountryName(lang, detailNat.countryKey)} • {detailPlayer.intlApps}M • {detailPlayer.intlMins || 0}' • {detailPlayer.intlGoals || 0}G • {detailPlayer.intlAssists || 0}A
                       </Text>
                     )}
@@ -14048,9 +14050,9 @@ function Home() {
                   {detailPlayer.retiring ? (
                     <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
                       <Pressable onPress={() => persuadeRetire(detailPlayer)} style={[s.mini, { flex: 1.5, alignItems: 'center', paddingVertical: 10, backgroundColor: C.good }]}>
-                        <Text style={s.miniText}>{trText(lang, 'sqPersuade')} ({fmt(retireOfferCost(detailPlayer))})</Text>
+                        <Text style={[s.miniText, { color: '#0B1120' }]}>{trText(lang, 'sqPersuade')} ({fmt(retireOfferCost(detailPlayer))})</Text>
                       </Pressable>
-                      <Pressable onPress={() => confirmRetire(detailPlayer)} style={[s.miniGhost, { flex: 1, alignItems: 'center', paddingVertical: 10, borderColor: C.warn }]}>
+                      <Pressable onPress={() => confirmRetire(detailPlayer)} style={[s.miniGhost, { backgroundColor: C.card, flex: 1, alignItems: 'center', paddingVertical: 10, borderColor: C.warn }]}>
                         <Text style={{ color: C.warn, fontWeight: '700', fontSize: 13 }}>{trText(lang, 'sqRetire')}</Text>
                       </Pressable>
                     </View>
@@ -14060,21 +14062,21 @@ function Home() {
                         {detailPlayer.loanStatus === 'none' && detailPlayer.sellLockSeason !== g.season && (
                           <>
                             <Pressable onPress={() => toggleSaleList(detailPlayer)} style={[s.mini, { flex: 1, alignItems: 'center', paddingVertical: 10, backgroundColor: detailPlayer.forSale ? C.warn : C.accent }]}>
-                              <Text style={s.miniText}>{detailPlayer.forSale ? trText(lang, 'sqOnSale') : trText(lang, 'sqPutSale')}</Text>
+                              <Text style={[s.miniText, { color: '#0B1120' }]}>{detailPlayer.forSale ? trText(lang, 'sqOnSale') : trText(lang, 'sqPutSale')}</Text>
                             </Pressable>
                             <Pressable onPress={() => toggleLoanList(detailPlayer)} style={[s.mini, { flex: 1, alignItems: 'center', paddingVertical: 10, backgroundColor: detailPlayer.forLoan ? C.warn : C.sec }]}>
-                              <Text style={s.miniText}>{detailPlayer.forLoan ? trText(lang, 'sqOnLoan') : trText(lang, 'sqPutLoan')}</Text>
+                              <Text style={[s.miniText, { color: '#0B1120' }]}>{detailPlayer.forLoan ? trText(lang, 'sqOnLoan') : trText(lang, 'sqPutLoan')}</Text>
                             </Pressable>
                           </>
                         )}
                         {detailPlayer.loanStatus !== 'loaned_in' && detailPlayer.contract < 4 && (
                           <Pressable onPress={() => renewContract(detailPlayer)} style={[s.mini, { flex: 1, alignItems: 'center', paddingVertical: 10, backgroundColor: C.good }]}>
-                            <Text style={s.miniText}>{trText(lang, 'sqRenew')}</Text>
+                            <Text style={[s.miniText, { color: '#0B1120' }]}>{trText(lang, 'sqRenew')}</Text>
                           </Pressable>
                         )}
                       </View>
                       {detailPlayer.loanStatus === 'none' && (
-                        <Pressable onPress={() => releasePlayerToFree(detailPlayer)} style={[s.miniGhost, { alignItems: 'center', paddingVertical: 9, marginTop: 8, borderColor: C.warn }]}>
+                        <Pressable onPress={() => releasePlayerToFree(detailPlayer)} style={[s.miniGhost, { backgroundColor: C.card, alignItems: 'center', paddingVertical: 9, marginTop: 8, borderColor: C.warn }]}>
                           <Text style={{ color: C.warn, fontWeight: '700', fontSize: 13 }}>{trText(lang, 'acadAge20Release')}</Text>
                         </Pressable>
                       )}
@@ -14093,13 +14095,13 @@ function Home() {
             {inspectedFixtureMatch && (
               <Pressable style={[s.modalCard, { backgroundColor: C.card, borderColor: C.line, maxHeight: '88%' }]} onPress={() => {}}>
                 <ScrollView>
-                  <Text style={[s.dim, { color: inspectedFixtureMatch.compColor, fontWeight: '800', textAlign: 'center' }]}>
+                  <Text style={{ color: inspectedFixtureMatch.compColor, fontWeight: '800', textAlign: 'center', fontSize: 13 }}>
                     {inspectedFixtureMatch.compLabel} • {trText(lang, 'fixWeekShort')}{inspectedFixtureMatch.week + 1}
                   </Text>
                   <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, marginTop: 10 }}>
                     <Pressable onPress={() => { const hId = inspectedFixtureMatch.match.home; setInspectedFixtureMatch(null); setInspectTeamId(hId); }} style={{ flex: 1, alignItems: 'center', gap: 4 }}>
                       <TeamShield teamName={nameOf(inspectedFixtureMatch.match.home)} size={38} leagueId={league.id} />
-                      <Text style={[s.text, { fontSize: 13, fontWeight: '800', textAlign: 'center', color: C.text }]} numberOfLines={2}>{nameOf(inspectedFixtureMatch.match.home)}</Text>
+                      <Text style={{ fontSize: 13, fontWeight: '800', textAlign: 'center', color: C.text }} numberOfLines={2}>{nameOf(inspectedFixtureMatch.match.home)}</Text>
                     </Pressable>
                     <View style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, backgroundColor: C.bg, borderWidth: 1, borderColor: C.line }}>
                       <Text style={{ color: C.accent, fontSize: 20, fontWeight: '900' }}>
@@ -14110,12 +14112,12 @@ function Home() {
                     </View>
                     <Pressable onPress={() => { const aId = inspectedFixtureMatch.match.away; setInspectedFixtureMatch(null); setInspectTeamId(aId); }} style={{ flex: 1, alignItems: 'center', gap: 4 }}>
                       <TeamShield teamName={nameOf(inspectedFixtureMatch.match.away)} size={38} leagueId={league.id} />
-                      <Text style={[s.text, { fontSize: 13, fontWeight: '800', textAlign: 'center', color: C.text }]} numberOfLines={2}>{nameOf(inspectedFixtureMatch.match.away)}</Text>
+                      <Text style={{ fontSize: 13, fontWeight: '800', textAlign: 'center', color: C.text }} numberOfLines={2}>{nameOf(inspectedFixtureMatch.match.away)}</Text>
                     </Pressable>
                   </View>
 
                   {inspectedFixtureMatch.match.penH !== undefined && inspectedFixtureMatch.match.penA !== undefined && (
-                    <Text style={[s.dim, { textAlign: 'center', color: C.accent, fontWeight: '700', marginTop: 6 }]}>
+                    <Text style={{ textAlign: 'center', color: C.accent, fontWeight: '700', marginTop: 6, fontSize: 13 }}>
                       Pen: {inspectedFixtureMatch.match.penH} - {inspectedFixtureMatch.match.penA}
                     </Text>
                   )}
@@ -14125,7 +14127,7 @@ function Home() {
                       {lang === 'tr' ? 'Maç Olayları (Goller & Kartlar)' : lang === 'ar_ma' ? 'أحداث المباراة (أهداف وبطاقات)' : 'Match Events (Goals & Cards)'}
                     </Text>
                     {!inspectedFixtureMatch.match.events || inspectedFixtureMatch.match.events.length === 0 ? (
-                      <Text style={[s.dim, { color: C.dim }]}>
+                      <Text style={{ color: C.dim, fontSize: 13 }}>
                         {inspectedFixtureMatch.match.hg === undefined
                           ? (lang === 'tr' ? 'Maç henüz oynanmadı.' : lang === 'ar_ma' ? 'لم تُلعب المباراة بعد.' : 'Match not played yet.')
                           : (lang === 'tr' ? 'Kayıtlı gol/kart olayı bulunmuyor.' : lang === 'ar_ma' ? 'لا توجد أحداث أهداف أو بطاقات مسجلة.' : 'No goal or card events recorded.')}
@@ -14139,10 +14141,10 @@ function Home() {
                             <Text style={[s.cellN, { width: 36, color: C.accent, fontWeight: '800' }]}>{ev.minute}'</Text>
                             <Text style={{ fontSize: 14, marginRight: 6 }}>{evIcon}</Text>
                             <View style={{ flex: 1 }}>
-                              <Text style={[s.text, { fontSize: 13, fontWeight: ev.kind === 'goal' || ev.kind === 'red' ? '800' : '600', color: ev.kind === 'goal' ? C.good : ev.kind === 'red' ? C.red : ev.kind === 'yellow' ? '#FACC15' : C.text }]}>
+                              <Text style={{ fontSize: 13, fontWeight: ev.kind === 'goal' || ev.kind === 'red' ? '800' : '600', color: ev.kind === 'goal' ? C.good : ev.kind === 'red' ? C.red : ev.kind === 'yellow' ? C.sec : C.text }}>
                                 {ev.player} ({teamLabel})
                               </Text>
-                              {ev.assist ? <Text style={[s.dim, { fontSize: 11, color: C.dim }]}>Assist: {ev.assist}</Text> : null}
+                              {ev.assist ? <Text style={{ fontSize: 11, color: C.dim }}>Assist: {ev.assist}</Text> : null}
                             </View>
                           </View>
                         );
@@ -14168,7 +14170,7 @@ function Home() {
                     <Text style={[s.title, { fontSize: 18, color: C.text }]} numberOfLines={1}>{inspectedTeam.name}</Text>
                     <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 3 }}>
                       <StarBoxRating stars={ratingToStars(inspectedTeam.rating)} size={12} color={C.accent} />
-                      <Text style={[s.dim, { color: C.dim }]}>• {inspectedTeam.formation} • {tStyle(lang, inspectedTeam.style)}</Text>
+                      <Text style={{ color: C.dim, fontSize: 13 }}>• {inspectedTeam.formation} • {tStyle(lang, inspectedTeam.style)}</Text>
                     </View>
                   </View>
                 </View>
@@ -14178,7 +14180,7 @@ function Home() {
                     if (!list.length) return [];
                     return [
                       <View key={`hdr-${ps}`} style={{ paddingTop: 6, paddingBottom: 2 }}>
-                        <Text style={[s.dim, { fontSize: 11, fontWeight: '800', color: C.accent }]}>
+                        <Text style={{ fontSize: 11, fontWeight: '800', color: C.accent }}>
                           {tPosName(lang, ps).toUpperCase()} ({tPos(lang, ps)})
                         </Text>
                       </View>,
@@ -14198,7 +14200,7 @@ function Home() {
                             </Text>
                             <View style={{ flex: 1, marginRight: 6 }}>
                               <Text style={{ fontSize: 14, color: C.text, fontWeight: '600' }} numberOfLines={1}>{p.name}</Text>
-                              <Text style={[s.dim, { fontSize: 11, color: C.dim }]}>{p.age}y • {tFoot(lang, p.foot)} • {pNat.flag} {tCountryName(lang, pNat.countryKey)} • {fmt(p.val)}</Text>
+                              <Text style={{ fontSize: 11, color: C.dim }}>{p.age}y • {tFoot(lang, p.foot)} • {pNat.flag} {tCountryName(lang, pNat.countryKey)} • {fmt(p.val)}</Text>
                             </View>
                             <Text style={{ fontWeight: '800', color: C.text }}>{p.rating}</Text>
                           </Pressable>
@@ -14219,20 +14221,20 @@ function Home() {
             {analysisTeam && (
               <Pressable style={[s.modalCard, { backgroundColor: C.card, borderColor: C.line, maxHeight: '88%' }]} onPress={() => {}}>
                 <ScrollView>
-                  <Text style={[s.dim, { color: C.accent, fontWeight: '800' }]}>{trText(lang, 'oppAnalysis').toUpperCase()}</Text>
+                  <Text style={{ color: C.accent, fontWeight: '800', fontSize: 13 }}>{trText(lang, 'oppAnalysis').toUpperCase()}</Text>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 4, marginBottom: 10 }}>
                     <TeamShield teamName={analysisTeam.name} size={42} leagueId={league.id} />
                     <View style={{ flex: 1 }}>
                       <Text style={[s.title, { fontSize: 18, color: C.text }]} numberOfLines={1}>{analysisTeam.name}</Text>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3 }}>
                         <StarBoxRating stars={ratingToStars(analysisTeam.rating)} size={12} color={C.accent} />
-                        <Text style={[s.dim, { color: C.dim }]}>• {formOf(analysisTeam.id) || '-'}</Text>
+                        <Text style={{ color: C.dim, fontSize: 13 }}>• {formOf(analysisTeam.id) || '-'}</Text>
                       </View>
                     </View>
                   </View>
                   <View style={[s.card, { marginHorizontal: 0, marginBottom: 10, backgroundColor: C.bg, borderColor: C.line }]}>
-                    <Text style={[s.text, { fontWeight: '700', color: C.text }]}>{analysisTeam.formation} • {tStyle(lang, analysisTeam.style)}</Text>
-                    <Text style={[s.dim, { marginTop: 2, color: C.dim }]}>{tStyleDesc(lang, analysisTeam.style)}</Text>
+                    <Text style={{ fontWeight: '700', color: C.text, fontSize: 15 }}>{analysisTeam.formation} • {tStyle(lang, analysisTeam.style)}</Text>
+                    <Text style={{ marginTop: 2, color: C.dim, fontSize: 13 }}>{tStyleDesc(lang, analysisTeam.style)}</Text>
                   </View>
                   <Pitch team={analysisTeam} lang={lang} />
                   <Btn ghost label="X" onPress={() => setAnalysisTeamId(null)} />
@@ -14251,7 +14253,7 @@ function Home() {
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
                     <View style={{ flex: 1 }}>
                       <Text style={[s.title, { fontSize: 19, color: C.text }]}>{offerModal.player.name}</Text>
-                      <Text style={[s.dim, { color: C.dim }]}>
+                      <Text style={{ color: C.dim, fontSize: 13 }}>
                         {offerModal.teamName} • {tPos(lang, offerModal.player.pos)}{offerModal.player.pos2 ? `/${tPos(lang, offerModal.player.pos2)}` : ''} • {offerModal.player.age}y • {tFoot(lang, offerModal.player.foot)}
                       </Text>
                     </View>
@@ -14262,13 +14264,13 @@ function Home() {
                   </View>
 
                   <View style={[s.card, { marginHorizontal: 0, marginTop: 10, backgroundColor: C.bg, borderColor: C.line, gap: 4 }]}>
-                    <Text style={[s.text, { fontSize: 13, fontWeight: '700', color: C.accent }]}>
+                    <Text style={{ fontSize: 13, fontWeight: '700', color: C.accent }}>
                       {trText(lang, 'acadPotLabel')}: {offerModal.player.pot ?? offerModal.player.rating} • {fmt(offerModal.player.val)} • {fmtWage(offerModal.player.wage || wageOf(offerModal.player.rating), lang)}/{wkU}
                     </Text>
-                    <Text style={[s.dim, { fontSize: 12, color: C.dim }]}>
+                    <Text style={{ fontSize: 12, color: C.dim }}>
                       {trText(lang, 'statApps')}: {offerModal.player.apps} • {trText(lang, 'statGoals')}: {offerModal.player.goals} • {trText(lang, 'statAssists')}: {offerModal.player.assists} • {offerModal.player.contract}Y
                     </Text>
-                    <Text style={[s.dim, { fontSize: 12, color: C.good }]}>
+                    <Text style={{ fontSize: 12, color: C.good }}>
                       {lang === 'tr' ? 'Bütçe' : lang === 'ar_ma' ? 'الميزانية' : 'Budget'}: {fmt(me.budget)} • {trText(lang, 'boardTrustLabel')}: %{Math.round(g.trust)}
                     </Text>
                   </View>
@@ -14292,18 +14294,18 @@ function Home() {
                         </View>
                       )}
                       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14 }}>
-                        <Pressable onPress={() => { setOfferFeedback(''); setOfferAmount((v) => Math.max(0.2, +(v - 0.5).toFixed(1))); }} style={[s.miniGhost, { borderColor: C.line, paddingHorizontal: 16, paddingVertical: 10 }]}>
-                          <Text style={[s.text, { fontWeight: '800', color: C.text }]}>-0.5</Text>
+                        <Pressable onPress={() => { setOfferFeedback(''); setOfferAmount((v) => Math.max(0.2, +(v - 0.5).toFixed(1))); }} style={[s.miniGhost, { backgroundColor: C.card, borderColor: C.line, paddingHorizontal: 16, paddingVertical: 10 }]}>
+                          <Text style={{ fontWeight: '800', color: C.text, fontSize: 15 }}>-0.5</Text>
                         </Pressable>
                         <Text style={{ color: C.accent, fontSize: 22, fontWeight: '800' }}>{fmt(offerAmount)}</Text>
-                        <Pressable onPress={() => { setOfferFeedback(''); setOfferAmount((v) => +(v + 0.5).toFixed(1)); }} style={[s.miniGhost, { borderColor: C.line, paddingHorizontal: 16, paddingVertical: 10 }]}>
-                          <Text style={[s.text, { fontWeight: '800', color: C.text }]}>+0.5</Text>
+                        <Pressable onPress={() => { setOfferFeedback(''); setOfferAmount((v) => +(v + 0.5).toFixed(1)); }} style={[s.miniGhost, { backgroundColor: C.card, borderColor: C.line, paddingHorizontal: 16, paddingVertical: 10 }]}>
+                          <Text style={{ fontWeight: '800', color: C.text, fontSize: 15 }}>+0.5</Text>
                         </Pressable>
                       </View>
                     </>
                   ) : (
                     <>
-                      <Text style={[s.dim, { marginTop: 10, color: C.good, fontWeight: '700' }]}>
+                      <Text style={{ marginTop: 10, color: C.good, fontWeight: '700', fontSize: 13 }}>
                         {offerModal.teamName} ✓ ({fmt(offerModal.agreedFee)}) • {fmtWage(offerModal.demandedWage, lang)}/{wkU} • #{offerModal.wageRound}/2
                       </Text>
                       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14 }}>
@@ -14312,9 +14314,9 @@ function Home() {
                             setOfferFeedback('');
                             setOfferModal({ ...offerModal, proposedWage: Math.max(0.02, +(offerModal.proposedWage - 0.02).toFixed(2)) });
                           }}
-                          style={[s.miniGhost, { borderColor: C.line, paddingHorizontal: 16, paddingVertical: 10 }]}
+                          style={[s.miniGhost, { backgroundColor: C.card, borderColor: C.line, paddingHorizontal: 16, paddingVertical: 10 }]}
                         >
-                          <Text style={[s.text, { fontWeight: '800', color: C.text }]}>-0.02</Text>
+                          <Text style={{ fontWeight: '800', color: C.text, fontSize: 15 }}>-0.02</Text>
                         </Pressable>
                         <Text style={{ color: '#FACC15', fontSize: 20, fontWeight: '800' }}>
                           {fmtWage(offerModal.proposedWage, lang)}/{wkU}
@@ -14324,15 +14326,15 @@ function Home() {
                             setOfferFeedback('');
                             setOfferModal({ ...offerModal, proposedWage: +(offerModal.proposedWage + 0.02).toFixed(2) });
                           }}
-                          style={[s.miniGhost, { borderColor: C.line, paddingHorizontal: 16, paddingVertical: 10 }]}
+                          style={[s.miniGhost, { backgroundColor: C.card, borderColor: C.line, paddingHorizontal: 16, paddingVertical: 10 }]}
                         >
-                          <Text style={[s.text, { fontWeight: '800', color: C.text }]}>+0.02</Text>
+                          <Text style={{ fontWeight: '800', color: C.text, fontSize: 15 }}>+0.02</Text>
                         </Pressable>
                       </View>
                     </>
                   )}
 
-                  {!!offerFeedback && <Text style={[s.dim, { color: C.warn, marginTop: 10, fontWeight: '700' }]}>{offerFeedback}</Text>}
+                  {!!offerFeedback && <Text style={{ color: C.warn, marginTop: 10, fontWeight: '700', fontSize: 13 }}>{offerFeedback}</Text>}
                   <Btn label={offerModal.step === 'club_offer' ? trText(lang, 'trOfferBtn') : `${trText(lang, 'trOfferBtn')} ✓`} color={C.good} onPress={submitFutureOffer} />
                   <Btn ghost label={trText(lang, 'cancelBtn')} onPress={() => setOfferModal(null)} />
                 </ScrollView>
@@ -14349,16 +14351,16 @@ function Home() {
                 <Text style={[s.title, { color: C.text }]}>{me.name}</Text>
                 {activeSlot !== null && <Text style={[s.slotPill, { backgroundColor: C.line, color: C.accent }]}>S{activeSlot + 1}</Text>}
               </View>
-              <Text style={[s.dim, { color: C.dim }]}>S{g.season} • {trText(lang, 'fixWeekShort')}{Math.min(g.week + 1, totalWeeks)}/{totalWeeks} • #{pos}</Text>
-              <Text style={[s.dim, { color: C.dim }]}>{fmt(me.budget)} • -{fmt(myWageBill)}/{wkU}</Text>
+              <Text style={{ color: C.dim, fontSize: 13 }}>S{g.season} • {trText(lang, 'fixWeekShort')}{Math.min(g.week + 1, totalWeeks)}/{totalWeeks} • #{pos}</Text>
+              <Text style={{ color: C.dim, fontSize: 13 }}>{fmt(me.budget)} • -{fmt(myWageBill)}/{wkU}</Text>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3 }}>
-                <Text style={[s.dim, { color: C.dim }]}>{trText(lang, 'boardTrustLabel')} %{Math.round(g.trust)} •</Text>
+                <Text style={{ color: C.dim, fontSize: 13 }}>{trText(lang, 'boardTrustLabel')} %{Math.round(g.trust)} •</Text>
                 <StarBoxRating stars={mgrStars} size={12} color="#FACC15" />
               </View>
               {(() => {
                 const liveTargetSpec = computeTeamSeasonTarget(league, { name: me.name, rating: me.rating }, activeQuota);
                 return (
-                  <Text style={[s.dim, { color: C.accent, fontSize: 11, marginTop: 2 }]} numberOfLines={1}>
+                  <Text style={{ color: C.accent, fontSize: 11, marginTop: 2 }} numberOfLines={1}>
                     {tSeasonTargetLabel(lang, liveTargetSpec)} (#{liveTargetSpec.targetRank})
                   </Text>
                 );
@@ -14368,11 +14370,11 @@ function Home() {
               </View>
             </View>
             <View style={{ alignItems: 'flex-end', gap: 6 }}>
-              <Pressable onPress={() => void goMainMenu()} style={[s.miniGhost, { borderColor: C.line }]}>
-                <Text style={[s.dim, { color: C.text, fontWeight: '600' }]}>{trText(lang, 'mainMenu')}</Text>
+              <Pressable onPress={() => void goMainMenu()} style={[s.miniGhost, { backgroundColor: C.card, borderColor: C.line }]}>
+                <Text style={{ color: C.text, fontWeight: '600', fontSize: 13 }}>{trText(lang, 'mainMenu')}</Text>
               </Pressable>
               <Pressable onPress={() => void manualSave()} style={{ paddingHorizontal: 4, paddingVertical: 2 }}>
-                <Text style={[s.dim, { color: saveToast ? C.good : C.dim, fontSize: 12 }]}>{saveToast || trText(lang, 'saveBtn')}</Text>
+                <Text style={{ color: saveToast ? C.good : C.dim, fontSize: 12 }}>{saveToast || trText(lang, 'saveBtn')}</Text>
               </Pressable>
             </View>
           </View>
@@ -14391,28 +14393,28 @@ function Home() {
                   {finished ? (
                     <>
                       <Text style={[s.title, { color: C.text }]}>S{g.season} • 🏆 {table[0]?.name || me.name}</Text>
-                      <Text style={[s.dim, { marginTop: 4, color: C.dim }]}>#{pos} ({exp}) • {g.profile.w}W {g.profile.d}D {g.profile.l}L</Text>
+                      <Text style={{ marginTop: 4, color: C.dim, fontSize: 13 }}>#{pos} ({exp}) • {g.profile.w}W {g.profile.d}D {g.profile.l}L</Text>
                       <Btn label={inRelZone ? `S${g.season}` : `${me.name} • S${g.season + 1}`} onPress={newSeason} />
                     </>
                   ) : inIntlBreak ? (
                     <>
                       <Text style={[s.title, { color: C.sec }]}>🌍 {trText(lang, 'intlBreakBanner')}</Text>
-                      <Text style={[s.dim, { marginTop: 4, color: C.dim }]}>{trText(lang, 'intlBreakDesc')}</Text>
+                      <Text style={{ marginTop: 4, color: C.dim, fontSize: 13 }}>{trText(lang, 'intlBreakDesc')}</Text>
                       <Btn label={trText(lang, 'intlBreakPlayBtn')} color={C.sec} onPress={playIntlBreak} />
                     </>
                   ) : inBreak ? (
                     <>
                       <Text style={[s.title, { color: C.good }]}>{tw.label}</Text>
-                      <Text style={[s.dim, { marginTop: 4, color: C.dim }]}>{tw.detail}</Text>
-                      <Text style={[s.dim, { marginTop: 4, color: C.accent }]}>
+                      <Text style={{ marginTop: 4, color: C.dim, fontSize: 13 }}>{tw.detail}</Text>
+                      <Text style={{ marginTop: 4, color: C.accent, fontSize: 13 }}>
                         {trText(lang, 'fixWeekShort')}{Math.min(g.week + 1, totalWeeks)}/{totalWeeks} • {fmt(me.budget)}
                       </Text>
                       {g.phase === 'summer' && (
                         <View style={{ marginTop: 8 }}>
-                          <Text style={[s.dim, { color: C.text, fontWeight: '700' }]}>
+                          <Text style={{ color: C.text, fontWeight: '700', fontSize: 13 }}>
                             {trText(lang, 'campTitle')} • {g.profile.lastSeasonGrade ? `${g.profile.lastSeasonGrade} • ` : ''}{mgrStars.toFixed(1)}★
                           </Text>
-                          <Text style={[s.dim, { fontSize: 11, color: C.dim, marginTop: 2 }]}>
+                          <Text style={{ fontSize: 11, color: C.dim, marginTop: 2 }}>
                             {g.season === 1
                               ? trText(lang, 'campFirstSummerLocked')
                               : g.profile.campUsedSeason === g.season
@@ -14432,7 +14434,7 @@ function Home() {
                     </>
                   ) : pendingEuro && euroOpp && g.euro ? (
                     <>
-                      <Text style={[s.dim, { color: CUP_META[g.euro.cup].color, fontWeight: '700' }]}>
+                      <Text style={{ color: CUP_META[g.euro.cup].color, fontWeight: '700', fontSize: 13 }}>
                         {tCupName(lang, g.euro.cup)} • {pendingEuro.stage}{pendingEuro.leg ? ` (${pendingEuro.leg})` : ''} • {trText(lang, 'fixWeekShort')}{g.week + 1}/{totalWeeks}
                       </Text>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 }}>
@@ -14442,28 +14444,28 @@ function Home() {
                       </View>
                       <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
                         <StarBoxRating stars={ratingToStars(me.rating)} size={12} color={C.accent} />
-                        <Text style={[s.dim, { color: C.dim }]}>vs</Text>
+                        <Text style={{ color: C.dim, fontSize: 13 }}>vs</Text>
                         <StarBoxRating stars={ratingToStars(euroOpp.rating)} size={12} color={CUP_META[g.euro.cup].color} />
-                        <Text style={[s.dim, { color: C.dim }]}>• {euroOpp.formation} • {tStyle(lang, euroOpp.style)}</Text>
+                        <Text style={{ color: C.dim, fontSize: 13 }}>• {euroOpp.formation} • {tStyle(lang, euroOpp.style)}</Text>
                       </View>
                       {renderMatchdayInfoPanel()}
-                      {problem && <Text style={[s.dim, { color: C.warn, marginTop: 6 }]}>{problem}</Text>}
+                      {problem && <Text style={{ color: C.warn, marginTop: 6, fontSize: 13 }}>{problem}</Text>}
                       <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
                         <View style={{ flex: 1 }}>
-                          <Pressable onPress={() => currentMatchOppId && setAnalysisTeamId(currentMatchOppId)} style={[s.miniGhost, { borderColor: C.line, alignItems: 'center', paddingVertical: 12 }]}>
-                            <Text style={[s.text, { fontWeight: '700', fontSize: 14, color: C.text }]}>{trText(lang, 'oppAnalysis')}</Text>
+                          <Pressable onPress={() => currentMatchOppId && setAnalysisTeamId(currentMatchOppId)} style={[s.miniGhost, { backgroundColor: C.card, borderColor: C.line, alignItems: 'center', paddingVertical: 12 }]}>
+                            <Text style={{ fontWeight: '700', fontSize: 14, color: C.text }}>{trText(lang, 'oppAnalysis')}</Text>
                           </Pressable>
                         </View>
                         <View style={{ flex: 1.5 }}>
                           <Pressable onPress={startEuroLive} style={[s.btn, { marginTop: 0, backgroundColor: CUP_META[g.euro.cup].color }]}>
-                            <Text style={s.btnText}>{trText(lang, 'playCup')}</Text>
+                            <Text style={[s.btnText, { color: '#0B1120' }]}>{trText(lang, 'playCup')}</Text>
                           </Pressable>
                         </View>
                       </View>
                     </>
                   ) : pendingCup && cupOpp && g.cup ? (
                     <>
-                      <Text style={[s.dim, { color: DOM_COLOR, fontWeight: '700' }]}>
+                      <Text style={{ color: DOM_COLOR, fontWeight: '700', fontSize: 13 }}>
                         {tLeagueCupName(lang, league)} • {pendingCup.stage}{pendingCup.leg ? ` (${pendingCup.leg})` : ''} • {trText(lang, 'fixWeekShort')}{g.week + 1}/{totalWeeks}
                       </Text>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 }}>
@@ -14473,21 +14475,21 @@ function Home() {
                       </View>
                       <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
                         <StarBoxRating stars={ratingToStars(me.rating)} size={12} color={C.accent} />
-                        <Text style={[s.dim, { color: C.dim }]}>vs</Text>
+                        <Text style={{ color: C.dim, fontSize: 13 }}>vs</Text>
                         <StarBoxRating stars={ratingToStars(cupOpp.rating)} size={12} color={DOM_COLOR} />
-                        <Text style={[s.dim, { color: C.dim }]}>• {cupOpp.formation} • {tStyle(lang, cupOpp.style)}</Text>
+                        <Text style={{ color: C.dim, fontSize: 13 }}>• {cupOpp.formation} • {tStyle(lang, cupOpp.style)}</Text>
                       </View>
                       {renderMatchdayInfoPanel()}
-                      {problem && <Text style={[s.dim, { color: C.warn, marginTop: 6 }]}>{problem}</Text>}
+                      {problem && <Text style={{ color: C.warn, marginTop: 6, fontSize: 13 }}>{problem}</Text>}
                       <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
                         <View style={{ flex: 1 }}>
-                          <Pressable onPress={() => currentMatchOppId && setAnalysisTeamId(currentMatchOppId)} style={[s.miniGhost, { borderColor: C.line, alignItems: 'center', paddingVertical: 12 }]}>
-                            <Text style={[s.text, { fontWeight: '700', fontSize: 14, color: C.text }]}>{trText(lang, 'oppAnalysis')}</Text>
+                          <Pressable onPress={() => currentMatchOppId && setAnalysisTeamId(currentMatchOppId)} style={[s.miniGhost, { backgroundColor: C.card, borderColor: C.line, alignItems: 'center', paddingVertical: 12 }]}>
+                            <Text style={{ fontWeight: '700', fontSize: 14, color: C.text }}>{trText(lang, 'oppAnalysis')}</Text>
                           </Pressable>
                         </View>
                         <View style={{ flex: 1.5 }}>
                           <Pressable onPress={startCupLive} style={[s.btn, { marginTop: 0, backgroundColor: DOM_COLOR }]}>
-                            <Text style={s.btnText}>{trText(lang, 'playCup')}</Text>
+                            <Text style={[s.btnText, { color: '#0B1120' }]}>{trText(lang, 'playCup')}</Text>
                           </Pressable>
                         </View>
                       </View>
@@ -14496,7 +14498,7 @@ function Home() {
                     <>
                       {next && opp && (
                         <>
-                          <Text style={[s.dim, { color: C.accent, fontWeight: '700', marginBottom: 6 }]}>
+                          <Text style={{ color: C.accent, fontWeight: '700', marginBottom: 6, fontSize: 13 }}>
                             {tLeagueName(lang, league)} • {trText(lang, 'fixWeekShort')}{g.week + 1}/{totalWeeks} • #{pos}
                           </Text>
                           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -14506,25 +14508,25 @@ function Home() {
                           </View>
                           <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
                             <StarBoxRating stars={ratingToStars(me.rating)} size={12} color={C.accent} />
-                            <Text style={[s.dim, { color: C.dim }]}>vs</Text>
+                            <Text style={{ color: C.dim, fontSize: 13 }}>vs</Text>
                             <StarBoxRating stars={ratingToStars(opp.rating)} size={12} color={C.sec} />
-                            <Text style={[s.dim, { color: C.dim }]}>• {formOf(opp.id) || '-'} • {opp.formation} • {tStyle(lang, opp.style)}</Text>
+                            <Text style={{ color: C.dim, fontSize: 13 }}>• {formOf(opp.id) || '-'} • {opp.formation} • {tStyle(lang, opp.style)}</Text>
                           </View>
                           {renderMatchdayInfoPanel()}
                         </>
                       )}
-                      {problem && <Text style={[s.dim, { color: C.warn, marginTop: 6 }]}>{problem}</Text>}
+                      {problem && <Text style={{ color: C.warn, marginTop: 6, fontSize: 13 }}>{problem}</Text>}
                       <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
                         {currentMatchOppId && (
                           <View style={{ flex: 1 }}>
-                            <Pressable onPress={() => setAnalysisTeamId(currentMatchOppId)} style={[s.miniGhost, { borderColor: C.line, alignItems: 'center', paddingVertical: 12 }]}>
-                              <Text style={[s.text, { fontWeight: '700', fontSize: 14, color: C.text }]}>{trText(lang, 'oppAnalysis')}</Text>
+                            <Pressable onPress={() => setAnalysisTeamId(currentMatchOppId)} style={[s.miniGhost, { backgroundColor: C.card, borderColor: C.line, alignItems: 'center', paddingVertical: 12 }]}>
+                              <Text style={{ fontWeight: '700', fontSize: 14, color: C.text }}>{trText(lang, 'oppAnalysis')}</Text>
                             </Pressable>
                           </View>
                         )}
                         <View style={{ flex: 1.5 }}>
                           <Pressable onPress={startLeagueLive} style={[s.btn, { marginTop: 0, backgroundColor: C.accent }]}>
-                            <Text style={s.btnText}>{trText(lang, 'playWeek')}</Text>
+                            <Text style={[s.btnText, { color: '#0B1120' }]}>{trText(lang, 'playWeek')}</Text>
                           </Pressable>
                         </View>
                       </View>
@@ -14537,11 +14539,11 @@ function Home() {
                     <Text style={[s.title, { fontSize: 14, color: C.accent }]}>{me.name}</Text>
                     <Text style={{ color: C.good, fontSize: 12, fontWeight: '800' }}>{formOf(me.id) || '-'}</Text>
                   </View>
-                  <Text style={[s.dim, { fontSize: 12, color: C.dim }]}>
+                  <Text style={{ fontSize: 12, color: C.dim }}>
                     {me.formation} • {tStyle(lang, me.style)} • {tDefenseAggression(lang, me.defenseAggression || 'Orta')} • {tTraining(lang, me.trainingFocus || 'Dengeli')}
                   </Text>
                   {g.news[0] ? (
-                    <Text style={[s.dim, { fontSize: 12, color: C.text }]} numberOfLines={2}>
+                    <Text style={{ fontSize: 12, color: C.text }} numberOfLines={2}>
                       {g.news[0]}
                     </Text>
                   ) : null}
@@ -14606,9 +14608,9 @@ function Home() {
                       const pen = m.penH !== undefined && m.penA !== undefined ? ` (${m.penH}-${m.penA}P)` : '';
                       return (
                         <View key={i} style={[s.row, { borderBottomColor: C.line }]}>
-                          <Text style={[s.dim, { width: 92, fontSize: 12, color: C.dim }]}>{m.stage}{m.leg ? ` (${m.leg})` : ''}</Text>
+                          <Text style={{ width: 92, fontSize: 12, color: C.dim }}>{m.stage}{m.leg ? ` (${m.leg})` : ''}</Text>
                           <Text style={[s.cellName, { color: C.text }]} numberOfLines={1}>{nameOf(m.home)} - {nameOf(m.away)}</Text>
-                          <Text style={{ fontWeight: '700', color: C.text }}>{played ? `${m.hg}-${m.ag}${pen}` : `${trText(lang, 'fixWeekShort')}${m.week + 1}`}</Text>
+                          <Text style={{ fontWeight: '700', color: C.text, fontSize: 13 }}>{played ? `${m.hg}-${m.ag}${pen}` : `${trText(lang, 'fixWeekShort')}${m.week + 1}`}</Text>
                         </View>
                       );
                     })}
@@ -14654,7 +14656,7 @@ function Home() {
                         getZoneColor={(rank) => (rank <= 8 ? CUP_META[g.euro!.cup].color : rank <= 24 ? C.sec : undefined)}
                       />
                     </>
-                  ) : <Text style={[s.dim, { color: C.dim }]}>-</Text>
+                  ) : <Text style={{ color: C.dim, fontSize: 13 }}>-</Text>
                 )}
                 {euroSection === 'gol' && euroScorers.map((p, idx) => (
                   <View key={p.id} style={[s.row, { borderBottomColor: C.line }]}><Text style={[s.cellN, { color: C.dim }]}>{idx + 1}</Text><Text style={[s.cellName, { color: C.text }]}>{p.name} ({p.team})</Text><Text style={[s.cell, { color: C.accent, fontWeight: '800' }]}>{p.euGoals}</Text></View>
@@ -14680,7 +14682,7 @@ function Home() {
                       <Chip label={trText(lang, 'secRoles')} on={planSection === 'takimrolu'} onPress={() => { setPlanSection('takimrolu'); setHint(''); }} />
                     </View>
                   </ScrollView>
-                  {!!hint && <Text style={[s.dim, { color: C.warn, marginBottom: 10 }]}>{hint}</Text>}
+                  {!!hint && <Text style={{ color: C.warn, marginBottom: 10, fontSize: 13 }}>{hint}</Text>}
 
                   {planSection === 'formasyon' && (
                     <>
@@ -14728,8 +14730,8 @@ function Home() {
                       </View>
                       <View style={[s.card, { backgroundColor: C.card, borderColor: C.line, marginHorizontal: 0, marginTop: 12 }]}>
                         <Text style={[s.title, { color: C.accent, fontSize: 16 }]}>{tStyle(lang, me.style)}</Text>
-                        <Text style={[s.dim, { marginTop: 4, color: C.dim }]}>{tStyleDesc(lang, me.style)}</Text>
-                        <Text style={[s.dim, { marginTop: 8, color: C.text }]}>
+                        <Text style={{ marginTop: 4, color: C.dim, fontSize: 13 }}>{tStyleDesc(lang, me.style)}</Text>
+                        <Text style={{ marginTop: 8, color: C.text, fontSize: 13 }}>
                           ATK {STYLES[me.style].atk.toFixed(2)}x • DEF {STYLES[me.style].conc.toFixed(2)}x • {STYLES[me.style].drain.toFixed(2)}/m
                         </Text>
 
@@ -14741,7 +14743,7 @@ function Home() {
                             <Chip key={agLvl} label={tDefenseAggression(lang, agLvl)} on={curAgg === agLvl} onPress={() => updateMe({ defenseAggression: agLvl })} />
                           ))}
                         </View>
-                        <Text style={[s.dim, { marginTop: 8, fontSize: 12, color: C.dim }]}>
+                        <Text style={{ marginTop: 8, fontSize: 12, color: C.dim }}>
                           Kart Çarpanı: {DEFENSE_AGGRESSION_MOD[curAgg].cardMult.toFixed(2)}x • Penaltı Çarpanı: {DEFENSE_AGGRESSION_MOD[curAgg].penMult.toFixed(2)}x • Enerji: {DEFENSE_AGGRESSION_MOD[curAgg].drainMult.toFixed(2)}x
                         </Text>
                       </View>
@@ -14752,14 +14754,14 @@ function Home() {
                     <View style={[s.card, { backgroundColor: C.card, borderColor: C.line, marginHorizontal: 0 }]}>
                       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                         <Text style={[s.title, { fontSize: 16, color: C.accent }]}>{trText(lang, 'secRoles')}</Text>
-                        <Pressable onPress={autoFillSetPieces} style={[s.miniGhost, { borderColor: C.line }]}><Text style={{ color: C.accent, fontSize: 11, fontWeight: '700' }}>{trText(lang, 'autoBtn')}</Text></Pressable>
+                        <Pressable onPress={autoFillSetPieces} style={[s.miniGhost, { backgroundColor: C.card, borderColor: C.line }]}><Text style={{ color: C.accent, fontSize: 11, fontWeight: '700' }}>{trText(lang, 'autoBtn')}</Text></Pressable>
                       </View>
                       <View style={[s.chipWrap, { marginBottom: 10 }]}>
                         {SET_PIECE_META.map((rm) => (
                           <Chip key={rm.key} label={tSetPieceLabel(lang, rm.key)} on={activeSetPieceRole === rm.key} onPress={() => setActiveSetPieceRole(rm.key)} />
                         ))}
                       </View>
-                      <Text style={[s.dim, { fontSize: 12, marginBottom: 8, color: C.dim }]}>{tSetPieceHint(lang, roleMeta.key)}</Text>
+                      <Text style={{ fontSize: 12, marginBottom: 8, color: C.dim }}>{tSetPieceHint(lang, roleMeta.key)}</Text>
                       {squadSorted.map((pl) => {
                         const orderIdx = selectedRoleIds.indexOf(pl.id);
                         return (
@@ -14779,10 +14781,10 @@ function Home() {
             {/* 5. TAKIM YÖNETİMİ */}
             {tab === 'kadro' && (
               <>
-                {!!msg && <Text style={[s.dim, { color: C.accent, marginBottom: 8, fontWeight: '600' }]}>{msg}</Text>}
+                {!!msg && <Text style={{ color: C.accent, marginBottom: 8, fontWeight: '600', fontSize: 13 }}>{msg}</Text>}
                 <View style={[s.card, { backgroundColor: C.card, borderColor: C.line, marginHorizontal: 0, marginBottom: 10 }]}>
-                  <Text style={[s.text, { color: C.text }]}>{me.players.length}/35 • {fmt(myWageBill)}/{wkU}</Text>
-                  <Text style={[s.dim, { marginTop: 4, color: C.dim }]}>
+                  <Text style={{ color: C.text, fontSize: 15 }}>{me.players.length}/35 • {fmt(myWageBill)}/{wkU}</Text>
+                  <Text style={{ marginTop: 4, color: C.dim, fontSize: 13 }}>
                     {trText(lang, 'sqForSale')}: {saleListedCount} • {trText(lang, 'sqForLoan')}: {loanListedCount} • {trText(lang, 'sqLoanedOut')}: {loanedOutCount} • {trText(lang, 'sqLoanedIn')}: {loanedInCount}
                   </Text>
                 </View>
@@ -14800,7 +14802,7 @@ function Home() {
                           {p.inj > 0 ? <Text style={{ color: C.warn, fontWeight: '700' }}> • {trText(lang, 'statInj')} {p.inj}{wkU}</Text> : null}
                           {p.susp > 0 ? <Text style={{ color: C.red, fontWeight: '700' }}> • {trText(lang, 'statBan')} {p.susp}</Text> : null}
                         </Text>
-                        <Text style={[s.dim, { color: C.dim }]}>
+                        <Text style={{ color: C.dim, fontSize: 13 }}>
                           {tPosName(lang, p.pos)} • {p.age}y • Form {p.form.toFixed(1)} • Kond %{getConditionPct(p)} • {tFoot(lang, p.foot)} • <Text style={{ color: ARCHETYPE_TONE_COLOR[arch.tone] }}>{arch.label}</Text> • %{Math.round(p.devProgress ?? 0)} (+{gainRate.toFixed(1)}/{wkU}) • {fmtWage(effectiveWage(p), lang)}/{wkU}
                         </Text>
                       </View>
@@ -14814,7 +14816,7 @@ function Home() {
             {/* 6. YÖNETİM SEKMESİ */}
             {tab === 'yonetim' && (
               <>
-                {!!msg && <Text style={[s.dim, { color: C.accent, marginBottom: 8, fontWeight: '600' }]}>{msg}</Text>}
+                {!!msg && <Text style={{ color: C.accent, marginBottom: 8, fontWeight: '600', fontSize: 13 }}>{msg}</Text>}
                 <View style={[s.card, { backgroundColor: C.card, marginHorizontal: 0, marginBottom: 12, borderColor: g.trust < 35 ? C.warn : C.accent }]}>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <Text style={[s.title, { fontSize: 16, color: C.accent }]}>{trText(lang, 'boardTrustLabel')}: %{Math.round(g.trust)}</Text>
@@ -14826,23 +14828,23 @@ function Home() {
                     <View style={[s.barFill, { width: `${g.trust}%`, backgroundColor: g.trust < 30 ? C.warn : g.trust >= 60 ? C.good : C.accent }]} />
                   </View>
                   <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
-                    <Text style={[s.dim, { fontSize: 12, color: C.dim }]}>{tManagerTitle(lang, g.profile.rep)} •</Text>
+                    <Text style={{ fontSize: 12, color: C.dim }}>{tManagerTitle(lang, g.profile.rep)} •</Text>
                     <StarBoxRating stars={mgrStars} size={12} color="#FACC15" />
-                    <Text style={[s.dim, { fontSize: 12, color: C.dim }]}>• {fmt(me.budget)}</Text>
+                    <Text style={{ fontSize: 12, color: C.dim }}>• {fmt(me.budget)}</Text>
                   </View>
                   {buildDetailedBoardExpectations(league, { name: me.name, rating: me.rating }, activeQuota, lang).map((expRow, idx) => (
                     <Text key={idx} style={{ marginTop: idx === 0 ? 6 : 2, fontSize: 12, fontWeight: '700', color: C.good }}>
                       • {expRow.label}: {expRow.detail}
                     </Text>
                   ))}
-                  <Text style={[s.dim, { marginTop: 6, fontSize: 12, color: C.text }]}>{trText(lang, 'boardRuleWindow')}</Text>
-                  <Text style={[s.dim, { marginTop: 4, fontSize: 12, color: C.dim }]}>{trText(lang, 'boardRuleCriteria')}</Text>
+                  <Text style={{ marginTop: 6, fontSize: 12, color: C.text }}>{trText(lang, 'boardRuleWindow')}</Text>
+                  <Text style={{ marginTop: 4, fontSize: 12, color: C.dim }}>{trText(lang, 'boardRuleCriteria')}</Text>
                   <Text style={{ marginTop: 4, fontSize: 12, color: C.good }}>{trText(lang, 'boardRuleImpact')}</Text>
                 </View>
 
                 <View style={[s.card, { backgroundColor: C.card, borderColor: C.line, marginHorizontal: 0, marginBottom: 10 }]}>
                   <Text style={[s.title, { color: C.text }]}>{trText(lang, 'boardAcadCard')} • {g.academy.level}/5</Text>
-                  <Text style={[s.dim, { marginTop: 4, color: C.dim }]}>{trText(lang, 'boardAcadDesc')}</Text>
+                  <Text style={{ marginTop: 4, color: C.dim, fontSize: 13 }}>{trText(lang, 'boardAcadDesc')}</Text>
                   <Btn
                     label={winReqUsedMap.academy ? trText(lang, 'boardUsed') : g.academy.level >= 5 ? trText(lang, 'boardMax') : `${trText(lang, 'boardAcadCard')} (${fmt(academyUpgradeCost)})`}
                     color={C.good} disabled={!!winReqUsedMap.academy || g.academy.level >= 5}
@@ -14852,7 +14854,7 @@ function Home() {
 
                 <View style={[s.card, { backgroundColor: C.card, borderColor: C.line, marginHorizontal: 0, marginBottom: 10 }]}>
                   <Text style={[s.title, { color: C.text }]}>{trText(lang, 'boardTrainCard')} • {trainingFacLvl}/5</Text>
-                  <Text style={[s.dim, { marginTop: 4, color: C.dim }]}>{trText(lang, 'boardTrainDesc')}</Text>
+                  <Text style={{ marginTop: 4, color: C.dim, fontSize: 13 }}>{trText(lang, 'boardTrainDesc')}</Text>
                   <Btn
                     label={winReqUsedMap.training ? trText(lang, 'boardUsed') : trainingFacLvl >= 5 ? trText(lang, 'boardMax') : `${trText(lang, 'boardTrainCard')} (${fmt(trainingUpgradeCost)})`}
                     color={C.accent} disabled={!!winReqUsedMap.training || trainingFacLvl >= 5}
@@ -14862,7 +14864,7 @@ function Home() {
 
                 <View style={[s.card, { backgroundColor: C.card, borderColor: C.line, marginHorizontal: 0, marginBottom: 10 }]}>
                   <Text style={[s.title, { color: C.text }]}>{trText(lang, 'boardStadCard')} • {stadiumFacLvl}/5</Text>
-                  <Text style={[s.dim, { marginTop: 4, color: C.dim }]}>{trText(lang, 'boardStadDesc')}</Text>
+                  <Text style={{ marginTop: 4, color: C.dim, fontSize: 13 }}>{trText(lang, 'boardStadDesc')}</Text>
                   <Btn
                     label={winReqUsedMap.stadium ? trText(lang, 'boardUsed') : stadiumFacLvl >= 5 ? trText(lang, 'boardMax') : `${trText(lang, 'boardStadCard')} (${fmt(stadiumUpgradeCost)})`}
                     color={C.sec} disabled={!!winReqUsedMap.stadium || stadiumFacLvl >= 5}
@@ -14872,7 +14874,7 @@ function Home() {
 
                 <View style={[s.card, { backgroundColor: C.card, marginHorizontal: 0, marginBottom: 12, borderColor: C.good }]}>
                   <Text style={[s.title, { color: C.good }]}>{trText(lang, 'boardBudgetCard')}</Text>
-                  <Text style={[s.dim, { marginTop: 4, color: C.dim }]}>{trText(lang, 'boardBudgetDesc')}</Text>
+                  <Text style={{ marginTop: 4, color: C.dim, fontSize: 13 }}>{trText(lang, 'boardBudgetDesc')}</Text>
                   <Btn
                     label={winReqUsedMap.budget ? trText(lang, 'boardUsed') : trText(lang, 'boardBudgetBtn')}
                     color={C.good} disabled={!!winReqUsedMap.budget}
@@ -14885,10 +14887,10 @@ function Home() {
             {/* 7. TEKNİK EKİP & ANTRENMAN */}
             {tab === 'ekip' && (
               <>
-                {!!msg && <Text style={[s.dim, { color: C.accent, marginBottom: 8, fontWeight: '600' }]}>{msg}</Text>}
+                {!!msg && <Text style={{ color: C.accent, marginBottom: 8, fontWeight: '600', fontSize: 13 }}>{msg}</Text>}
                 <View style={[s.card, { backgroundColor: C.card, marginHorizontal: 0, marginBottom: 14, borderColor: C.good }]}>
                   <Text style={[s.title, { fontSize: 16, color: C.good }]}>{trText(lang, 'staffProgramTitle')}</Text>
-                  <Text style={[s.dim, { marginTop: 4, marginBottom: 10, color: C.dim }]}>{trText(lang, 'staffProgramSub')}</Text>
+                  <Text style={{ marginTop: 4, marginBottom: 10, color: C.dim, fontSize: 13 }}>{trText(lang, 'staffProgramSub')}</Text>
                   <ScrollView horizontal showsHorizontalScrollIndicator={false}>
                     <View style={s.chipWrap}>
                       {TRAINING_PROGRAMS.map((tp) => (
@@ -14906,8 +14908,8 @@ function Home() {
                     return (
                       <View style={{ marginTop: 10, padding: 10, backgroundColor: C.bg, borderRadius: 8 }}>
                         <Text style={{ fontWeight: '700', color: C.accent, fontSize: 15 }}>{tTraining(lang, activeTr.focus)}</Text>
-                        <Text style={[s.dim, { marginTop: 3, color: C.dim }]}>{tTrainingDesc(lang, activeTr.focus)}</Text>
-                        <Text style={[s.dim, { marginTop: 4, fontSize: 11, color: C.dim }]}>
+                        <Text style={{ marginTop: 3, color: C.dim, fontSize: 13 }}>{tTrainingDesc(lang, activeTr.focus)}</Text>
+                        <Text style={{ marginTop: 4, fontSize: 11, color: C.dim }}>
                           {trText(lang, 'acadDevLabel')} {activeTr.devMult.toFixed(2)}x • +{activeTr.formDelta.toFixed(2)} • {trText(lang, 'statInj')} {activeTr.injRisk.toFixed(2)}x
                         </Text>
                       </View>
@@ -14929,14 +14931,14 @@ function Home() {
                             <View style={{ flex: 1, gap: 3 }}>
                               <Text style={{ fontWeight: '700', color: C.text, fontSize: 15 }}>{assigned.name}</Text>
                               <StarBoxRating stars={assigned.stars} size={11} color={C.accent} showValue={false} />
-                              <Text style={[s.dim, { color: C.dim }]}>{assigned.age}y • {fmtWage(assigned.wage, lang)}/{wkU}</Text>
+                              <Text style={{ color: C.dim, fontSize: 13 }}>{assigned.age}y • {fmtWage(assigned.wage, lang)}/{wkU}</Text>
                             </View>
-                            <Pressable onPress={() => dismissCoach(cr.role)} style={[s.miniGhost, { borderColor: C.warn }]}>
+                            <Pressable onPress={() => dismissCoach(cr.role)} style={[s.miniGhost, { backgroundColor: C.card, borderColor: C.warn }]}>
                               <Text style={{ color: C.warn, fontWeight: '700', fontSize: 12 }}>X</Text>
                             </Pressable>
                           </View>
-                        ) : <Text style={[s.dim, { marginTop: 4, color: C.dim }]}>-</Text>}
-                        <Text style={[s.dim, { fontSize: 11, marginTop: 4, color: C.dim }]}>{tCoachBonus(lang, cr.role)}</Text>
+                        ) : <Text style={{ marginTop: 4, color: C.dim, fontSize: 13 }}>-</Text>}
+                        <Text style={{ fontSize: 11, marginTop: 4, color: C.dim }}>{tCoachBonus(lang, cr.role)}</Text>
                       </View>
                     );
                   })}
@@ -14948,10 +14950,10 @@ function Home() {
                     <View style={{ flex: 1, gap: 3 }}>
                       <Text style={{ color: C.text, fontSize: 15 }}>{c.name}</Text>
                       <StarBoxRating stars={c.stars} size={11} color={C.accent} showValue={false} />
-                      <Text style={[s.dim, { color: C.dim }]}>{tCoachRole(lang, c.role)} • {fmt(c.fee)} • {fmtWage(c.wage, lang)}/{wkU}</Text>
+                      <Text style={{ color: C.dim, fontSize: 13 }}>{tCoachRole(lang, c.role)} • {fmt(c.fee)} • {fmtWage(c.wage, lang)}/{wkU}</Text>
                     </View>
                     <Pressable onPress={() => hireCoach(c)} style={[s.mini, { backgroundColor: C.accent }, me.budget < c.fee && { opacity: 0.4 }]}>
-                      <Text style={s.miniText}>{c.fee.toFixed(1)}</Text>
+                      <Text style={[s.miniText, { color: '#0B1120' }]}>{c.fee.toFixed(1)}</Text>
                     </Pressable>
                   </View>
                 ))}
@@ -14963,10 +14965,10 @@ function Home() {
               <>
                 <View style={[s.card, { backgroundColor: C.card, borderColor: C.line, marginHorizontal: 0, marginBottom: 12 }]}>
                   <Text style={[s.title, { color: C.text }]}>{trText(lang, 'acadTitle')} {g.academy.level}/5</Text>
-                  <Text style={[s.dim, { marginTop: 4, color: C.dim }]}>
+                  <Text style={{ marginTop: 4, color: C.dim, fontSize: 13 }}>
                     {trText(lang, 'acadCapRule', { used: g.academy.youth.length + pendingAge20List.length, cap: ACADEMY_CAPACITY })}
                   </Text>
-                  <Text style={[s.dim, { marginTop: 3, fontSize: 11, color: C.dim }]}>{trText(lang, 'acadTierRule')}</Text>
+                  <Text style={{ marginTop: 3, fontSize: 11, color: C.dim }}>{trText(lang, 'acadTierRule')}</Text>
                   <Text style={{ marginTop: 3, fontSize: 11, color: C.accent }}>{trText(lang, 'acadTrainRule')}</Text>
                   <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
                     {g.academy.level < 5 && (
@@ -14989,17 +14991,17 @@ function Home() {
                       <View key={p20.id} style={[s.card, { backgroundColor: C.card, marginHorizontal: 0, marginBottom: 10, borderColor: C.warn }]}>
                         <Text style={[s.title, { fontSize: 16, color: C.text }]}>
                           <Text style={{ color: C.accent }}>{tPos(lang, p20.pos)}</Text> {p20.name}{' '}
-                          <Text style={[s.dim, { color: C.dim }]}>({p20.age}/20 • OVR {p20.rating} • {trText(lang, 'acadPotLabel')} {p20.pot ?? p20.rating})</Text>
+                          <Text style={{ color: C.dim, fontSize: 13 }}>({p20.age}/20 • OVR {p20.rating} • {trText(lang, 'acadPotLabel')} {p20.pot ?? p20.rating})</Text>
                         </Text>
-                        <Text style={[s.dim, { marginTop: 3, color: C.dim }]}>
+                        <Text style={{ marginTop: 3, color: C.dim, fontSize: 13 }}>
                           {tPosName(lang, p20.pos)} • {p20.height || 180}cm/{p20.weight || 75}kg • {tFoot(lang, p20.foot)} • {trText(lang, 'acadValueWage', { val: fmt(p20.val), wage: fmtWage(p20.wage, lang), wk: wkU })}
                         </Text>
-                        <Text style={[s.dim, { marginTop: 4, color: C.dim }]}>{trText(lang, 'acadAge20Sub')}</Text>
+                        <Text style={{ marginTop: 4, color: C.dim, fontSize: 13 }}>{trText(lang, 'acadAge20Sub')}</Text>
                         <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
                           <Pressable onPress={() => promoteAge20ToFirstTeam(p20)} style={[s.mini, { flex: 1.3, alignItems: 'center', paddingVertical: 8, backgroundColor: C.good }]}>
-                            <Text style={s.miniText}>{trText(lang, 'acadAge20Promote')}</Text>
+                            <Text style={[s.miniText, { color: '#0B1120' }]}>{trText(lang, 'acadAge20Promote')}</Text>
                           </Pressable>
-                          <Pressable onPress={() => releaseAge20ToFree(p20)} style={[s.miniGhost, { flex: 1, alignItems: 'center', paddingVertical: 8, borderColor: C.warn }]}>
+                          <Pressable onPress={() => releaseAge20ToFree(p20)} style={[s.miniGhost, { backgroundColor: C.card, flex: 1, alignItems: 'center', paddingVertical: 8, borderColor: C.warn }]}>
                             <Text style={{ color: C.warn, fontWeight: '700', fontSize: 13 }}>{trText(lang, 'acadAge20Release')}</Text>
                           </Pressable>
                         </View>
@@ -15018,26 +15020,26 @@ function Home() {
                           <Text style={{ color: C.text, fontSize: 15 }}>
                             <Text style={{ color: C.accent, fontWeight: '700' }}>{tPos(lang, y.pos)}{y.pos2 ? `/${tPos(lang, y.pos2)}` : ''}</Text> {y.name}
                           </Text>
-                          <Text style={[s.dim, { color: C.dim }]}>
+                          <Text style={{ color: C.dim, fontSize: 13 }}>
                             {tPosName(lang, y.pos)} • {y.age}/20 • {y.height || 180}cm/{y.weight || 75}kg • {tFoot(lang, y.foot)} • <Text style={{ color: ARCHETYPE_TONE_COLOR[arch.tone] }}>{arch.label}</Text>
                           </Text>
-                          <Text style={[s.dim, { color: C.dim }]}>
+                          <Text style={{ color: C.dim, fontSize: 13 }}>
                             OVR {y.rating} • {trText(lang, 'acadDevLabel')} %{Math.round(y.devProgress ?? 0)} • <Text style={{ color: C.good, fontWeight: '700' }}>{trText(lang, 'acadPotLabel')} {y.pot}</Text>
                           </Text>
-                          <Text style={[s.dim, { fontSize: 11, marginTop: 2, color: C.dim }]}>
+                          <Text style={{ fontSize: 11, marginTop: 2, color: C.dim }}>
                             {trText(lang, 'acadValueWage', { val: fmt(y.val), wage: fmtWage(y.wage, lang), wk: wkU })}
                           </Text>
                         </View>
                         <Pressable onPress={() => releaseYouth(y)} style={{ padding: 4 }}>
-                          <Text style={[s.dim, { color: C.warn }]}>{trText(lang, 'acadReleaseBtn')}</Text>
+                          <Text style={{ color: C.warn, fontSize: 13 }}>{trText(lang, 'acadReleaseBtn')}</Text>
                         </Pressable>
                       </View>
                       <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
-                        <Pressable onPress={() => trainYouth(y)} style={[s.miniGhost, { borderColor: C.line, flex: 1, alignItems: 'center', paddingVertical: 8 }, trained && { opacity: 0.4 }]}>
+                        <Pressable onPress={() => trainYouth(y)} style={[s.miniGhost, { backgroundColor: C.card, borderColor: C.line, flex: 1, alignItems: 'center', paddingVertical: 8 }, trained && { opacity: 0.4 }]}>
                           <Text style={{ color: C.text, fontSize: 15 }}>{trained ? trText(lang, 'acadTrainedDone') : trText(lang, 'acadTrainBtn')}</Text>
                         </Pressable>
                         <Pressable onPress={() => promoteYouth(y)} style={[s.mini, { flex: 1, alignItems: 'center', paddingVertical: 8, backgroundColor: C.good }]}>
-                          <Text style={s.miniText}>{trText(lang, 'acadPromoteBtn')}</Text>
+                          <Text style={[s.miniText, { color: '#0B1120' }]}>{trText(lang, 'acadPromoteBtn')}</Text>
                         </Pressable>
                       </View>
                     </View>
@@ -15054,14 +15056,14 @@ function Home() {
                     <Text style={{ fontWeight: '800', color: tw.open ? C.good : C.warn, fontSize: 15 }}>{tw.label}</Text>
                     <Text style={{ color: C.accent, fontWeight: '800', fontSize: 13 }}>{fmt(me.budget)}</Text>
                   </View>
-                  <Text style={[s.dim, { marginTop: 3, color: C.dim }]}>{tw.detail}</Text>
+                  <Text style={{ marginTop: 3, color: C.dim, fontSize: 13 }}>{tw.detail}</Text>
                   {g.futureTransfers.length > 0 && (
                     <Text style={{ marginTop: 4, color: C.sec, fontWeight: '700', fontSize: 11 }}>
                       {g.futureTransfers.map((ft) => `${ft.player.name} (${fmt(ft.fee)} • S${ft.agreedSeason})`).join(' • ')}
                     </Text>
                   )}
                 </View>
-                {!!msg && <Text style={[s.dim, { color: C.accent, marginBottom: 10 }]}>{msg}</Text>}
+                {!!msg && <Text style={{ color: C.accent, marginBottom: 10, fontSize: 13 }}>{msg}</Text>}
 
                 <View ref={searchBoxRef} style={[s.card, { backgroundColor: C.card, borderColor: C.line, marginHorizontal: 0, marginBottom: 12 }]}>
                   <View style={[s.searchBox, { backgroundColor: C.bg, borderColor: C.line }]}>
@@ -15116,9 +15118,9 @@ function Home() {
                     <View key={o.id} style={[s.card, { backgroundColor: C.card, marginHorizontal: 0, marginBottom: 10, borderColor: C.accent }]}>
                       <Text style={[s.title, { color: C.text }]}>{o.club} → {p.name} ({fmt(o.amount)} • {o.intent === 'loan' ? trText(lang, 'trLoan') : trText(lang, 'trSale')})</Text>
                       <View style={{ flexDirection: 'row', gap: 6, marginTop: 8 }}>
-                        <Pressable onPress={() => acceptOffer(o)} style={[s.mini, { flex: 1, alignItems: 'center', backgroundColor: C.good }]}><Text style={s.miniText}>✓</Text></Pressable>
-                        <Pressable onPress={() => negotiateOffer(o)} style={[s.mini, { backgroundColor: C.accent, flex: 1, alignItems: 'center' }]}><Text style={s.miniText}>+15%</Text></Pressable>
-                        <Pressable onPress={() => rejectOffer(o)} style={[s.miniGhost, { flex: 1, alignItems: 'center', borderColor: C.warn }]}><Text style={{ color: C.warn }}>X</Text></Pressable>
+                        <Pressable onPress={() => acceptOffer(o)} style={[s.mini, { flex: 1, alignItems: 'center', backgroundColor: C.good }]}><Text style={[s.miniText, { color: '#0B1120' }]}>✓</Text></Pressable>
+                        <Pressable onPress={() => negotiateOffer(o)} style={[s.mini, { backgroundColor: C.accent, flex: 1, alignItems: 'center' }]}><Text style={[s.miniText, { color: '#0B1120' }]}>+15%</Text></Pressable>
+                        <Pressable onPress={() => rejectOffer(o)} style={[s.miniGhost, { backgroundColor: C.card, flex: 1, alignItems: 'center', borderColor: C.warn }]}><Text style={{ color: C.warn, fontWeight: '700' }}>X</Text></Pressable>
                       </View>
                     </View>
                   );
@@ -15146,11 +15148,11 @@ function Home() {
                           <Text style={{ fontWeight: '800' }}>({p.rating})</Text>
                           {p.pot ? <Text style={{ color: C.good }}> • {trText(lang, 'acadPotLabel')} {p.pot}</Text> : null}
                         </Text>
-                        <Text style={[s.dim, { color: C.dim }]}>
+                        <Text style={{ color: C.dim, fontSize: 13 }}>
                           {teamName} • {p.age}y • {pNat.flag} {tFoot(lang, p.foot)} • {fmt(p.val)} • {fmtWage(p.wage || wageOf(p.rating), lang)}/{wkU}
                         </Text>
                       </View>
-                      {isFreeAgent && <Pressable onPress={() => signFreeAgent(p)} style={[s.mini, { backgroundColor: C.good }]}><Text style={s.miniText}>+</Text></Pressable>}
+                      {isFreeAgent && <Pressable onPress={() => signFreeAgent(p)} style={[s.mini, { backgroundColor: C.good }]}><Text style={[s.miniText, { color: '#0B1120' }]}>+</Text></Pressable>}
                     </Pressable>
                   );
                 })}
@@ -15162,10 +15164,10 @@ function Home() {
                         <Text style={{ color: C.accent, fontWeight: '700' }}>{tPos(lang, item.player.pos)}</Text> {item.player.name} ({item.player.rating})
                         {item.player.pot ? <Text style={{ color: C.good }}> • {trText(lang, 'acadPotLabel')} {item.player.pot}</Text> : null}
                       </Text>
-                      <Text style={[s.dim, { color: C.dim }]}>{item.clubName} • {item.player.age}y • {tFoot(lang, item.player.foot)} • {fmtWage(item.player.wage || wageOf(item.player.rating), lang)}/{wkU}</Text>
+                      <Text style={{ color: C.dim, fontSize: 13 }}>{item.clubName} • {item.player.age}y • {tFoot(lang, item.player.foot)} • {fmtWage(item.player.wage || wageOf(item.player.rating), lang)}/{wkU}</Text>
                     </View>
                     <Pressable onPress={() => buyListedPlayer(item)} style={[s.mini, { backgroundColor: C.accent }, (!tw.open || me.budget < item.fee) && { opacity: 0.35 }]}>
-                      <Text style={s.miniText}>{item.fee.toFixed(1)}</Text>
+                      <Text style={[s.miniText, { color: '#0B1120' }]}>{item.fee.toFixed(1)}</Text>
                     </Pressable>
                   </View>
                 ))}
@@ -15177,10 +15179,10 @@ function Home() {
                         <Text style={{ color: C.accent, fontWeight: '700' }}>{tPos(lang, item.player.pos)}</Text> {item.player.name} ({item.player.rating})
                         {item.buyOptionFee ? <Text style={{ color: C.good }}> • {trText(lang, 'sqBuyOption')} {fmt(item.buyOptionFee)}</Text> : null}
                       </Text>
-                      <Text style={[s.dim, { color: C.dim }]}>{item.clubName} • {item.loanWeeks ?? 16}{wkU} • {fmtWage(item.player.wage || wageOf(item.player.rating), lang)}/{wkU}</Text>
+                      <Text style={{ color: C.dim, fontSize: 13 }}>{item.clubName} • {item.loanWeeks ?? 16}{wkU} • {fmtWage(item.player.wage || wageOf(item.player.rating), lang)}/{wkU}</Text>
                     </View>
                     <Pressable onPress={() => loanListedPlayer(item)} style={[s.mini, { backgroundColor: C.sec }, (!tw.open || me.budget < item.fee) && { opacity: 0.35 }]}>
-                      <Text style={s.miniText}>{item.fee.toFixed(1)}</Text>
+                      <Text style={[s.miniText, { color: '#0B1120' }]}>{item.fee.toFixed(1)}</Text>
                     </Pressable>
                   </View>
                 ))}
@@ -15192,9 +15194,9 @@ function Home() {
                         <Text style={{ color: C.accent, fontWeight: '700' }}>{tPos(lang, p.pos)}</Text> {p.name} ({p.rating})
                         {p.pot ? <Text style={{ color: C.good }}> • {trText(lang, 'acadPotLabel')} {p.pot}</Text> : null}
                       </Text>
-                      <Text style={[s.dim, { color: C.dim }]}>{p.age}y • {tFoot(lang, p.foot)} • {fmt(p.val)} • {fmtWage(p.wage, lang)}/{wkU}</Text>
+                      <Text style={{ color: C.dim, fontSize: 13 }}>{p.age}y • {tFoot(lang, p.foot)} • {fmt(p.val)} • {fmtWage(p.wage, lang)}/{wkU}</Text>
                     </View>
-                    <Pressable onPress={() => signFreeAgent(p)} style={[s.mini, { backgroundColor: C.good }]}><Text style={s.miniText}>+</Text></Pressable>
+                    <Pressable onPress={() => signFreeAgent(p)} style={[s.mini, { backgroundColor: C.good }]}><Text style={[s.miniText, { color: '#0B1120' }]}>+</Text></Pressable>
                   </View>
                 ))}
               </>
@@ -15242,7 +15244,7 @@ function Home() {
                     <Text style={{ color: item.compColor, fontSize: 11, fontWeight: '800' }} numberOfLines={1}>
                       {item.compLabel}
                     </Text>
-                    <Text style={[s.dim, { fontSize: 11, fontWeight: '700', color: C.dim }]}>
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: C.dim }}>
                       {trText(lang, 'fixWeekShort')}{m.week + 1} • {isHome ? trText(lang, 'fixHome') : trText(lang, 'fixAway')}
                     </Text>
                   </View>
@@ -15306,14 +15308,14 @@ function Home() {
                     <Text style={{ color: C.dim, fontSize: 13, fontWeight: '700' }}>{trText(lang, 'careerStarLevel')}:</Text>
                     <StarBoxRating stars={mgrStars} size={14} color="#FACC15" />
                   </View>
-                  <Text style={[s.dim, { marginTop: 6, color: C.dim }]}>
+                  <Text style={{ marginTop: 6, color: C.dim, fontSize: 13 }}>
                     {Math.round(g.profile.rep)}/100 • %{winRate} • {g.profile.gf}:{g.profile.ga}{g.profile.lastSeasonGrade ? ` • ${g.profile.lastSeasonGrade}` : ''}
                   </Text>
                   <View style={s.statGrid}>
-                    <View style={[s.statBox, { backgroundColor: C.bg, borderColor: C.line }]}><Text style={[s.statVal, { color: C.text }]}>{g.profile.played}</Text><Text style={[s.dim, { color: C.dim }]}>{trText(lang, 'statApps')}</Text></View>
-                    <View style={[s.statBox, { backgroundColor: C.bg, borderColor: C.line }]}><Text style={[s.statVal, { color: C.good }]}>{g.profile.w}</Text><Text style={[s.dim, { color: C.dim }]}>W</Text></View>
-                    <View style={[s.statBox, { backgroundColor: C.bg, borderColor: C.line }]}><Text style={[s.statVal, { color: C.accent }]}>{g.profile.d}</Text><Text style={[s.dim, { color: C.dim }]}>D</Text></View>
-                    <View style={[s.statBox, { backgroundColor: C.bg, borderColor: C.line }]}><Text style={[s.statVal, { color: C.warn }]}>{g.profile.l}</Text><Text style={[s.dim, { color: C.dim }]}>L</Text></View>
+                    <View style={[s.statBox, { backgroundColor: C.bg, borderColor: C.line }]}><Text style={[s.statVal, { color: C.text }]}>{g.profile.played}</Text><Text style={{ color: C.dim, fontSize: 13 }}>{trText(lang, 'statApps')}</Text></View>
+                    <View style={[s.statBox, { backgroundColor: C.bg, borderColor: C.line }]}><Text style={[s.statVal, { color: C.good }]}>{g.profile.w}</Text><Text style={{ color: C.dim, fontSize: 13 }}>W</Text></View>
+                    <View style={[s.statBox, { backgroundColor: C.bg, borderColor: C.line }]}><Text style={[s.statVal, { color: C.accent }]}>{g.profile.d}</Text><Text style={{ color: C.dim, fontSize: 13 }}>D</Text></View>
+                    <View style={[s.statBox, { backgroundColor: C.bg, borderColor: C.line }]}><Text style={[s.statVal, { color: C.warn }]}>{g.profile.l}</Text><Text style={{ color: C.dim, fontSize: 13 }}>L</Text></View>
                   </View>
                 </View>
 
@@ -15322,13 +15324,13 @@ function Home() {
                 </Text>
                 {g.profile.trophies.length === 0 ? (
                   <View style={[s.card, { backgroundColor: C.card, borderColor: C.line, marginHorizontal: 0, marginBottom: 14 }]}>
-                    <Text style={[s.dim, { color: C.dim }]}>{trText(lang, 'careerMuseumEmpty')}</Text>
+                    <Text style={{ color: C.dim, fontSize: 13 }}>{trText(lang, 'careerMuseumEmpty')}</Text>
                   </View>
                 ) : (
                   g.profile.trophies.map((tr, i) => (
                     <View key={i} style={[s.card, { backgroundColor: C.card, borderColor: C.line, marginHorizontal: 0, marginBottom: 8, borderLeftWidth: 4, borderLeftColor: trophyColor(tr.kind) }]}>
                       <Text style={{ fontWeight: '800', color: trophyColor(tr.kind), fontSize: 15 }}>🏆 {tr.title}</Text>
-                      <Text style={[s.dim, { color: C.dim }]}>S{tr.season} • {tr.club}</Text>
+                      <Text style={{ color: C.dim, fontSize: 13 }}>S{tr.season} • {tr.club}</Text>
                     </View>
                   ))
                 )}
@@ -15338,7 +15340,7 @@ function Home() {
                 </Text>
                 {g.jobOffers.length === 0 ? (
                   <View style={[s.card, { backgroundColor: C.card, borderColor: C.line, marginHorizontal: 0, marginBottom: 12 }]}>
-                    <Text style={[s.dim, { color: C.dim }]}>{trText(lang, 'careerOffersEmpty')}</Text>
+                    <Text style={{ color: C.dim, fontSize: 13 }}>{trText(lang, 'careerOffersEmpty')}</Text>
                   </View>
                 ) : (
                   g.jobOffers.map((job) => (
@@ -15350,10 +15352,10 @@ function Home() {
                           <Text style={[s.title, { color: C.text }]}>{job.teamName}</Text>
                           <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                             <StarBoxRating stars={ratingToStars(job.rating)} size={11} color={C.accent} />
-                            <Text style={[s.dim, { color: C.dim }]}>• {fmt(job.budget)} •</Text>
+                            <Text style={{ color: C.dim, fontSize: 13 }}>• {fmt(job.budget)} •</Text>
                             <StarBoxRating stars={job.minStars} size={11} color="#FACC15" showValue={false} />
                           </View>
-                          <Text style={[s.dim, { color: C.dim }]}>{job.cupNote}</Text>
+                          <Text style={{ color: C.dim, fontSize: 13 }}>{job.cupNote}</Text>
                           {!!job.reasonTag && <Text style={{ color: C.accent, fontSize: 11, marginTop: 2 }}>{job.reasonTag}</Text>}
                         </View>
                       </View>
@@ -15368,7 +15370,7 @@ function Home() {
             {tab === 'haber' && (
               <>
                 {g.history.map((h, i) => <Text key={`h-${i}`} style={{ marginBottom: 4, color: C.text, fontSize: 15 }}>{h}</Text>)}
-                {g.news.map((n, i) => <Text key={`n-${i}`} style={[s.dim, { marginBottom: 6, color: C.dim }]}>{n}</Text>)}
+                {g.news.map((n, i) => <Text key={`n-${i}`} style={{ marginBottom: 6, color: C.dim, fontSize: 13 }}>{n}</Text>)}
               </>
             )}
           </View>
