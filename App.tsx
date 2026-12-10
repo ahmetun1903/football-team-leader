@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
+  Image,
   Pressable,
   FlatList,
   ScrollView,
@@ -16,12 +17,84 @@ import {
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+const FTL_SPLASH_LOGO = require('./assets/ftl-logo.png');
+
 // ---------- RENK SABİTLERİ ----------
-const C = {
+const DARK_C = {
   bg: '#0B1120', card: '#111827', line: '#1F2937', text: '#F8FAFC',
   dim: '#94A3B8', accent: '#38BDF8', warn: '#F87171', red: '#EF4444',
   pitch: '#132A24', good: '#22C55E', sec: '#F59E0B',
 };
+
+const LIGHT_C = {
+  bg: '#FFFFFF', card: '#F1F5F9', line: '#CBD5E1', text: '#0F172A',
+  dim: '#475569', accent: '#0284C7', warn: '#DC2626', red: '#B91C1C',
+  pitch: '#DCFCE7', good: '#16A34A', sec: '#D97706',
+};
+
+let C = { ...DARK_C };
+
+type ThemeMode = 'dark' | 'light';
+
+function applyThemePalette(mode: ThemeMode) {
+  C = mode === 'light' ? { ...LIGHT_C } : { ...DARK_C };
+}
+
+function createStyles(palette: typeof DARK_C) {
+  return StyleSheet.create({
+    root: { flex: 1, backgroundColor: palette.bg },
+    h1: { color: palette.text, fontSize: 22, fontWeight: '700', padding: 16 },
+    hero: { backgroundColor: palette.card, borderRadius: 16, padding: 18, marginHorizontal: 16, marginTop: 16, borderWidth: 1, borderColor: palette.line },
+    heroTitle: { color: palette.text, fontSize: 22, fontWeight: '800', marginBottom: 6 },
+    slotPill: { backgroundColor: palette.line, color: palette.accent, fontSize: 11, fontWeight: '800', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, overflow: 'hidden' },
+    header: { flexDirection: 'row', alignItems: 'flex-start', padding: 16, gap: 12 },
+    card: { backgroundColor: palette.card, borderRadius: 12, padding: 14, marginHorizontal: 16, borderWidth: 1, borderColor: palette.line },
+    title: { color: palette.text, fontSize: 18, fontWeight: '700' },
+    text: { color: palette.text, fontSize: 15 },
+    dim: { color: palette.dim, fontSize: 13 },
+    btn: { backgroundColor: palette.accent, borderRadius: 10, paddingVertical: 12, alignItems: 'center', marginTop: 10 },
+    btnGhost: { backgroundColor: 'transparent', borderWidth: 1, borderColor: palette.line },
+    btnText: { color: '#0B1120', fontWeight: '700', fontSize: 15 },
+    bar: { height: 6, backgroundColor: palette.line, borderRadius: 3, marginTop: 8, overflow: 'hidden' },
+    barFill: { height: 6, borderRadius: 3 },
+    statGrid: { flexDirection: 'row', justifyContent: 'space-between', gap: 8, marginTop: 6 },
+    statBox: { flex: 1, backgroundColor: palette.bg, borderRadius: 10, paddingVertical: 10, alignItems: 'center', borderWidth: 1, borderColor: palette.line },
+    statVal: { color: palette.text, fontSize: 18, fontWeight: '800' },
+    tabWrap: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, marginTop: 16, marginBottom: 12 },
+    chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    chip: { borderWidth: 1, borderColor: palette.line, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 7, backgroundColor: palette.card },
+    chipOn: { backgroundColor: palette.accent, borderColor: palette.accent },
+    chipText: { color: palette.text, fontSize: 13 },
+    chipTextOn: { color: '#0B1120', fontWeight: '700' },
+    searchBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: palette.bg, borderWidth: 1, borderColor: palette.line, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 6, marginBottom: 10 },
+    searchInput: { flex: 1, color: palette.text, fontSize: 14, paddingVertical: 4 },
+    searchInputBox: { backgroundColor: palette.bg, color: palette.text, borderWidth: 1, borderColor: palette.line, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14 },
+    row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, paddingHorizontal: 6, borderRadius: 8 },
+    prow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, paddingHorizontal: 6, gap: 8, borderBottomWidth: 1, borderBottomColor: palette.line },
+    mini: { backgroundColor: palette.accent, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6 },
+    miniGhost: { borderWidth: 1, borderColor: palette.line, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6, backgroundColor: palette.bg },
+    miniText: { color: '#0B1120', fontWeight: '700', fontSize: 13 },
+    cellN: { width: 28, fontSize: 14 },
+    cellName: { flex: 1, fontSize: 14 },
+    cell: { width: 36, textAlign: 'right', fontSize: 14 },
+    pitch: { backgroundColor: palette.pitch, borderRadius: 12, borderWidth: 1, borderColor: palette.line, paddingVertical: 12, paddingHorizontal: 6, gap: 10, marginBottom: 4 },
+    pitchRow: { flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center' },
+    dot: { alignItems: 'center', maxWidth: 66 },
+    dotRating: { backgroundColor: palette.accent, color: '#0B1120', fontWeight: '800', fontSize: 12, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 10, overflow: 'hidden' },
+    dotPos: { color: palette.dim, fontSize: 9, fontWeight: '700', marginTop: 2 },
+    dotName: { color: palette.text, fontSize: 11, fontWeight: '600' },
+    legendWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 10, paddingHorizontal: 4 },
+    legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    legendDot: { width: 10, height: 10, borderRadius: 5 },
+    modalBg: { flex: 1, backgroundColor: 'rgba(0,0,0,0.72)', justifyContent: 'center', padding: 18 },
+    modalCard: { backgroundColor: palette.card, borderRadius: 16, padding: 18, borderWidth: 1, borderColor: palette.line },
+    ratingBadge: { backgroundColor: palette.accent, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 6, alignItems: 'center' },
+    ratingBadgeVal: { color: '#0B1120', fontSize: 22, fontWeight: '800' },
+    ratingBadgeLbl: { color: '#0B1120', fontSize: 10, fontWeight: '700' },
+  });
+}
+
+let s = createStyles(DARK_C);
 
 // ---------- TİPLER ----------
 type Pos = 'KL' | 'STP' | 'SĞB' | 'SLB' | 'ÖL' | 'MO' | 'OO' | 'SĞK' | 'SLK' | 'ST';
@@ -56,6 +129,7 @@ type BoardRequestKey = 'academy' | 'training' | 'stadium' | 'budget';
 type SortMode = 'rating' | 'pot' | 'age' | 'val';
 type AgeFilter = 'ALL' | 'U21' | 'PRIME' | 'VET';
 type MarketMode = 'all' | 'sale' | 'loan' | 'free';
+type SeasonGrade = 'A' | 'B' | 'C' | 'D' | 'F';
 type ArchetypeKey =
   | 'tower_st'
   | 'agile_finisher'
@@ -408,6 +482,7 @@ type Trophy = {
   club: string;
   title: string;
   kind: 'league' | 'cup' | 'ucl' | 'uel' | 'uecl';
+  grade?: SeasonGrade;
 };
 type ManagerProfile = {
   identity?: CareerProfileIdentity;
@@ -420,6 +495,8 @@ type ManagerProfile = {
   ga: number;
   trophies: Trophy[];
   clubs: string[];
+  summerCourseSeason?: number;
+  summerCourseLastResult?: string;
 };
 type IncomingOffer = {
   id: string;
@@ -474,6 +551,7 @@ type Game = {
   phase?: Phase; breakWeeks?: number;
   usedBoardRequestsWindow?: string;
   usedBoardRequests?: Partial<Record<BoardRequestKey, boolean>>;
+  lastSeasonGrade?: SeasonGrade;
   savedAt?: number;
 };
 type SlotSummary = {
@@ -558,6 +636,8 @@ type RealPlayerSeed = [
 const ERZURUM_GENCLER_TEAM = 'Erzurum Üniversiteli Gençler SK';
 const ACADEMY_CAPACITY = 15;
 const LANG_STORAGE_KEY = 'futbol-menajer-lang-v1';
+const THEME_STORAGE_KEY = 'futbol-menajer-theme-v1';
+const ONBOARDING_DONE_KEY = 'futbol-menajer-onboarding-done-v1';
 const PROFILE_STORAGE_KEY = 'futbol-menajer-career-profile-v1';
 const DRIVE_SQUADS_CACHE_KEY = 'futbol-menajer-drive-squads-txt-v1';
 const INTL_BREAK_WEEKS = [5, 11, 19, 27];
@@ -1042,7 +1122,7 @@ const COUNTRY_NAMES_BY_LANG: Partial<Record<LangCode, Record<string, string>>> =
     'Portekiz': 'البرتغال', 'Hollanda': 'هولندا', 'Belçika': 'بلجيكا', 'Türkiye': 'تركيا', 'İsviçre': 'سويسرا',
     'Hırvatistan': 'كرواتيا', 'Norveç': 'النرويج', 'Danimarka': 'الدنمارك', 'Avusturya': 'النمسا', 'İsveç': 'السويد',
     'Rusya': 'روسيا', 'Ukrayna': 'أوكرانيا', 'Polonya': 'بولندا', 'Yunanistan': 'اليونان', 'Sırbistan': 'صربيا',
-    'Çekya': 'التشيك', 'Romanya': 'رومانيا', 'İskoçya': 'اسكتلندا', 'Filistin': 'فلسطين', 'Arjantin': 'الأرجنتين', 'Brezilya': 'البرازيل', 'Fas': 'المغرب',
+    'Çekya': 'التشيك', 'Romanya': 'رومانيا', 'Filistin': 'فلسطين', 'Arjantin': 'الأرجنتين', 'Brezilya': 'البرازيل', 'Fas': 'المغرب',
     'Uruguay': 'أوروغواي', 'Kolombiya': 'كولومبيا', 'Meksika': 'المكسيك', 'ABD': 'أمريكا', 'Japonya': 'اليابان',
     'Güney Kore': 'كوريا الجنوبية', 'Senegal': 'السنغال', 'Mısır': 'مصر', 'Nijerya': 'نيجيريا', 'Cezayir': 'الجزائر',
     'Tunus': 'تونس', 'Suudi Arabistan': 'السعودية', 'Katar': 'قطر', 'Irak': 'العراق', 'Avustralya': 'أستراليا',
@@ -1137,7 +1217,7 @@ const SET_PIECE_LABELS_ALL: Record<LangCode, Record<SetPieceRole, string>> = {
   da: { captain: 'Anfører', penalty: 'Straffespark (1-5)', rightCorner: 'Højre Hjørne', leftCorner: 'Venstre Hjørne', shortFreeKick: 'Kort Frispark', longFreeKick: 'Langt Frispark' },
   sv: { captain: 'Lagkapten', penalty: 'Straffar (1-5)', rightCorner: 'Höger Hörna', leftCorner: 'Vänster Hörna', shortFreeKick: 'Kort Frispark', longFreeKick: 'Lång Frispark' },
   ru: { captain: 'Капитан', penalty: 'Пенальти (1-5)', rightCorner: 'Правый угловой', leftCorner: 'Левый угловой', shortFreeKick: 'Ближний штрафной', longFreeKick: 'Дальний штрафной' },
-  uk: { captain: 'Капітан', penalty: 'Пенальті (1-5)', rightCorner: 'Правий кутовий', leftCorner: 'Лівий кутовий', shortFreeKick: 'Ближній штрафний', longFreeKick: 'Дальній штрафний' },
+  uk: { captain: 'Капітан', penalty: 'Пенальті (1-5)', rightCorner: 'Правий кутовий', leftCorner: 'Лівий кутовий', shortFreeKick: 'Ближній штрафний', longFreeKick: 'Дальній штрафной' },
   pl: { captain: 'Kapitan', penalty: 'Rzuty Karne (1-5)', rightCorner: 'Prawy Rożny', leftCorner: 'Lewy Rożny', shortFreeKick: 'Krótki Wolny', longFreeKick: 'Długi Wolny' },
   el: { captain: 'Αρχηγός', penalty: 'Πέναλτι (1-5)', rightCorner: 'Δεξί Κόρνερ', leftCorner: 'Αριστερό Κόρνερ', shortFreeKick: 'Κοντινό Φάουλ', longFreeKick: 'Μακρινό Φάουλ' },
   sr: { captain: 'Kapiten', penalty: 'Penali (1-5)', rightCorner: 'Desni Korner', leftCorner: 'Levi Korner', shortFreeKick: 'Kratak Slobodnjak', longFreeKick: 'Dug Slobodnjak' },
@@ -1800,7 +1880,7 @@ const STYLE_DESC_BY_LANG: Record<LangCode, Record<Style, string>> = {
     'Kanat Oyunu': 'Urcări în bandă și centrări; pune în valoare extremele și fundașii laterali.',
     'Kontra Atak': 'Bloc compact și contraatacuri rapide; consum redus de energie.',
     'Komple Hücum': 'Toate liniile în atac: amenințare mare, spații în spate.',
-    'Komple Savunma': 'Bloc defensiv adânc pentru a reduce la minimum golurile primite.',
+    'Komple Savunma': 'Bloc defensiv adânc pentru a reduce al minimo golurile primite.',
   },
   ar_ma: {
     'Hücum': 'يسجل أهدافاً أكثر ويستقبل أكثر.',
@@ -2026,11 +2106,13 @@ function tSeasonTargetLabel(lang: LangCode, spec: SeasonTargetSpec): string {
 // ---------- TAM 20 DİL ARAYÜZ SÖZLÜĞÜ ----------
 type UiDict = {
   selectLangTitle: string; selectLangSub: string; changeLang: string; loading: string;
+  themeSelectTitle: string; themeSelectSub: string; darkThemeLabel: string; lightThemeLabel: string;
   profileTitle: string; profileSub: string; firstNameLbl: string; lastNameLbl: string; ageLbl: string; nationalityLbl: string; continueBtn: string;
   quickContinue: string; savedSlots: string; slotWord: string; emptySlot: string; newCareer: string; loadingSquadsMsg: string;
   loadBtn: string; deleteBtn: string; confirmDel: string; cancelBtn: string;
   mainMenu: string; saveBtn: string; chooseLeague: string; chooseTeam: string;
   backToLeagues: string; showSquad: string; hideSquad: string; startWithClub: string;
+  powerStarsLbl: string; fanStarsLbl: string; boardExpectationsTitle: string; summerCourseBtn: string;
   tabHome: string; tabLeague: string; tabEuro: string; tabCup: string; tabPlan: string; tabSquad: string;
   tabBoard: string; tabStaff: string; tabAcademy: string; tabTransfer: string;
   tabFixture: string; tabDataBank: string; tabCareer: string; tabNews: string;
@@ -2072,11 +2154,13 @@ type UiDict = {
 
 const TR_UI: UiDict = {
   selectLangTitle: 'Dil Seçimi', selectLangSub: 'Football Team Leader oyununa başlamak için dilini seç.', changeLang: 'Dil', loading: 'Yükleniyor...',
+  themeSelectTitle: 'Tema Seçimi', themeSelectSub: 'Koyu veya açık tema seçerek devam et.', darkThemeLabel: 'Koyu Tema', lightThemeLabel: 'Açık Tema',
   profileTitle: 'Kariyer Profili', profileSub: 'Menajer kimliğini oluştur ve takım seçimine geç.', firstNameLbl: 'İsim', lastNameLbl: 'Soyisim', ageLbl: 'Yaş (18–75)', nationalityLbl: 'Milliyet', continueBtn: 'Devam Et →',
   quickContinue: 'HIZLI DEVAM', savedSlots: 'Kayıtlı Oyun Slotları', slotWord: 'Slot', emptySlot: 'Boş kayıt alanı', newCareer: 'Yeni Kariyer', loadingSquadsMsg: 'Kadrolar yükleniyor...',
   loadBtn: 'Yükle', deleteBtn: 'Sil', confirmDel: 'Evet, Sil', cancelBtn: 'Vazgeç',
   mainMenu: 'Ana Menü', saveBtn: 'Kaydet', chooseLeague: 'Hangi ligde menajerlik yapacaksın?', chooseTeam: 'Takımını seç',
-  backToLeagues: 'Lig seçimine dön', showSquad: 'Takımın kadrosunu görmek', hideSquad: 'Kadroyu gizle', startWithClub: 'ile kariyerine başla',
+  backToLeagues: 'Lig seçimine dön', showSquad: 'Takımın kadrosunu gör', hideSquad: 'Kadroyu gizle', startWithClub: 'ile kariyerine başla',
+  powerStarsLbl: 'Güç', fanStarsLbl: 'Taraftar', boardExpectationsTitle: 'Yönetim Beklentileri', summerCourseBtn: 'Yaz Dönemi Menajerlik Eğitimi',
   tabHome: 'Ana Sayfa', tabLeague: 'Lig', tabEuro: 'Avrupa Macerası', tabCup: 'Ulusal Kupa', tabPlan: 'Oyun Planı', tabSquad: 'Takım Yönetimi',
   tabBoard: 'Yönetim', tabStaff: 'Teknik Ekip', tabAcademy: 'Altyapı', tabTransfer: 'Transfer Merkezi',
   tabFixture: 'Fikstür', tabDataBank: 'Veri Bankası', tabCareer: 'Kariyer', tabNews: 'Haber',
@@ -2140,11 +2224,13 @@ const TR_UI: UiDict = {
 
 const EN_UI: UiDict = {
   selectLangTitle: 'Select Language', selectLangSub: 'Choose your language to begin Football Team Leader.', changeLang: 'Language', loading: 'Loading...',
+  themeSelectTitle: 'Select Theme', themeSelectSub: 'Choose dark or light theme to continue.', darkThemeLabel: 'Dark Theme', lightThemeLabel: 'Light Theme',
   profileTitle: 'Career Profile', profileSub: 'Set up your manager identity and continue to team selection.', firstNameLbl: 'First Name', lastNameLbl: 'Last Name', ageLbl: 'Age (18–75)', nationalityLbl: 'Nationality', continueBtn: 'Continue →',
   quickContinue: 'QUICK RESUME', savedSlots: 'Saved Career Slots', slotWord: 'Slot', emptySlot: 'Empty save slot', newCareer: 'New Career', loadingSquadsMsg: 'Loading squads...',
   loadBtn: 'Load', deleteBtn: 'Delete', confirmDel: 'Yes, Delete', cancelBtn: 'Cancel',
   mainMenu: 'Main Menu', saveBtn: 'Save', chooseLeague: 'Which league will you manage in?', chooseTeam: 'Select your club',
   backToLeagues: 'Back to leagues', showSquad: 'View club squad', hideSquad: 'Hide squad', startWithClub: 'Start career with',
+  powerStarsLbl: 'Power', fanStarsLbl: 'Fans', boardExpectationsTitle: 'Board Expectations', summerCourseBtn: 'Summer Coaching Course',
   tabHome: 'Home', tabLeague: 'League', tabEuro: 'Europe', tabCup: 'National Cup', tabPlan: 'Game Plan', tabSquad: 'Squad',
   tabBoard: 'Board', tabStaff: 'Staff & Training', tabAcademy: 'Academy', tabTransfer: 'Transfers',
   tabFixture: 'Fixtures', tabDataBank: 'Data Bank', tabCareer: 'Career', tabNews: 'News',
@@ -2211,10 +2297,12 @@ const PARTIAL_UI: Record<LangCode, Partial<UiDict>> = {
   en: EN_UI,
   es: {
     selectLangTitle: 'Seleccionar Idioma', selectLangSub: 'Elige tu idioma para empezar Football Team Leader.', changeLang: 'Idioma', loading: 'Cargando...',
+    themeSelectTitle: 'Seleccionar Tema', themeSelectSub: 'Elige tema oscuro o claro para continuar.', darkThemeLabel: 'Tema Oscuro', lightThemeLabel: 'Tema Claro',
     profileTitle: 'Perfil de Carrera', profileSub: 'Crea tu identidad de mánager y pasa a elegir equipo.', firstNameLbl: 'Nombre', lastNameLbl: 'Apellido', ageLbl: 'Edad (18–75)', nationalityLbl: 'Nacionalidad', continueBtn: 'Continuar →',
     quickContinue: 'CONTINUAR RÁPIDO', savedSlots: 'Ranuras de Carrera Guardadas', slotWord: 'Ranura', emptySlot: 'Ranura vacía', newCareer: 'Nueva Carrera', loadingSquadsMsg: 'Cargando plantillas...',
     loadBtn: 'Cargar', deleteBtn: 'Eliminar', confirmDel: 'Sí, Eliminar', cancelBtn: 'Cancelar', mainMenu: 'Menú Principal', saveBtn: 'Guardar',
     chooseLeague: '¿En qué liga dirigirás?', chooseTeam: 'Elige tu club', backToLeagues: 'Volver a ligas', showSquad: 'Ver plantilla', hideSquad: 'Ocultar plantilla', startWithClub: 'Empezar carrera con',
+    powerStarsLbl: 'Poder', fanStarsLbl: 'Afición', boardExpectationsTitle: 'Expectativas de la Directiva', summerCourseBtn: 'Curso de Entrenador de Verano',
     tabHome: 'Inicio', tabLeague: 'Liga', tabEuro: 'Europa', tabCup: 'Copa', tabPlan: 'Plan de Juego', tabSquad: 'Plantilla', tabBoard: 'Directiva', tabStaff: 'Cuerpo Técnico',
     tabAcademy: 'Cantera', tabTransfer: 'Fichajes', tabFixture: 'Calendario', tabDataBank: 'Banco de Datos', tabCareer: 'Carrera', tabNews: 'Noticias',
     playWeek: 'Jugar Jornada', playCup: 'Jugar Copa', oppAnalysis: 'Analizar Rival', advanceBreakBtn: 'Avanzar Semana de Fichajes',
@@ -2269,10 +2357,12 @@ const PARTIAL_UI: Record<LangCode, Partial<UiDict>> = {
   },
   pt: {
     selectLangTitle: 'Selecionar Idioma', selectLangSub: 'Escolha o idioma para iniciar Football Team Leader.', changeLang: 'Idioma', loading: 'A carregar...',
+    themeSelectTitle: 'Selecionar Tema', themeSelectSub: 'Escolha o tema escuro ou claro para continuar.', darkThemeLabel: 'Tema Escuro', lightThemeLabel: 'Tema Claro',
     profileTitle: 'Perfil de Carreira', profileSub: 'Crie a sua identidade de treinador e avance para a escolha de clube.', firstNameLbl: 'Nome', lastNameLbl: 'Apelido', ageLbl: 'Idade (18–75)', nationalityLbl: 'Nacionalidade', continueBtn: 'Continuar →',
     quickContinue: 'CONTINUAR RÁPIDO', savedSlots: 'Espaços de Carreira', slotWord: 'Espaço', emptySlot: 'Espaço vazio', newCareer: 'Nova Carreira', loadingSquadsMsg: 'A carregar plantéis...',
     loadBtn: 'Carregar', deleteBtn: 'Eliminar', confirmDel: 'Sim, Eliminar', cancelBtn: 'Cancelar', mainMenu: 'Menu Principal', saveBtn: 'Guardar',
     chooseLeague: 'Em que liga vais treinar?', chooseTeam: 'Escolhe o teu clube', backToLeagues: 'Voltar às ligas', showSquad: 'Ver plantel', hideSquad: 'Ocultar plantel', startWithClub: 'Começar carreira com',
+    powerStarsLbl: 'Poder', fanStarsLbl: 'Adeptos', boardExpectationsTitle: 'Expectativas da Direção', summerCourseBtn: 'Curso de Treinador de Verão',
     tabHome: 'Início', tabLeague: 'Liga', tabEuro: 'Europa', tabCup: 'Taça Nacional', tabPlan: 'Plano de Jogo', tabSquad: 'Plantel', tabBoard: 'Direção', tabStaff: 'Equipa Técnica',
     tabAcademy: 'Formação', tabTransfer: 'Mercado', tabFixture: 'Calendário', tabDataBank: 'Banco de Dados', tabCareer: 'Carreira', tabNews: 'Notícias',
     playWeek: 'Jogar Jornada', playCup: 'Jogar Taça', oppAnalysis: 'Analisar Adversário', advanceBreakBtn: 'Avançar Semana de Mercado',
@@ -2306,7 +2396,7 @@ const PARTIAL_UI: Record<LangCode, Partial<UiDict>> = {
     boardRuleImpact: 'Impacto: Resultados, troféus e transferências alteram a confiança; instalações dão +2/+3.',
     boardAcadCard: 'Melhorar Academia', boardAcadDesc: 'Melhora a captação e o teto de potencial. Aprovação: +2 confiança.',
     boardTrainCard: 'Melhorar Treino', boardTrainDesc: 'Aumenta a evolução semanal em +6% por nível. Aprovação: +2 confiança.',
-    boardStadCard: 'Ampliar Estádio', boardStadDesc: 'Adiciona +0.35 M€/sem por nível (Nv 3+ exige 58+ reputação). Aprobación: +3 confiança.',
+    boardStadCard: 'Ampliar Estádio', boardStadDesc: 'Adiciona +0.35 M€/sem por nível (Nv 3+ exige 58+ reputação). Aprovação: +3 confiança.',
     boardBudgetCard: 'Pedir Orçamento', boardBudgetDesc: 'Injeta +6.0 M€ (ou +12.0 M€ com alta rep/confiança). Aprovação custa -2 confiança.',
     boardUsed: 'Usado Nesta Janela', boardMax: 'Máximo (5/5)', boardBudgetBtn: 'Pedir Orçamento',
     boardApprovedLvl: 'Pedido aprovado! Novo nível: {lvl}', boardBudgetAdded: 'Orçamento aprovado! +{amt} adicionados.',
@@ -2327,10 +2417,12 @@ const PARTIAL_UI: Record<LangCode, Partial<UiDict>> = {
   },
   de: {
     selectLangTitle: 'Sprache wählen', selectLangSub: 'Wähle deine Sprache für Football Team Leader.', changeLang: 'Sprache', loading: 'Wird geladen...',
+    themeSelectTitle: 'Design wählen', themeSelectSub: 'Wähle Dunkles oder Helles Design.', darkThemeLabel: 'Dunkel', lightThemeLabel: 'Hell',
     profileTitle: 'Karriereprofil', profileSub: 'Erstelle dein Trainerprofil und gehe zur Vereinswahl.', firstNameLbl: 'Vorname', lastNameLbl: 'Nachname', ageLbl: 'Alter (18–75)', nationalityLbl: 'Nationalität', continueBtn: 'Weiter →',
     quickContinue: 'SCHNELL FORTSETZEN', savedSlots: 'Gespeicherte Karrieren', slotWord: 'Platz', emptySlot: 'Leerer Platz', newCareer: 'Neue Karriere', loadingSquadsMsg: 'Kader werden geladen...',
     loadBtn: 'Laden', deleteBtn: 'Löschen', confirmDel: 'Ja, Löschen', cancelBtn: 'Abbrechen', mainMenu: 'Hauptmenü', saveBtn: 'Speichern',
     chooseLeague: 'Welche Liga möchtest du trainieren?', chooseTeam: 'Verein wählen', backToLeagues: 'Zurück zu Ligen', showSquad: 'Kader ansehen', hideSquad: 'Kader ausblenden', startWithClub: 'Karriere starten mit',
+    powerStarsLbl: 'Stärke', fanStarsLbl: 'Fans', boardExpectationsTitle: 'Vorstandserwartungen', summerCourseBtn: 'Sommer-Trainerkurs',
     tabHome: 'Start', tabLeague: 'Liga', tabEuro: 'Europa', tabCup: 'Pokal', tabPlan: 'Spielplan', tabSquad: 'Kader', tabBoard: 'Vorstand', tabStaff: 'Trainerstab',
     tabAcademy: 'Jugend', tabTransfer: 'Transfers', tabFixture: 'Spielplan', tabDataBank: 'Datenbank', tabCareer: 'Karriere', tabNews: 'News',
     playWeek: 'Spieltag spielen', playCup: 'Pokalspiel', oppAnalysis: 'Gegneranalyse', advanceBreakBtn: 'Transferwoche vorrücken',
@@ -2385,10 +2477,12 @@ const PARTIAL_UI: Record<LangCode, Partial<UiDict>> = {
   },
   ar_ma: {
     selectLangTitle: 'اختر اللغة', selectLangSub: 'اختر لغتك للبدء في Football Team Leader.', changeLang: 'اللغة', loading: 'جارٍ التحميل...',
+    themeSelectTitle: 'اختر المظهر', themeSelectSub: 'اختر الوضع الداكن أو الفاتح للمتابعة.', darkThemeLabel: 'الوضع الداكن', lightThemeLabel: 'الوضع الفاتح',
     profileTitle: 'الملف المهني للمدرب', profileSub: 'أنشئ هويتك التدريبية ثم انتقل لاختيار الفريق.', firstNameLbl: 'الاسم الأول', lastNameLbl: 'اسم العائلة', ageLbl: 'العمر (18–75)', nationalityLbl: 'الجنسية', continueBtn: 'متابعة ←',
     quickContinue: 'متابعة سريعة', savedSlots: 'خانات الحفظ', slotWord: 'خانة', emptySlot: 'خانة فارغة', newCareer: 'مسيرة جديدة', loadingSquadsMsg: 'جارٍ تحميل التشكيلات...',
     loadBtn: 'تحميل', deleteBtn: 'حذف', confirmDel: 'نعم، احذف', cancelBtn: 'إلغاء', mainMenu: 'القائمة الرئيسية', saveBtn: 'حفظ',
     chooseLeague: 'في أي دوري ستدرّب؟', chooseTeam: 'اختر ناديك', backToLeagues: 'العودة للدوريات', showSquad: 'عرض التشكيلة', hideSquad: 'إخفاء التشكيلة', startWithClub: 'ابدأ المسيرة مع',
+    powerStarsLbl: 'القوة', fanStarsLbl: 'الجماهير', boardExpectationsTitle: 'توقعات الإدارة', summerCourseBtn: 'دورة التدريب الصيفية',
     tabHome: 'الرئيسية', tabLeague: 'الدوري', tabEuro: 'أوروبا', tabCup: 'الكأس', tabPlan: 'خطة اللعب', tabSquad: 'التشكيلة', tabBoard: 'الإدارة', tabStaff: 'الطاقم',
     tabAcademy: 'الأكاديمية', tabTransfer: 'الانتقالات', tabFixture: 'المباريات', tabDataBank: 'بنك البيانات', tabCareer: 'المسيرة', tabNews: 'الأخبار',
     playWeek: 'لعب الجولة', playCup: 'لعب الكأس', oppAnalysis: 'تحليل الخصم', advanceBreakBtn: 'تقديم أسبوع الانتقالات',
@@ -2820,7 +2914,29 @@ const fmtWage = (w: number, lang: LangCode = 'tr') =>
 const fmtPts = (n: number) => Number(n.toFixed(2)).toString();
 const uid = () => Math.random().toString(36).slice(2, 9);
 const normTr = (str: string) => str.toLocaleLowerCase('tr').trim();
-const starStr = (n: number) => '★'.repeat(clamp(Math.round(n), 1, 5)) + '☆'.repeat(Math.max(0, 5 - clamp(Math.round(n), 1, 5)));
+const starStr = (n: number) => {
+  const clamped = clamp(Math.round(n * 2) / 2, 0, 5);
+  const full = Math.floor(clamped);
+  const half = clamped - full >= 0.5 ? 1 : 0;
+  const empty = Math.max(0, 5 - full - half);
+  return '★'.repeat(full) + (half ? '+½' : '') + '☆'.repeat(empty);
+};
+
+function ratingToStars(rating: number): number {
+  if (rating >= 85) return 5;
+  if (rating >= 80) return 4.5;
+  if (rating >= 75) return 4;
+  if (rating >= 71) return 3.5;
+  if (rating >= 67) return 3;
+  if (rating >= 63) return 2.5;
+  return 2;
+}
+
+function fanStarsForTeam(teamName: string, rating: number): number {
+  const base = ratingToStars(rating);
+  const mod = (hashStr(`fan-${teamName}`) % 3) - 1;
+  return clamp(Math.round((base + mod * 0.5) * 2) / 2, 1.5, 5);
+}
 
 const pad2 = (n: number) => (n < 10 ? `0${n}` : `${n}`);
 const fmtDate = (ts?: number) => {
@@ -2836,6 +2952,11 @@ function computeManagerStars(profile: ManagerProfile): number {
   const winBonus = clamp((winRate - 0.45) * 1.2, -0.3, 0.5);
   const raw = clamp(repBase + trophyBonus + winBonus, 1, 5);
   return Math.round(raw * 2) / 2;
+}
+
+function starsToRepTarget(stars: number): number {
+  const s = clamp(Math.round(stars * 2) / 2, 1, 5);
+  return clamp(Math.round(30 + s * 13.5), 10, 100);
 }
 
 function tManagerTitle(lang: LangCode, rep: number): string {
@@ -5568,7 +5689,7 @@ const getCustomSquadSeeds = (teamName: string): RealPlayerSeed[] | undefined => 
   return undefined;
 };
 
-// ---------- GERÇEKÇİ TAKIM SEZON HEDEFİ & KOVULMA DEĞERLENDİRME MOTORU ----------
+// ---------- GERÇEKÇİ TAKIM SEZON HEDEFİ, YÖNETİM BEKLENTİLERİ & SEZON NOTU MOTORU ----------
 function computeTeamSeasonTarget(league: League, seed: TeamSeed, quota: QuotaEntry): SeasonTargetSpec {
   const sortedByRating = [...league.teams].sort((a, b) => b.rating - a.rating);
   const rankByStrength = Math.max(1, sortedByRating.findIndex((x) => x.name === seed.name) + 1);
@@ -5615,6 +5736,7 @@ function computeTeamSeasonTarget(league: League, seed: TeamSeed, quota: QuotaEnt
       labelTr: 'Şampiyonluk Yarışında Yer Almak ve Kupada İlerlemek',
       labelEn: 'Challenge for the Title & Progress in Cup',
       targetRank: Math.min(2, titleContenders),
+      minEuroStage: 'Yarı Final',
       minCupStage: 'Yarı Final',
     };
   }
@@ -5627,6 +5749,7 @@ function computeTeamSeasonTarget(league: League, seed: TeamSeed, quota: QuotaEnt
       labelTr: `Avrupa Kupaları Potasını Zorlamak (İlk ${euroTarget})`,
       labelEn: `Push for European Qualification (Top ${euroTarget})`,
       targetRank: euroTarget,
+      minCupStage: 'Yarı Final',
     };
   }
 
@@ -5652,9 +5775,127 @@ function computeTeamSeasonTarget(league: League, seed: TeamSeed, quota: QuotaEnt
   };
 }
 
+function getDetailedBoardExpectations(
+  league: League,
+  seed: TeamSeed,
+  quota: QuotaEntry,
+  lang: LangCode = 'tr'
+): string[] {
+  const isTr = lang === 'tr';
+  const spec = computeTeamSeasonTarget(league, seed, quota);
+  const euroTotal = quota.ucl + quota.uel + quota.uecl;
+
+  if (seed.rating >= 85) {
+    return isTr
+      ? [
+          'Lig: Şampiyonluk Yarışı (Zirve / İlk 2)',
+          'Avrupa Kupaları: Final Hedefi',
+          'Ulusal Kupa: Final Hedefi',
+        ]
+      : [
+          'League: Title Race (Top / Top 2)',
+          'European Cups: Final Target',
+          'National Cup: Final Target',
+        ];
+  }
+
+  if (spec.category === 'title') {
+    return isTr
+      ? [
+          `Lig: Şampiyonluk Yarışı (İlk ${spec.targetRank})`,
+          euroTotal > 0 ? 'Avrupa Kupaları: Yarı Final / Çeyrek Final Hedefi' : 'Avrupa Hedefi: Kıta Kupası Bileti',
+          'Ulusal Kupa: Yarı Final / Final Hedefi',
+        ]
+      : [
+          `League: Title Contention (Top ${spec.targetRank})`,
+          euroTotal > 0 ? 'European Cups: Semi-Final / Quarter-Final Target' : 'Continental Target: European Spot',
+          'National Cup: Semi-Final / Final Target',
+        ];
+  }
+
+  if (spec.category === 'euro') {
+    return isTr
+      ? [
+          `Lig: Avrupa Hattı (İlk ${spec.targetRank})`,
+          euroTotal > 0 ? 'Avrupa Kupaları: Eleme Turlarında İlerlemek' : 'Kıta Kupası İçin Üst Sıra Mücadelesi',
+          'Ulusal Kupa: Çeyrek Final / Yarı Final',
+        ]
+      : [
+          `League: European Push (Top ${spec.targetRank})`,
+          euroTotal > 0 ? 'European Cups: Progress in Knockouts' : 'Push for Continental Qualification',
+          'National Cup: Quarter-Final / Semi-Final',
+        ];
+  }
+
+  if (spec.category === 'promotion') {
+    return isTr
+      ? [
+          `Lig: Doğrudan Üst Lige Çıkmak (İlk ${spec.targetRank})`,
+          'Ulusal Kupa: Sürpriz Koşu ve Gelir Eldesi',
+        ]
+      : [
+          `League: Direct Promotion (Top ${spec.targetRank})`,
+          'National Cup: Competitive Run & Revenue',
+        ];
+  }
+
+  if (spec.category === 'top_half') {
+    return isTr
+      ? [
+          `Lig: İlk ${spec.targetRank} İçinde İstikrarlı Sıralama`,
+          'Ulusal Kupa: Son 16 / Çeyrek Final',
+        ]
+      : [
+          `League: Steady Finish Inside Top ${spec.targetRank}`,
+          'National Cup: Round of 16 / Quarter-Final',
+        ];
+  }
+
+  return isTr
+    ? [
+        `Lig: Düşme Hattından Uzak Kalmak (En Az #${spec.targetRank})`,
+        'Ulusal Kupa: Kadro Rotasyonu ve İlerleme',
+      ]
+    : [
+        `League: Stay Clear of Relegation (At Least #${spec.targetRank})`,
+        'National Cup: Squad Rotation & Progression',
+      ];
+}
+
 function formatBoardGoalForTeam(league: League, seed: TeamSeed, quota: QuotaEntry, lang: LangCode = 'tr'): string {
   const spec = computeTeamSeasonTarget(league, seed, quota);
   return `${tSeasonTargetLabel(lang, spec)} (#${spec.targetRank})`;
+}
+
+function computeSeasonGrade(
+  league: League,
+  myTeam: Team,
+  finalRank: number,
+  quota: QuotaEntry,
+  cupState: DomesticCupState | null,
+  euroState: EuroState | null,
+  trust: number
+): SeasonGrade {
+  const spec = computeTeamSeasonTarget(league, { name: myTeam.name, rating: myTeam.rating }, quota);
+  const totalTeams = Math.max(1, league.teams.length);
+  const wonLeague = finalRank === 1;
+  const wonEuro = !!euroState?.champion;
+  const wonCup = !!cupState?.champion;
+
+  if (wonLeague || wonEuro || (spec.category === 'title' && finalRank <= 2 && (wonCup || (euroState && !euroState.eliminated)))) {
+    return 'A';
+  }
+  if (finalRank <= spec.targetRank || wonCup) {
+    return 'B';
+  }
+  const rankDiff = finalRank - spec.targetRank;
+  if (rankDiff <= 3 && trust >= 40) {
+    return 'C';
+  }
+  if (finalRank <= totalTeams - league.rel && rankDiff <= 7) {
+    return 'D';
+  }
+  return 'F';
 }
 
 function evaluateSeasonTargetOutcome(
@@ -5666,6 +5907,7 @@ function evaluateSeasonTargetOutcome(
   euroState: EuroState | null,
   currentTrust: number
 ): {
+  grade: SeasonGrade;
   metMainTarget: boolean;
   missedBadly: boolean;
   trustDelta: number;
@@ -5674,6 +5916,7 @@ function evaluateSeasonTargetOutcome(
 } {
   const spec = computeTeamSeasonTarget(league, { name: myTeam.name, rating: myTeam.rating }, quota);
   const totalTeams = Math.max(1, league.teams.length);
+  const grade = computeSeasonGrade(league, myTeam, finalRank, quota, cupState, euroState, currentTrust);
 
   const stageOrderCup: Record<string, number> = { 'Son 16': 1, 'Çeyrek Final': 2, 'Yarı Final': 3, Final: 4 };
   const reachedCupVal = cupState
@@ -5685,10 +5928,11 @@ function evaluateSeasonTargetOutcome(
   const cupMet = !cupState || reqCupVal === 0 || reachedCupVal >= reqCupVal;
 
   const leagueMet = finalRank <= spec.targetRank;
-  const metMainTarget = leagueMet && (spec.category !== 'title' || cupMet || finalRank === 1);
+  const metMainTarget = grade === 'A' || grade === 'B' || (leagueMet && (spec.category !== 'title' || cupMet || finalRank === 1));
 
   const rankMiss = Math.max(0, finalRank - spec.targetRank);
   const missedBadly =
+    grade === 'F' ||
     (spec.category === 'title' && finalRank > 4 && !euroState?.champion && !cupState?.champion) ||
     (spec.category === 'euro' && rankMiss >= 5 && !euroState?.champion && !cupState?.champion) ||
     (spec.category === 'promotion' && finalRank > spec.targetRank + 3) ||
@@ -5696,21 +5940,18 @@ function evaluateSeasonTargetOutcome(
     (spec.category === 'top_half' && rankMiss >= 5);
 
   let trustDelta = 0;
-  if (metMainTarget) {
-    trustDelta += finalRank === 1 ? 12 : 6;
-  } else {
-    if (!leagueMet) trustDelta -= clamp(rankMiss * 2.5 + 3, 3, 18);
-    if (spec.category === 'title' && !cupMet && finalRank > 2) trustDelta -= 3;
-  }
+  if (grade === 'A') trustDelta += 12;
+  else if (grade === 'B') trustDelta += 6;
+  else if (grade === 'C') trustDelta += 0;
+  else if (grade === 'D') trustDelta -= 6;
+  else trustDelta -= 14;
 
   const projectedTrust = clamp(currentTrust + trustDelta, 0, 100);
-  const shouldFire = projectedTrust <= 0 || (missedBadly && projectedTrust < 40);
+  const shouldFire = grade === 'F' && (projectedTrust <= 25 || finalRank > totalTeams - league.rel);
 
-  const summary = metMainTarget
-    ? `Hedef tamamlandı (#${finalRank} / Hedef #${spec.targetRank})`
-    : `Hedef kaçırıldı (#${finalRank} / Hedef #${spec.targetRank})`;
+  const summary = `Sezon Notu: ${grade} (#${finalRank} / Hedef #${spec.targetRank})`;
 
-  return { metMainTarget, missedBadly, trustDelta, shouldFire, summary };
+  return { grade, metMainTarget, missedBadly, trustDelta, shouldFire, summary };
 }
 
 function generateTeam(id: string, seed: TeamSeed, leagueObj?: League, quotaObj?: QuotaEntry, lang: LangCode = 'tr'): Team {
@@ -6407,7 +6648,7 @@ function makeTwoLegTie(stage: EuroStage | DomStage, weeks: number[], firstHomeId
   if (weeks.length === 1) return [{ week: weeks[0], home: firstHomeId, away: firstAwayId, stage }];
   return [
     { week: weeks[0], home: firstHomeId, away: firstAwayId, stage, leg: 1 },
-    { week: weeks[1], home: firstAwayId, away: firstAwayId, stage, leg: 2 },
+    { week: weeks[1], home: firstAwayId, away: firstHomeId, stage, leg: 2 },
   ];
 }
 
@@ -7191,6 +7432,88 @@ function pickClubLegends(teamName: string, country: string, seedNum: number): [s
   return [pool[idx1], pool[idx2 === idx1 ? (idx1 + 1) % pool.length : idx2]];
 }
 
+function buildCareerOpeningNewspaper(ctx: {
+  lang: LangCode;
+  country: string;
+  season: number;
+  teamName: string;
+  teamRating: number;
+  managerName: string;
+  managerStars: number;
+  trust: number;
+}): NewspaperIssue {
+  const isTr = ctx.lang === 'tr';
+  const [legend1, legend2] = pickClubLegends(ctx.teamName, ctx.country, ctx.season * 17 + ctx.teamRating);
+  const teamStars = ratingToStars(ctx.teamRating);
+  const isAboveManager = teamStars > ctx.managerStars;
+  const mgrLabel = ctx.managerName.trim() || (isTr ? 'Yeni Menajer' : 'New Manager');
+  const reasonLabel = isTr ? 'YENİ MENAJER ATAMASI' : 'NEW MANAGER APPOINTMENT';
+  const editionMeta = isTr
+    ? `SEZON ${ctx.season} • ÖZEL SAYI • SAYI #${ctx.season}00`
+    : `SEASON ${ctx.season} • SPECIAL EDITION • ISSUE #${ctx.season}00`;
+  const legendRole = isTr ? `${ctx.teamName} Efsanesi` : `${ctx.teamName} Legend`;
+
+  if (isAboveManager) {
+    return {
+      id: `np-open-${ctx.season}-${ctx.teamName}`,
+      phase: 'pre',
+      reason: 'title_race',
+      reasonLabel,
+      tone: 'crisis',
+      editionMeta,
+      matchLine: `${ctx.teamName}  •  ${mgrLabel}`,
+      headline: isTr
+        ? `${ctx.teamName.toUpperCase()}, ${mgrLabel.toUpperCase()} İLE ANLAŞTI!`
+        : `${ctx.teamName.toUpperCase()} APPOINT ${mgrLabel.toUpperCase()}!`,
+      subhead: isTr
+        ? `${teamStars}★ seviyesindeki ${ctx.teamName}, tecrübesiz teknik direktör ${mgrLabel} ile yola çıktı. Bu cesur tercih kulüp içinde büyük tartışma yarattı.`
+        : `${teamStars}★ ${ctx.teamName} turn to inexperienced manager ${mgrLabel}, sparking immediate debate across the club.`,
+      legendName: legend1,
+      legendRole,
+      legendQuote: isTr
+        ? `"${ctx.teamName} gibi bir kulübün başına tecrübesiz teknik direktör bir isimle gitmek büyük kumar. Bu kadro hata kaldırmaz, ilk haftalardan itibaren sonuç görmek zorundayız."`
+        : `"Handing a ${teamStars}★ club to an inexperienced manager is a huge gamble. There is zero margin for error here."`,
+      secondLegendName: legend2,
+      secondLegendQuote: isTr
+        ? `"Yönetim beklentileri çok yüksek ama tecrübe soru işareti. ${mgrLabel} kendini hızla kanıtlamazsa baskı kısa sürede büyür."`
+        : `"Expectations are sky-high while experience is a major question mark. Pressure will mount fast if results dip."`,
+      fanQuote: isTr
+        ? `"${ctx.teamName} bu kadroyla zirveye oynarken tecrübesiz teknik direktör bir menajerle başlamak taraftarı tedirgin etti. Sahada göreceğiz!"`
+        : `"Starting with an inexperienced boss at a ${teamStars}★ club worries the stands. We’ll judge on the pitch!"`,
+      trustSnapshot: Math.round(ctx.trust),
+    };
+  }
+
+  return {
+    id: `np-open-${ctx.season}-${ctx.teamName}`,
+    phase: 'pre',
+    reason: 'title_race',
+    reasonLabel,
+    tone: 'preview',
+    editionMeta,
+    matchLine: `${ctx.teamName}  •  ${mgrLabel}`,
+    headline: isTr
+      ? `${ctx.teamName.toUpperCase()}, ${mgrLabel.toUpperCase()} İLE ANLAŞTI!`
+      : `${ctx.teamName.toUpperCase()} APPOINT ${mgrLabel.toUpperCase()}!`,
+    subhead: isTr
+      ? `${mgrLabel}, ${ctx.teamName} (${teamStars}★) ile yeni sezon hedefleri için anlaşmaya vardı.`
+      : `${mgrLabel} has agreed to lead ${ctx.teamName} (${teamStars}★) into the new campaign.`,
+    legendName: legend1,
+    legendRole,
+    legendQuote: isTr
+      ? `"Doğru planlama ve disiplinle ${ctx.teamName} yeni sezonda hedeflerine ulaşabilir. Camia arkalarında durmalı."`
+      : `"With clear structure and discipline, ${ctx.teamName} can push for their season targets."`,
+    secondLegendName: legend2,
+    secondLegendQuote: isTr
+      ? `"Sezon başlangıcı umut verici; ligde ve kupada istikrarlı bir çizgi yakalamak en önemli adım."`
+      : `"An encouraging start—consistency in league and cup will define this chapter."`,
+    fanQuote: isTr
+      ? `"Hoş geldin ${mgrLabel}! Yeni sezonda ${ctx.teamName} için en iyisini bekliyoruz."`
+      : `"Welcome ${mgrLabel}! Backing ${ctx.teamName} from day one this season."`,
+    trustSnapshot: Math.round(ctx.trust),
+  };
+}
+
 const DERBY_PAIRS: [string, string][] = [
   ['Galata 1905 F.C.', 'Fener 1907 F.C.'], ['Galata 1905 F.C.', 'Beşiktaş 1903 F.C.'], ['Fener 1907 F.C.', 'Beşiktaş 1903 F.C.'],
   ['Trabzon 1967', 'Fener 1907 F.C.'], ['Trabzon 1967', 'Galata 1905 F.C.'], ['Trabzon 1967', 'Beşiktaş 1903 F.C.'],
@@ -7604,7 +7927,7 @@ function LanguageSelectScreen({ currentLang, onSelect }: { currentLang: LangCode
             <Pressable
               key={item.code}
               onPress={() => onSelect(item.code)}
-              style={[s.card, { marginHorizontal: 0, flexDirection: 'row', alignItems: 'center', gap: 12 }, active && { borderColor: C.accent, backgroundColor: '#172554' }]}
+              style={[s.card, { marginHorizontal: 0, flexDirection: 'row', alignItems: 'center', gap: 12 }, active && { borderColor: C.accent }]}
             >
               <Text style={{ fontSize: 24 }}>{item.flag}</Text>
               <View style={{ flex: 1 }}>
@@ -7620,17 +7943,61 @@ function LanguageSelectScreen({ currentLang, onSelect }: { currentLang: LangCode
   );
 }
 
+function ThemeSelectScreen({
+  lang,
+  themeMode,
+  onSelectTheme,
+  onBack,
+}: {
+  lang: LangCode;
+  themeMode: ThemeMode;
+  onSelectTheme: (mode: ThemeMode) => void;
+  onBack: () => void;
+}) {
+  return (
+    <SafeAreaView style={s.root}>
+      <View style={{ padding: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: C.line }}>
+        <Pressable onPress={onBack} style={s.miniGhost}>
+          <Text style={[s.text, { fontSize: 13, fontWeight: '700' }]}>← {trText(lang, 'changeLang')}</Text>
+        </Pressable>
+        <Text style={[s.title, { fontSize: 17 }]}>{trText(lang, 'themeSelectTitle')}</Text>
+        <View style={{ width: 64 }} />
+      </View>
+
+      <View style={{ padding: 16, gap: 12 }}>
+        <Text style={s.dim}>{trText(lang, 'themeSelectSub')}</Text>
+
+        <Pressable
+          onPress={() => onSelectTheme('dark')}
+          style={[s.card, { marginHorizontal: 0 }, themeMode === 'dark' && { borderColor: C.accent }]}
+        >
+          <Text style={s.title}>🌙 {trText(lang, 'darkThemeLabel')}</Text>
+          <Text style={[s.dim, { marginTop: 4 }]}>{DARK_C.bg}</Text>
+        </Pressable>
+
+        <Pressable
+          onPress={() => onSelectTheme('light')}
+          style={[s.card, { marginHorizontal: 0 }, themeMode === 'light' && { borderColor: C.accent }]}
+        >
+          <Text style={s.title}>☀️ {trText(lang, 'lightThemeLabel')}</Text>
+          <Text style={[s.dim, { marginTop: 4 }]}>{LIGHT_C.bg}</Text>
+        </Pressable>
+      </View>
+    </SafeAreaView>
+  );
+}
+
 function CareerProfileScreen({
   lang,
   identity,
   onChangeIdentity,
-  onBackToLang,
+  onBackToTheme,
   onContinue,
 }: {
   lang: LangCode;
   identity: CareerProfileIdentity;
   onChangeIdentity: (next: CareerProfileIdentity) => void;
-  onBackToLang: () => void;
+  onBackToTheme: () => void;
   onContinue: () => void;
 }) {
   const leagueCountries = Array.from(new Set(LEAGUES.map((l) => l.country)));
@@ -7648,8 +8015,8 @@ function CareerProfileScreen({
     <SafeAreaView style={s.root}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={{ padding: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: C.line }}>
-          <Pressable onPress={onBackToLang} style={s.miniGhost}>
-            <Text style={[s.text, { fontSize: 13, fontWeight: '700' }]}>← {trText(lang, 'changeLang')}</Text>
+          <Pressable onPress={onBackToTheme} style={s.miniGhost}>
+            <Text style={[s.text, { fontSize: 13, fontWeight: '700' }]}>← {trText(lang, 'themeSelectTitle')}</Text>
           </Pressable>
           <Text style={[s.title, { fontSize: 17 }]}>{trText(lang, 'profileTitle')}</Text>
           <View style={{ width: 64 }} />
@@ -7754,7 +8121,7 @@ function StandingsTable({
               key={r.teamId}
               style={[
                 s.row,
-                isMe && { backgroundColor: '#172554' },
+                isMe && { backgroundColor: C.card, borderWidth: 1, borderColor: C.accent },
                 { borderLeftWidth: 3, borderLeftColor: zc || 'transparent', paddingLeft: 6 },
               ]}
             >
@@ -8492,7 +8859,7 @@ function currentWindowKey(g: Game, totalWeeks: number): string {
 }
 
 const EMPTY_ACADEMY: AcademyState = { level: 1, youth: [], trainedWeek: -1, pendingAge20: [] };
-const EMPTY_PROFILE: ManagerProfile = { rep: 50, played: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, trophies: [], clubs: [] };
+const EMPTY_PROFILE: ManagerProfile = { rep: starsToRepTarget(2.5), played: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, trophies: [], clubs: [] };
 const EMPTY: Game = {
   leagueId: null, teamId: null, teams: [], worldTeams: [], worldLeagues: {}, retiredRegens: [], matches: [], pool: [],
   euro: null, cup: null, academy: EMPTY_ACADEMY, intlCycle: undefined,
@@ -8506,6 +8873,8 @@ const EMPTY: Game = {
   phase: 'season', breakWeeks: 0,
   usedBoardRequestsWindow: '',
   usedBoardRequests: {},
+  lastSeasonGrade: undefined,
+  savedAt: undefined,
 };
 
 function hydratePlayer(p: any): Player {
@@ -8663,16 +9032,16 @@ function hydrateGame(raw: any): Game {
     breakWeeks: raw?.breakWeeks ?? 0,
     usedBoardRequestsWindow: typeof raw?.usedBoardRequestsWindow === 'string' ? raw.usedBoardRequestsWindow : '',
     usedBoardRequests: raw?.usedBoardRequests && typeof raw?.usedBoardRequests === 'object' ? raw.usedBoardRequests : {},
+    lastSeasonGrade: raw?.lastSeasonGrade,
   };
 
   if (raw?.profile) {
     merged.profile = { ...EMPTY_PROFILE, ...raw.profile };
   } else {
-    const me = merged.teams.find((x) => x.id === merged.teamId);
     merged.profile = {
       ...EMPTY_PROFILE,
-      rep: me ? clamp(me.rating - 22, 35, 68) : 50,
-      clubs: me ? [me.name] : [],
+      rep: starsToRepTarget(2.5),
+      clubs: [],
     };
   }
   return merged;
@@ -10034,15 +10403,17 @@ type Tab =
 
 // ---------- ANA UYGULAMA ----------
 function Home() {
-  const [lang, setLang] = useState<LangCode>('ar_ma');
+  const [lang, setLang] = useState<LangCode>('tr');
+  const [themeMode, setThemeMode] = useState<ThemeMode>('dark');
+  applyThemePalette(themeMode);
+  s = createStyles(C);
   const [careerIdentity, setCareerIdentity] = useState<CareerProfileIdentity>(DEFAULT_CAREER_IDENTITY);
   const [g, setG] = useState<Game>(EMPTY);
-  const [screen, setScreen] = useState<'lang' | 'profile' | 'menu' | 'play'>('lang');
+  const [screen, setScreen] = useState<'splash' | 'lang' | 'theme' | 'profile' | 'menu' | 'play'>('splash');
   const [activeSlot, setActiveSlot] = useState<number | null>(null);
   const [slots, setSlots] = useState<(SlotSummary | null)[]>(() => Array<SlotSummary | null>(SLOT_COUNT).fill(null));
   const [confirmDel, setConfirmDel] = useState<number | null>(null);
   const [saveToast, setSaveToast] = useState('');
-  const [driveStatus, setDriveStatus] = useState<string>('');
   const [syncingDrive, setSyncingDrive] = useState<boolean>(false);
   const [loadingNewCareerSquads, setLoadingNewCareerSquads] = useState<boolean>(false);
   const [newspaper, setNewspaper] = useState<NewspaperIssue | null>(null);
@@ -10050,8 +10421,10 @@ function Home() {
 
   const [pendingSelect, setPendingSelect] = useState<{ leagueId: string; index: number; name: string; rating: number } | null>(null);
   const [showPendingSquad, setShowPendingSquad] = useState<boolean>(false);
+  const [showExpectationsStep, setShowExpectationsStep] = useState<boolean>(false);
 
   const [loaded, setLoaded] = useState(false);
+  const [onboardingDone, setOnboardingDone] = useState(false);
   const [tab, setTab] = useState<Tab>('anasayfa');
   const [leagueSection, setLeagueSection] = useState<LeagueSection>('tablo');
   const [euroSection, setEuroSection] = useState<EuroSection>('kupa');
@@ -10116,23 +10489,14 @@ function Home() {
   const syncDriveSquads = async (showFeedback = false) => {
     if (showFeedback) {
       setSyncingDrive(true);
-      setDriveStatus('Drive (Kadrolar)...');
     }
     try {
       const result = await fetchDriveSquadsFromFolder();
       if (Object.keys(result.squads).length > 0) {
         DYNAMIC_DRIVE_SQUADS = result.squads;
         await AsyncStorage.setItem(DRIVE_SQUADS_CACHE_KEY, JSON.stringify(result.squads));
-        if (showFeedback) {
-          setDriveStatus(`Drive ✓ (${result.loadedFiles}/${DRIVE_SQUAD_FILES.length} • ${Object.keys(result.squads).length})`);
-        }
-      } else if (showFeedback) {
-        setDriveStatus(`Drive: ${Object.keys(DYNAMIC_DRIVE_SQUADS).length}`);
       }
     } catch (e) {
-      if (showFeedback) {
-        setDriveStatus(`Drive: ${Object.keys(DYNAMIC_DRIVE_SQUADS).length}`);
-      }
     } finally {
       if (showFeedback) {
         setSyncingDrive(false);
@@ -10160,20 +10524,34 @@ function Home() {
         }
       }
 
+      const savedTheme = await AsyncStorage.getItem(THEME_STORAGE_KEY);
+      if (savedTheme === 'light' || savedTheme === 'dark') {
+        setThemeMode(savedTheme);
+        applyThemePalette(savedTheme);
+        s = createStyles(savedTheme === 'light' ? LIGHT_C : DARK_C);
+      }
+
       const savedProfile = await AsyncStorage.getItem(PROFILE_STORAGE_KEY);
+      let hasProfile = false;
       if (savedProfile) {
         try {
           const parsedProf = JSON.parse(savedProfile);
           if (parsedProf && typeof parsedProf === 'object') {
-            setCareerIdentity({
+            const cleanedProf: CareerProfileIdentity = {
               firstName: typeof parsedProf.firstName === 'string' ? parsedProf.firstName : '',
               lastName: typeof parsedProf.lastName === 'string' ? parsedProf.lastName : '',
               age: typeof parsedProf.age === 'number' && parsedProf.age >= 18 && parsedProf.age <= 75 ? parsedProf.age : 35,
               nationality: typeof parsedProf.nationality === 'string' && parsedProf.nationality.trim() ? parsedProf.nationality : 'Türkiye',
-            });
+            };
+            setCareerIdentity(cleanedProf);
+            hasProfile = cleanedProf.firstName.trim().length > 0 && cleanedProf.lastName.trim().length > 0;
           }
         } catch (e) {}
       }
+
+      const doneFlag = await AsyncStorage.getItem(ONBOARDING_DONE_KEY);
+      const isDone = doneFlag === '1' || (!!savedLang && !!savedTheme && hasProfile);
+      setOnboardingDone(isDone);
 
       const pairs = await AsyncStorage.multiGet(SLOT_KEYS);
       const next: (SlotSummary | null)[] = Array<SlotSummary | null>(SLOT_COUNT).fill(null);
@@ -10210,12 +10588,40 @@ function Home() {
       });
   }, []);
 
+  useEffect(() => {
+    if (!loaded || screen !== 'splash') return;
+    const timer = setTimeout(() => {
+      setScreen(onboardingDone ? 'menu' : 'lang');
+    }, 950);
+    return () => clearTimeout(timer);
+  }, [loaded, screen, onboardingDone]);
+
   const chooseLanguage = async (code: LangCode) => {
     setLang(code);
     try {
       await AsyncStorage.setItem(LANG_STORAGE_KEY, code);
     } catch (e) {}
+    setScreen('theme');
+  };
+
+  const chooseThemeMode = async (mode: ThemeMode) => {
+    setThemeMode(mode);
+    applyThemePalette(mode);
+    s = createStyles(mode === 'light' ? LIGHT_C : DARK_C);
+    try {
+      await AsyncStorage.setItem(THEME_STORAGE_KEY, mode);
+    } catch (e) {}
     setScreen('profile');
+  };
+
+  const switchThemeInMenu = async (mode: ThemeMode) => {
+    setThemeMode(mode);
+    applyThemePalette(mode);
+    s = createStyles(mode === 'light' ? LIGHT_C : DARK_C);
+    try {
+      await AsyncStorage.setItem(THEME_STORAGE_KEY, mode);
+      await AsyncStorage.setItem(ONBOARDING_DONE_KEY, '1');
+    } catch (e) {}
   };
 
   const confirmCareerProfile = async () => {
@@ -10226,8 +10632,11 @@ function Home() {
       nationality: careerIdentity.nationality.trim() || 'Türkiye',
     };
     setCareerIdentity(cleaned);
+    setOnboardingDone(true);
     try {
       await AsyncStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(cleaned));
+      await AsyncStorage.setItem(THEME_STORAGE_KEY, themeMode);
+      await AsyncStorage.setItem(ONBOARDING_DONE_KEY, '1');
     } catch (e) {}
     setScreen('menu');
   };
@@ -10254,6 +10663,7 @@ function Home() {
     setConfirmDel(null);
     setPendingSelect(null);
     setShowPendingSquad(false);
+    setShowExpectationsStep(false);
     setActiveSlot(slot);
     setG(EMPTY);
     setLive(null);
@@ -10283,6 +10693,7 @@ function Home() {
     setConfirmDel(null);
     setPendingSelect(null);
     setShowPendingSquad(false);
+    setShowExpectationsStep(false);
     try {
       const raw = await AsyncStorage.getItem(SLOT_KEYS[slot]);
       if (!raw) return;
@@ -10327,6 +10738,7 @@ function Home() {
     }
     setPendingSelect(null);
     setShowPendingSquad(false);
+    setShowExpectationsStep(false);
     setLive(null);
     setQueuedLive(null);
     setNewspaper(null);
@@ -10358,6 +10770,7 @@ function Home() {
     setMsg('');
     setPendingSelect(null);
     setShowPendingSquad(false);
+    setShowExpectationsStep(false);
     try {
       const league = LEAGUES.find((l) => l.id === leagueId) || LEAGUES[0];
       if (!league || !Array.isArray(league.teams) || league.teams.length === 0) {
@@ -10407,18 +10820,24 @@ function Home() {
       const youthStars = myTeam.staff?.youth?.stars || 0;
       const youth = generateInitialAcademySquad(1, myTeam.rating, youthStars);
 
+      const baseIdentity = carryCareer?.profile.identity || careerIdentity;
+      const initStars = carryCareer ? computeManagerStars(carryCareer.profile) : 2.5;
+      const chosenStars = ratingToStars(myTeam.rating);
+      const isAboveStarterStars = !carryCareer && chosenStars > initStars;
+      const initialTrust = isAboveStarterStars ? 44 : 60;
+
       const profile: ManagerProfile = carryCareer
         ? {
             ...carryCareer.profile,
-            identity: carryCareer.profile.identity || careerIdentity,
+            identity: baseIdentity,
             clubs: carryCareer.profile.clubs.includes(myTeam.name)
               ? carryCareer.profile.clubs
               : [...carryCareer.profile.clubs, myTeam.name],
           }
         : {
             ...EMPTY_PROFILE,
-            identity: careerIdentity,
-            rep: clamp(myTeam.rating - 22, 35, 68),
+            identity: baseIdentity,
+            rep: starsToRepTarget(2.5),
             clubs: [myTeam.name],
           };
 
@@ -10468,6 +10887,7 @@ function Home() {
         breakWeeks: 2,
         usedBoardRequestsWindow: `s${startSeason}-summer`,
         usedBoardRequests: {},
+        trust: initialTrust,
         history: carryCareer ? carryCareer.history : [],
         news,
         savedAt: Date.now(),
@@ -10482,12 +10902,69 @@ function Home() {
       setLeagueSection('tablo');
       setPlanSection('formasyon');
       setHint('');
+
+      if (!carryCareer) {
+        setNewspaper(
+          buildCareerOpeningNewspaper({
+            lang,
+            country: league.country,
+            season: startSeason,
+            teamName: myTeam.name,
+            teamRating: myTeam.rating,
+            managerName: managerFullName,
+            managerStars: computeManagerStars(profile),
+            trust: initialTrust,
+          })
+        );
+      }
+
       if (activeSlot !== null) {
         void saveToSlot(activeSlot, freshGame);
       }
     } catch (err: any) {
       setMsg(`${err?.message || String(err)}`);
     }
+  };
+
+  const applySummerCoachingCourse = (grade: SeasonGrade) => {
+    if (g.season <= 1) return;
+    const roll = Math.random();
+    let starGain = 0;
+    if (grade === 'A' || grade === 'B') {
+      starGain = 1;
+    } else if (grade === 'C') {
+      starGain = roll < 0.5 ? 1 : 0.5;
+    } else if (grade === 'D') {
+      starGain = roll < 0.5 ? 0.5 : 0;
+    } else {
+      starGain = roll < 0.25 ? 0.5 : 0;
+    }
+
+    const curStars = computeManagerStars(g.profile);
+    const nextStars = clamp(Math.round((curStars + starGain) * 2) / 2, 1, 5);
+    const nextRep = clamp(Math.max(g.profile.rep, starsToRepTarget(nextStars)), 10, 100);
+    const resultLabel =
+      starGain === 1
+        ? `Yaz Eğitimi (${grade}): +1★ (${curStars.toFixed(1)}★ → ${nextStars.toFixed(1)}★)`
+        : starGain === 0.5
+          ? `Yaz Eğitimi (${grade}): +0.5★ (${curStars.toFixed(1)}★ → ${nextStars.toFixed(1)}★)`
+          : `Yaz Eğitimi (${grade}): Başarısız (0★)`;
+
+    setG((prev) => {
+      const updated: Game = {
+        ...prev,
+        profile: {
+          ...prev.profile,
+          rep: nextRep,
+          summerCourseSeason: prev.season,
+          summerCourseLastResult: resultLabel,
+        },
+        news: [resultLabel, ...prev.news].slice(0, 60),
+      };
+      if (activeSlot !== null) void saveToSlot(activeSlot, updated);
+      return updated;
+    });
+    setMsg(resultLabel);
   };
 
   const updateMe = (patch: Partial<Team>) =>
@@ -11369,6 +11846,7 @@ function Home() {
     let nextCountryPoints = { ...g.countryPoints };
     let nextSeasonCoeffHistory: Record<number, Record<string, number>> = { ...(g.seasonCoeffHistory || {}) };
     let nextLeagueQuotas = { ...g.leagueQuotas };
+    let endSeasonGrade: SeasonGrade | undefined = g.lastSeasonGrade;
 
     const afterTable = buildTable(teams, matches);
 
@@ -11378,12 +11856,15 @@ function Home() {
       const repSeasonDelta = clamp((exp - posMe) * 1.5, -8, 10) + (posMe === 1 ? 8 : 0);
       nextProfile = { ...nextProfile, rep: clamp(Math.round(nextProfile.rep + repSeasonDelta), 10, 100) };
 
+      const evalOutcome = evaluateSeasonTargetOutcome(league, updatedMe, posMe, nextLeagueQuotas[league.id] ?? { ucl: league.ucl, uel: league.uel, uecl: league.uecl }, g.cup, g.euro, trust);
+      endSeasonGrade = evalOutcome.grade;
+
       let seasonSuccessBonus = posMe <= exp ? 1 : 0;
       if (posMe === 1) {
         seasonSuccessBonus += 2;
         nextProfile = {
           ...nextProfile,
-          trophies: [{ season: g.season, club: updatedMe.name, title: tLeagueName(lang, league), kind: 'league' }, ...nextProfile.trophies],
+          trophies: [{ season: g.season, club: updatedMe.name, title: tLeagueName(lang, league), kind: 'league', grade: endSeasonGrade }, ...nextProfile.trophies],
         };
         news.push(tNews(lang, 'champ_win', { title: tLeagueName(lang, league), team: updatedMe.name, prize: '' }));
       }
@@ -11403,6 +11884,7 @@ function Home() {
         nextProfile, league.id, updatedMe.name, relegated ? 2 : 3, nextLeagueQuotas, relegated, seasonSuccessBonus, lang
       );
     } else if (over) {
+      endSeasonGrade = 'F';
       nextProfile = { ...nextProfile, rep: clamp(Math.round(nextProfile.rep - 6), 15, 100) };
       nextJobOffers = generateJobOffers(nextProfile, league.id, updatedMe.name, 2, nextLeagueQuotas, true, 0, lang);
     }
@@ -11429,6 +11911,7 @@ function Home() {
       ...g, teams, worldLeagues: nextWorldLeagues, matches, week: nextWeek, clubSaleList, clubLoanList, freeAgents, coachMarket,
       intlCycle: curCycle,
       phase: nextPhase, breakWeeks: nextBreakWeeks, trust, over,
+      lastSeasonGrade: endSeasonGrade,
       profile: nextProfile, countryPoints: nextCountryPoints, seasonCoeffHistory: nextSeasonCoeffHistory, leagueQuotas: nextLeagueQuotas,
       offers: nextOffers, jobOffers: nextJobOffers, academy: nextAcademy,
       usedBoardRequestsWindow: nextWinKey,
@@ -11501,6 +11984,7 @@ function Home() {
         ...g,
         leagueQuotas: nextSeasonQuotaMap,
         seasonCoeffHistory: savedCoeffHistory,
+        lastSeasonGrade: targetEval.grade,
         trust: clamp(g.trust + targetEval.trustDelta, 0, 100),
         over: true,
         overReason: 'relegated',
@@ -11808,11 +12292,12 @@ function Home() {
       week: 0, season: upcomingSeason, phase: 'summer', breakWeeks: 2,
       usedBoardRequestsWindow: `s${upcomingSeason}-summer`, usedBoardRequests: {},
       trust, over, overReason: over ? 'trust' : undefined,
+      lastSeasonGrade: targetEval.grade,
       matches: generateFixtures(nextTeams.map((x) => x.id)),
       clubSaleList: genClubSaleList(worldPool, myNextTeam.id),
       clubLoanList: genClubLoanList(worldPool, myNextTeam.id),
       freeAgents: mergedFreeAgents, coachMarket: genCoachMarket(),
-      history: [`S${g.season} (${myNextTeam.name}): #${posMe} • ${targetEval.summary} • 🏆 ${table[0]?.name || myNextTeam.name}`, ...g.history],
+      history: [`S${g.season} (${myNextTeam.name}): ${targetEval.grade} • #${posMe} • 🏆 ${table[0]?.name || myNextTeam.name}`, ...g.history],
       news: [...seasonNews, ...g.news].slice(0, 60),
     };
 
@@ -11972,12 +12457,32 @@ function Home() {
     });
   };
 
-  if (!loaded) {
-    return <SafeAreaView style={s.root}><Text style={s.h1}>{trText(lang, 'loading')}</Text></SafeAreaView>;
+  if (!loaded || screen === 'splash') {
+    return (
+      <SafeAreaView style={[s.root, { justifyContent: 'center', alignItems: 'center', padding: 24 }]}>
+        <Image
+          source={FTL_SPLASH_LOGO}
+          style={{ width: 220, height: 220, borderRadius: 28 }}
+          resizeMode="contain"
+        />
+        <ActivityIndicator size="small" color={C.good} style={{ marginTop: 18 }} />
+      </SafeAreaView>
+    );
   }
 
   if (screen === 'lang') {
     return <LanguageSelectScreen currentLang={lang} onSelect={chooseLanguage} />;
+  }
+
+  if (screen === 'theme') {
+    return (
+      <ThemeSelectScreen
+        lang={lang}
+        themeMode={themeMode}
+        onSelectTheme={chooseThemeMode}
+        onBack={() => setScreen('lang')}
+      />
+    );
   }
 
   if (screen === 'profile') {
@@ -11986,7 +12491,7 @@ function Home() {
         lang={lang}
         identity={careerIdentity}
         onChangeIdentity={setCareerIdentity}
-        onBackToLang={() => setScreen('lang')}
+        onBackToTheme={() => setScreen('theme')}
         onContinue={confirmCareerProfile}
       />
     );
@@ -12006,15 +12511,25 @@ function Home() {
       <SafeAreaView style={s.root}>
         <ScrollView contentContainerStyle={{ paddingBottom: 36 }} keyboardShouldPersistTaps="handled">
           <View style={s.hero}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
               <Text style={[s.heroTitle, { marginBottom: 0, flex: 1 }]}>FOOTBALL TEAM LEADER</Text>
-              <Pressable onPress={() => setScreen('lang')} style={s.miniGhost}>
-                <Text style={[s.text, { fontSize: 13, fontWeight: '700' }]}>
-                  {activeLangMeta.flag} {trText(lang, 'changeLang')}
-                </Text>
-              </Pressable>
+              <View style={{ alignItems: 'flex-end', gap: 6 }}>
+                <Pressable onPress={() => setScreen('lang')} style={s.miniGhost}>
+                  <Text style={[s.text, { fontSize: 13, fontWeight: '700' }]}>
+                    {activeLangMeta.flag} {trText(lang, 'changeLang')}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => void switchThemeInMenu(themeMode === 'dark' ? 'light' : 'dark')}
+                  style={s.miniGhost}
+                >
+                  <Text style={[s.text, { fontSize: 12, fontWeight: '700' }]}>
+                    {themeMode === 'dark' ? `☀️ ${trText(lang, 'lightThemeLabel')}` : `🌙 ${trText(lang, 'darkThemeLabel')}`}
+                  </Text>
+                </Pressable>
+              </View>
             </View>
-            <Text style={[s.dim, { marginTop: 4 }]}>{activeLangMeta.native} • {activeLangMeta.region}</Text>
+            <Text style={[s.dim, { marginTop: 8 }]}>{activeLangMeta.native} • {activeLangMeta.region}</Text>
             {managerNameDisplay ? (
               <Pressable onPress={() => setScreen('profile')} style={{ marginTop: 8, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                 <Text style={{ fontSize: 15 }}>{COUNTRY_FLAGS[careerIdentity.nationality] || '🏳️'}</Text>
@@ -12114,7 +12629,7 @@ function Home() {
     );
   }
 
-  if (loadingNewCareerSquads) {
+  if (loadingNewCareerSquads || syncingDrive) {
     return (
       <SafeAreaView style={[s.root, { justifyContent: 'center', alignItems: 'center', padding: 24 }]}>
         <ActivityIndicator size="large" color={C.accent} />
@@ -12174,16 +12689,24 @@ function Home() {
         <ScrollView contentContainerStyle={{ gap: 8, padding: 16 }} keyboardShouldPersistTaps="handled">
           {league.teams.map((item, index) => {
             const targetSpec = computeTeamSeasonTarget(league, item, activeLeagueQuota);
+            const pStars = ratingToStars(item.rating);
+            const fStars = fanStarsForTeam(item.name, item.rating);
             return (
               <Pressable
                 key={`${item.name}-${index}`}
                 style={[s.card, { marginHorizontal: 0, flexDirection: 'row', alignItems: 'center', gap: 14 }]}
-                onPress={() => { setShowPendingSquad(false); setPendingSelect({ leagueId: league.id, index, name: item.name, rating: item.rating }); }}
+                onPress={() => {
+                  setShowPendingSquad(false);
+                  setShowExpectationsStep(false);
+                  setPendingSelect({ leagueId: league.id, index, name: item.name, rating: item.rating });
+                }}
               >
                 <TeamShield teamName={item.name} size={46} leagueId={league.id} />
                 <View style={{ flex: 1 }}>
-                  <Text style={s.title}>{item.name}</Text>
-                  <Text style={s.dim}>OVR {item.rating}</Text>
+                  <Text style={s.title} numberOfLines={1}>{item.name}</Text>
+                  <Text style={[s.dim, { marginTop: 2, fontWeight: '700', color: C.text, fontSize: 12 }]} numberOfLines={1}>
+                    {trText(lang, 'powerStarsLbl')} {starStr(pStars)} ({pStars}) • {trText(lang, 'fanStarsLbl')} {starStr(fStars)} ({fStars})
+                  </Text>
                   <Text style={[s.dim, { fontSize: 11, color: C.accent, marginTop: 2 }]} numberOfLines={1}>
                     {tSeasonTargetLabel(lang, targetSpec)} (#{targetSpec.targetRank})
                   </Text>
@@ -12193,26 +12716,25 @@ function Home() {
           })}
         </ScrollView>
         <View style={{ padding: 16 }}>
-          <Btn ghost label={trText(lang, 'backToLeagues')} onPress={() => { setMsg(''); setPendingSelect(null); setG(EMPTY); }} />
+          <Btn ghost label={trText(lang, 'backToLeagues')} onPress={() => { setMsg(''); setPendingSelect(null); setShowExpectationsStep(false); setG(EMPTY); }} />
         </View>
 
-        <Modal visible={!!pendingSelect} transparent animationType="fade" onRequestClose={() => { setPendingSelect(null); setShowPendingSquad(false); }}>
-          <Pressable style={s.modalBg} onPress={() => { setPendingSelect(null); setShowPendingSquad(false); }}>
+        <Modal
+          visible={!!pendingSelect}
+          transparent
+          animationType="fade"
+          onRequestClose={() => { setPendingSelect(null); setShowPendingSquad(false); setShowExpectationsStep(false); }}
+        >
+          <Pressable style={s.modalBg} onPress={() => { setPendingSelect(null); setShowPendingSquad(false); setShowExpectationsStep(false); }}>
             {pendingSelect && (
               <Pressable style={[s.modalCard, { maxHeight: '86%' }]} onPress={() => {}}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 10 }}>
                   <TeamShield teamName={pendingSelect.name} size={50} leagueId={league.id} />
                   <View style={{ flex: 1 }}>
                     <Text style={[s.title, { fontSize: 19 }]} numberOfLines={1}>{pendingSelect.name}</Text>
-                    <Text style={s.dim}>{tLeagueName(lang, league)} • OVR {pendingSelect.rating}</Text>
-                    {(() => {
-                      const sp = computeTeamSeasonTarget(league, { name: pendingSelect.name, rating: pendingSelect.rating }, activeLeagueQuota);
-                      return (
-                        <Text style={[s.dim, { fontSize: 12, color: C.accent, marginTop: 2 }]}>
-                          {tSeasonTargetLabel(lang, sp)} (#{sp.targetRank})
-                        </Text>
-                      );
-                    })()}
+                    <Text style={s.dim} numberOfLines={1}>
+                      {tLeagueName(lang, league)} • {trText(lang, 'powerStarsLbl')} {ratingToStars(pendingSelect.rating)}★ • {trText(lang, 'fanStarsLbl')} {fanStarsForTeam(pendingSelect.name, pendingSelect.rating)}★
+                    </Text>
                   </View>
                 </View>
 
@@ -12237,13 +12759,30 @@ function Home() {
                   </View>
                 )}
 
+                {showExpectationsStep && (
+                  <View style={[s.card, { marginHorizontal: 0, marginBottom: 10, backgroundColor: C.bg, borderColor: C.sec }]}>
+                    <Text style={[s.title, { fontSize: 14, color: C.sec, marginBottom: 6 }]}>{trText(lang, 'boardExpectationsTitle')}</Text>
+                    {getDetailedBoardExpectations(league, { name: pendingSelect.name, rating: pendingSelect.rating }, activeLeagueQuota, lang).map((expLine, idx) => (
+                      <Text key={idx} style={[s.text, { fontSize: 13, marginBottom: 4 }]}>• {expLine}</Text>
+                    ))}
+                  </View>
+                )}
+
                 <Btn ghost label={showPendingSquad ? trText(lang, 'hideSquad') : trText(lang, 'showSquad')} onPress={() => setShowPendingSquad((v) => !v)} />
-                <Btn
-                  label={lang === 'tr' ? `${pendingSelect.name} ${trText(lang, 'startWithClub')}` : `${trText(lang, 'startWithClub')} ${pendingSelect.name}`}
-                  color={C.good}
-                  onPress={() => startGame(pendingSelect.leagueId, pendingSelect.index)}
-                />
-                <Btn ghost label={trText(lang, 'mainMenu')} onPress={() => { setPendingSelect(null); setShowPendingSquad(false); void goMainMenu(); }} />
+                {!showExpectationsStep ? (
+                  <Btn
+                    label={lang === 'tr' ? `${pendingSelect.name} ${trText(lang, 'startWithClub')}` : `${trText(lang, 'startWithClub')} ${pendingSelect.name}`}
+                    color={C.good}
+                    onPress={() => setShowExpectationsStep(true)}
+                  />
+                ) : (
+                  <Btn
+                    label={`${trText(lang, 'boardExpectationsTitle')} ✓`}
+                    color={C.good}
+                    onPress={() => startGame(pendingSelect.leagueId, pendingSelect.index)}
+                  />
+                )}
+                <Btn ghost label={trText(lang, 'mainMenu')} onPress={() => { setPendingSelect(null); setShowPendingSquad(false); setShowExpectationsStep(false); void goMainMenu(); }} />
               </Pressable>
             )}
           </Pressable>
@@ -12263,6 +12802,8 @@ function Home() {
   const winReqUsedMap = syncBoardRequestWindow(g, totalWeeks);
   const wkU = trText(lang, 'wkUnit');
   const mgrStars = computeManagerStars(g.profile);
+  const activeSeasonGrade: SeasonGrade = g.lastSeasonGrade || computeSeasonGrade(league, me, Math.max(1, buildTable(g.teams, g.matches).findIndex((r) => r.teamId === me.id) + 1), activeQuota, g.cup, g.euro, g.trust);
+  const canTakeSummerCourse = g.season > 1 && g.phase === 'summer' && g.profile.summerCourseSeason !== g.season;
 
   const trainingFacLvl = me.trainingFacilityLevel || 1;
   const stadiumFacLvl = me.stadiumLevel || 1;
@@ -13263,7 +13804,7 @@ function Home() {
               </View>
               <Text style={s.dim}>S{g.season} • {trText(lang, 'fixWeekShort')}{Math.min(g.week + 1, totalWeeks)}/{totalWeeks} • #{pos}</Text>
               <Text style={s.dim}>{fmt(me.budget)} • -{fmt(myWageBill)}/{wkU}</Text>
-              <Text style={s.dim}>{trText(lang, 'boardTrustLabel')} %{Math.round(g.trust)} • {starStr(mgrStars)} ({Math.round(g.profile.rep)})</Text>
+              <Text style={s.dim} numberOfLines={1}>{trText(lang, 'boardTrustLabel')} %{Math.round(g.trust)} • {starStr(mgrStars)} ({Math.round(g.profile.rep)})</Text>
               {(() => {
                 const liveTargetSpec = computeTeamSeasonTarget(league, { name: me.name, rating: me.rating }, activeQuota);
                 return (
@@ -13298,8 +13839,15 @@ function Home() {
               <View style={[s.card, { marginHorizontal: 0 }]}>
                 {finished ? (
                   <>
-                    <Text style={s.title}>S{g.season} • 🏆 {table[0]?.name || me.name}</Text>
+                    <Text style={s.title}>S{g.season} • {activeSeasonGrade} • 🏆 {table[0]?.name || me.name}</Text>
                     <Text style={[s.dim, { marginTop: 4 }]}>#{pos} ({exp}) • {g.profile.w}W {g.profile.d}D {g.profile.l}L</Text>
+                    {canTakeSummerCourse && (
+                      <Btn
+                        label={trText(lang, 'summerCourseBtn')}
+                        color={C.sec}
+                        onPress={() => applySummerCoachingCourse(activeSeasonGrade)}
+                      />
+                    )}
                     <Btn label={inRelZone ? `S${g.season}` : `${me.name} • S${g.season + 1}`} onPress={newSeason} />
                   </>
                 ) : inIntlBreak ? (
@@ -13315,6 +13863,18 @@ function Home() {
                     <Text style={[s.dim, { marginTop: 4, color: C.accent }]}>
                       {trText(lang, 'fixWeekShort')}{Math.min(g.week + 1, totalWeeks)}/{totalWeeks} • {fmt(me.budget)}
                     </Text>
+                    {canTakeSummerCourse && (
+                      <Btn
+                        label={trText(lang, 'summerCourseBtn')}
+                        color={C.sec}
+                        onPress={() => applySummerCoachingCourse(activeSeasonGrade)}
+                      />
+                    )}
+                    {g.season > 1 && !!g.profile.summerCourseLastResult && (
+                      <Text style={[s.dim, { marginTop: 6, color: C.good, fontWeight: '700' }]}>
+                        {g.profile.summerCourseLastResult}
+                      </Text>
+                    )}
                     <Btn label={trText(lang, 'advanceBreakBtn')} color={C.good} onPress={advanceBreakWeek} />
                   </>
                 ) : pendingEuro && euroOpp && g.euro ? (
@@ -13674,14 +14234,11 @@ function Home() {
                   <Text style={[s.dim, { marginTop: 8, fontSize: 12 }]}>
                     {tManagerTitle(lang, g.profile.rep)} • {starStr(mgrStars)} • {fmt(me.budget)}
                   </Text>
-                  {(() => {
-                    const boardTargetSpec = computeTeamSeasonTarget(league, { name: me.name, rating: me.rating }, activeQuota);
-                    return (
-                      <Text style={[s.text, { marginTop: 6, fontSize: 12, fontWeight: '700', color: C.good }]}>
-                        {tSeasonTargetLabel(lang, boardTargetSpec)} (#{boardTargetSpec.targetRank})
-                      </Text>
-                    );
-                  })()}
+                  {getDetailedBoardExpectations(league, { name: me.name, rating: me.rating }, activeQuota, lang).map((expLine, idx) => (
+                    <Text key={idx} style={[s.text, { marginTop: idx === 0 ? 6 : 2, fontSize: 12, fontWeight: '700', color: C.good }]}>
+                      • {expLine}
+                    </Text>
+                  ))}
                   <Text style={[s.dim, { marginTop: 6, fontSize: 12, color: C.text }]}>{trText(lang, 'boardRuleWindow')}</Text>
                   <Text style={[s.dim, { marginTop: 4, fontSize: 12 }]}>{trText(lang, 'boardRuleCriteria')}</Text>
                   <Text style={[s.dim, { marginTop: 4, fontSize: 12, color: C.good }]}>{trText(lang, 'boardRuleImpact')}</Text>
@@ -14078,7 +14635,7 @@ function Home() {
                       borderLeftWidth: 4,
                       borderLeftColor: item.compColor,
                     },
-                    isCurrent && { borderColor: C.good, backgroundColor: '#132238' },
+                    isCurrent && { borderColor: C.good, backgroundColor: C.card },
                   ]}
                 >
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
@@ -14146,11 +14703,18 @@ function Home() {
                     </Text>
                   ) : null}
                   <Text style={{ color: '#FACC15', fontSize: 16, fontWeight: '800', marginTop: 4 }}>
-                    {trText(lang, 'careerStarLevel')}: {starStr(mgrStars)} ({mgrStars.toFixed(1)}/5.0)
+                    {trText(lang, 'careerStarLevel')}: {starStr(mgrStars)} ({mgrStars.toFixed(1)}/5.0) • {activeSeasonGrade}
                   </Text>
                   <Text style={[s.dim, { marginTop: 4 }]}>
                     {Math.round(g.profile.rep)}/100 • %{winRate} • {g.profile.gf}:{g.profile.ga}
                   </Text>
+                  {canTakeSummerCourse && (
+                    <Btn
+                      label={trText(lang, 'summerCourseBtn')}
+                      color={C.sec}
+                      onPress={() => applySummerCoachingCourse(activeSeasonGrade)}
+                    />
+                  )}
                   <View style={s.statGrid}>
                     <View style={s.statBox}><Text style={s.statVal}>{g.profile.played}</Text><Text style={s.dim}>{trText(lang, 'statApps')}</Text></View>
                     <View style={s.statBox}><Text style={[s.statVal, { color: C.good }]}>{g.profile.w}</Text><Text style={s.dim}>W</Text></View>
@@ -14170,7 +14734,7 @@ function Home() {
                   g.profile.trophies.map((tr, i) => (
                     <View key={i} style={[s.card, { marginHorizontal: 0, marginBottom: 8, borderLeftWidth: 4, borderLeftColor: trophyColor(tr.kind) }]}>
                       <Text style={[s.text, { fontWeight: '800', color: trophyColor(tr.kind) }]}>🏆 {tr.title}</Text>
-                      <Text style={s.dim}>S{tr.season} • {tr.club}</Text>
+                      <Text style={s.dim}>S{tr.season} • {tr.club}{tr.grade ? ` • ${tr.grade}` : ''}</Text>
                     </View>
                   ))
                 )}
@@ -14191,7 +14755,7 @@ function Home() {
                           <Text style={[s.dim, { color: C.good, fontWeight: '700' }]}>{job.leagueName} • {job.country}</Text>
                           <Text style={s.title}>{job.teamName}</Text>
                           <Text style={s.dim}>
-                            OVR {job.rating} • {fmt(job.budget)} • {starStr(job.minStars)} • {job.cupNote}
+                            {trText(lang, 'powerStarsLbl')} {ratingToStars(job.rating)}★ • {fmt(job.budget)} • {starStr(job.minStars)} • {job.cupNote}
                           </Text>
                           {!!job.reasonTag && <Text style={[s.dim, { color: C.accent, fontSize: 11, marginTop: 2 }]}>{job.reasonTag}</Text>}
                         </View>
@@ -14225,55 +14789,3 @@ export default function App() {
     </SafeAreaProvider>
   );
 }
-
-const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: C.bg },
-  h1: { color: C.text, fontSize: 22, fontWeight: '700', padding: 16 },
-  hero: { backgroundColor: C.card, borderRadius: 16, padding: 18, marginHorizontal: 16, marginTop: 16, borderWidth: 1, borderColor: C.line },
-  heroTitle: { color: C.text, fontSize: 22, fontWeight: '800', marginBottom: 6 },
-  slotPill: { backgroundColor: C.line, color: C.accent, fontSize: 11, fontWeight: '800', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, overflow: 'hidden' },
-  header: { flexDirection: 'row', alignItems: 'flex-start', padding: 16, gap: 12 },
-  card: { backgroundColor: C.card, borderRadius: 12, padding: 14, marginHorizontal: 16, borderWidth: 1, borderColor: C.line },
-  title: { color: C.text, fontSize: 18, fontWeight: '700' },
-  text: { color: C.text, fontSize: 15 },
-  dim: { color: C.dim, fontSize: 13 },
-  btn: { backgroundColor: C.accent, borderRadius: 10, paddingVertical: 12, alignItems: 'center', marginTop: 10 },
-  btnGhost: { backgroundColor: 'transparent', borderWidth: 1, borderColor: C.line },
-  btnText: { color: '#0B1120', fontWeight: '700', fontSize: 15 },
-  bar: { height: 6, backgroundColor: C.line, borderRadius: 3, marginTop: 8, overflow: 'hidden' },
-  barFill: { height: 6, borderRadius: 3 },
-  statGrid: { flexDirection: 'row', justifyContent: 'space-between', gap: 8, marginTop: 6 },
-  statBox: { flex: 1, backgroundColor: C.bg, borderRadius: 10, paddingVertical: 10, alignItems: 'center', borderWidth: 1, borderColor: C.line },
-  statVal: { color: C.text, fontSize: 18, fontWeight: '800' },
-  tabWrap: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, marginTop: 16, marginBottom: 12 },
-  chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { borderWidth: 1, borderColor: C.line, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 7 },
-  chipOn: { backgroundColor: C.accent, borderColor: C.accent },
-  chipText: { color: C.text, fontSize: 13 },
-  chipTextOn: { color: '#0B1120', fontWeight: '700' },
-  searchBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: C.bg, borderWidth: 1, borderColor: C.line, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 6, marginBottom: 10 },
-  searchInput: { flex: 1, color: C.text, fontSize: 14, paddingVertical: 4 },
-  searchInputBox: { backgroundColor: C.bg, color: C.text, borderWidth: 1, borderColor: C.line, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14 },
-  row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, paddingHorizontal: 6, borderRadius: 8 },
-  prow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, paddingHorizontal: 6, gap: 8, borderBottomWidth: 1, borderBottomColor: C.line },
-  mini: { backgroundColor: C.accent, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6 },
-  miniGhost: { borderWidth: 1, borderColor: C.line, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6 },
-  miniText: { color: '#0B1120', fontWeight: '700', fontSize: 13 },
-  cellN: { width: 28, fontSize: 14 },
-  cellName: { flex: 1, fontSize: 14 },
-  cell: { width: 36, textAlign: 'right', fontSize: 14 },
-  pitch: { backgroundColor: C.pitch, borderRadius: 12, borderWidth: 1, borderColor: C.line, paddingVertical: 12, paddingHorizontal: 6, gap: 10, marginBottom: 4 },
-  pitchRow: { flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center' },
-  dot: { alignItems: 'center', maxWidth: 66 },
-  dotRating: { backgroundColor: C.accent, color: '#0B1120', fontWeight: '800', fontSize: 12, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 10, overflow: 'hidden' },
-  dotPos: { color: C.dim, fontSize: 9, fontWeight: '700', marginTop: 2 },
-  dotName: { color: C.text, fontSize: 11, fontWeight: '600' },
-  legendWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 10, paddingHorizontal: 4 },
-  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  legendDot: { width: 10, height: 10, borderRadius: 5 },
-  modalBg: { flex: 1, backgroundColor: 'rgba(0,0,0,0.72)', justifyContent: 'center', padding: 18 },
-  modalCard: { backgroundColor: C.card, borderRadius: 16, padding: 18, borderWidth: 1, borderColor: C.line },
-  ratingBadge: { backgroundColor: C.accent, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 6, alignItems: 'center' },
-  ratingBadgeVal: { color: '#0B1120', fontSize: 22, fontWeight: '800' },
-  ratingBadgeLbl: { color: '#0B1120', fontSize: 10, fontWeight: '700' },
-});
