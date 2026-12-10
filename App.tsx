@@ -629,9 +629,9 @@ type Team = {
 
 type MatchEvent = {
   minute: number; team: 'home' | 'away'; player: string; pid: string;
-  kind: 'goal' | 'yellow' | 'red' | 'miss' | 'sub' | 'attack';
+  kind: 'goal' | 'own_goal' | 'var_cancel' | 'yellow' | 'red' | 'miss' | 'sub' | 'attack';
   assist?: string; assistId?: string;
-  detail?: 'direct' | 'second_yellow' | 'header' | 'set_piece' | 'cut_inside' | 'penalty';
+  detail?: 'direct' | 'second_yellow' | 'header' | 'set_piece' | 'cut_inside' | 'penalty' | 'var_goal' | 'var_penalty' | 'var_no_penalty';
   commentary?: string;
 };
 type Match = {
@@ -1227,13 +1227,12 @@ const DEFENSE_AGGRESSION_LABELS: Record<LangCode, Record<DefenseAggression, stri
   ru: { Yumuşak: 'Мягкая', Orta: 'Средняя', Sert: 'Жёсткая' },
   uk: { Yumuşak: 'Мʼяка', Orta: 'Середня', Sert: 'Жорстка' },
   pl: { Yumuşak: 'Miękka', Orta: 'Średnia', Sert: 'Twarda' },
-  el: { Yumuşak: 'Ήπια', Orta: 'Μέτρια', Yüksek: 'Σκληρή' } as any,
+  el: { Yumuşak: 'Ήπια', Orta: 'Μέτρια', Sert: 'Σκληρή' },
   sr: { Yumuşak: 'Blaga', Orta: 'Srednja', Sert: 'Oštra' },
   cs: { Yumuşak: 'Mírná', Orta: 'Střední', Sert: 'Tvrdá' },
   ro: { Yumuşak: 'Moale', Orta: 'Medie', Sert: 'Dură' },
   ar_ma: { Yumuşak: 'ناعم', Orta: 'متوسط', Sert: 'قوي' },
 };
-DEFENSE_AGGRESSION_LABELS.el = { Yumuşak: 'Ήπια', Orta: 'Μέτρια', Sert: 'Σκληρή' };
 
 const COUNTRY_NAMES_BY_LANG: Partial<Record<LangCode, Record<string, string>>> = {
   en: {
@@ -2625,7 +2624,7 @@ const PARTIAL_UI: Record<LangCode, Partial<UiDict>> = {
     boardRuleImpact: 'Impacto: Resultados, troféus e transferências alteram a confiança; instalações dão +2/+3.',
     boardAcadCard: 'Melhorar Academia', boardAcadDesc: 'Melhora a captação e o teto de potencial. Aprovação: +2 confiança.',
     boardTrainCard: 'Melhorar Treino', boardTrainDesc: 'Aumenta a evolução semanal em +6% por nível. Aprovação: +2 confiança.',
-    boardStadCard: 'Ampliar Estádio', boardStadDesc: 'Adiciona +0.35 M€/sem por nível (Nv 3+ exige 58+ reputação). Aprobación: +3 confiança.',
+    boardStadCard: 'Ampliar Estádio', boardStadDesc: 'Adiciona +0.35 M€/sem por nível (Nv 3+ exige 58+ reputação). Aprovação: +3 confiança.',
     boardBudgetCard: 'Pedir Orçamento', boardBudgetDesc: 'Injeta +6.0 M€ (ou +12.0 M€ com alta rep/confiança). Aprovação custa -2 confiança.',
     boardUsed: 'Usado Nesta Janela', boardMax: 'Máximo (5/5)', boardBudgetBtn: 'Pedir Orçamento',
     boardApprovedLvl: 'Pedido aprovado! Novo nível: {lvl}', boardBudgetAdded: 'Orçamento aprovado! +{amt} adicionados.',
@@ -4933,8 +4932,8 @@ function getTeamShortCode(teamName: string): string {
 function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?: number; leagueId?: string }) {
   const theme = getTeamTheme(teamName, leagueId);
   const code = getTeamShortCode(teamName);
-  const w = Math.max(32, Math.round(size * 1.12));
-  const h = Math.round(w * 1.12);
+  const w = Math.max(36, Math.round(size * 1.18));
+  const h = Math.round(w * 1.14);
 
   if (theme.styleId === 'c64_real_club_crest') {
     const realSpec = getRealClubCrest(teamName);
@@ -5192,7 +5191,7 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
             <View style={{ position: 'absolute', width: w * 1.8, height: Math.max(6, Math.round(h * 0.24)), backgroundColor: theme.secondary, transform: [{ rotate: '-35deg' }] }} />
           )}
           <View style={{ transform: isDiamond ? [{ rotate: '-45deg' }] : undefined }}>
-            <Text numberOfLines={1} style={{ color: div2CodeColor, fontSize: code.length >= 4 ? Math.max(7.5, Math.round(w * 0.185)) : Math.max(8.5, Math.round(w * 0.225)), fontWeight: '900', letterSpacing: 0.4, textShadowColor: div2Shadow, textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2.2 }}>{code}</Text>
+            <Text numberOfLines={1} style={{ color: div2CodeColor, fontSize: code.length >= 4 ? Math.max(8, Math.round(w * 0.19)) : Math.max(9, Math.round(w * 0.23)), fontWeight: '900', letterSpacing: 0.4, textShadowColor: div2Shadow, textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2.2 }}>{code}</Text>
           </View>
         </View>
       </View>
@@ -5202,8 +5201,8 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
   if (theme.styleId === 'c52_eve_crest') {
     const d = w;
     const ringBorder = Math.max(3.5, Math.round(d * 0.11));
-    const towerW = Math.max(10, Math.round(d * 0.34));
-    const towerH = Math.max(14, Math.round(d * 0.46));
+    const towerW = Math.max(12, Math.round(d * 0.38));
+    const towerH = Math.max(15, Math.round(d * 0.48));
     const crownH = Math.max(3, Math.round(towerH * 0.22));
     return (
       <View style={{ width: Math.round(w * 1.15), height: h, alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
@@ -5214,8 +5213,8 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
               <View style={{ width: Math.max(2, Math.round(towerW * 0.22)), height: '100%', backgroundColor: '#FFFFFF' }} />
               <View style={{ width: Math.max(2, Math.round(towerW * 0.22)), height: '100%', backgroundColor: '#FFFFFF' }} />
             </View>
-            <View style={{ flex: 1, width: '78%', backgroundColor: '#FFFFFF', borderBottomLeftRadius: 2, borderBottomRightRadius: 2, alignItems: 'center', justifyContent: 'center' }}>
-              <Text numberOfLines={1} style={{ color: '#003399', fontSize: Math.max(6.5, Math.round(d * 0.13)), fontWeight: '900', letterSpacing: 0.2 }}>{code}</Text>
+            <View style={{ flex: 1, width: '86%', backgroundColor: '#FFFFFF', borderBottomLeftRadius: 2, borderBottomRightRadius: 2, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 1 }}>
+              <Text numberOfLines={1} style={{ color: '#003399', fontSize: Math.max(7.5, Math.round(d * 0.145)), fontWeight: '900', letterSpacing: 0.2 }}>{code}</Text>
             </View>
           </View>
         </View>
@@ -5251,7 +5250,7 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
       <View style={{ width: Math.round(w * 1.15), height: h, alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
         <View style={{ width: w, height: h, borderRadius: Math.round(w * 0.22), backgroundColor: '#0B1120', borderWidth: 1.5, borderColor: '#77C5E8', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 2, overflow: 'hidden', shadowColor: '#000000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.4, shadowRadius: 3, elevation: 3 }}>
           <View style={{ width: '94%', height: ribbonH, backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: '#DC2626', borderRadius: 999, alignItems: 'center', justifyContent: 'center' }}>
-            <Text numberOfLines={1} style={{ color: '#141416', fontSize: Math.max(6.5, Math.round(w * 0.14)), fontWeight: '900', letterSpacing: 0.4 }}>{code}</Text>
+            <Text numberOfLines={1} style={{ color: '#141416', fontSize: Math.max(7, Math.round(w * 0.145)), fontWeight: '900', letterSpacing: 0.4 }}>{code}</Text>
           </View>
           <View style={{ alignItems: 'center', justifyContent: 'center', flex: 1 }}>
             <View style={{ flexDirection: 'row', gap: 2, height: towerBarH, alignItems: 'flex-end' }}>
@@ -5300,7 +5299,7 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
       <View style={{ width: Math.round(w * 1.15), height: h, alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
         <View style={{ width: d, height: d, borderRadius: Math.round(d * 0.5), backgroundColor: '#FFFFFF', borderWidth: outerRing, borderColor: '#0057B8', padding: whiteRing, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', shadowColor: '#000000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.4, shadowRadius: 3, elevation: 3 }}>
           <View style={{ flex: 1, width: '100%', borderRadius: Math.round(d * 0.5), backgroundColor: '#0057B8', alignItems: 'center', justifyContent: 'center', gap: 2, paddingVertical: Math.max(2, Math.round(d * 0.04)) }}>
-            <Text numberOfLines={1} style={{ color: '#FFFFFF', fontSize: Math.max(6.5, Math.round(d * 0.13)), fontWeight: '900', letterSpacing: 0.3 }}>{code}</Text>
+            <Text numberOfLines={1} style={{ color: '#FFFFFF', fontSize: Math.max(7, Math.round(d * 0.14)), fontWeight: '900', letterSpacing: 0.3 }}>{code}</Text>
             <View style={{ width: gullW, height: Math.max(6, Math.round(d * 0.18)), alignItems: 'center', justifyContent: 'center' }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', width: '100%' }}>
                 <View style={{ flex: 1, height: 2.5, backgroundColor: '#FFFFFF', borderRadius: 2, transform: [{ rotate: '-10deg' }] }} />
@@ -5464,7 +5463,7 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
             <View style={{ position: 'absolute', top: 0, left: 0, right: 0, height: Math.max(7, Math.round(h * 0.3)), backgroundColor: theme.secondary }} />
           )}
           <View style={{ transform: variant === 5 ? [{ rotate: '-45deg' }] : undefined }}>
-            <Text numberOfLines={1} style={{ color: worldCodeColor, fontSize: code.length >= 4 ? Math.max(7.5, Math.round(w * 0.185)) : Math.max(8.5, Math.round(w * 0.225)), fontWeight: '900', letterSpacing: 0.4, textShadowColor: worldShadow, textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2.2 }}>{code}</Text>
+            <Text numberOfLines={1} style={{ color: worldCodeColor, fontSize: code.length >= 4 ? Math.max(8, Math.round(w * 0.19)) : Math.max(9, Math.round(w * 0.23)), fontWeight: '900', letterSpacing: 0.4, textShadowColor: worldShadow, textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2.2 }}>{code}</Text>
           </View>
         </View>
       </View>
@@ -5590,7 +5589,7 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
         {renderShapePattern()}
         <View style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '38%', backgroundColor: 'rgba(255,255,255,0.14)' }} />
         <View style={{ transform: isDiamond ? [{ rotate: '-45deg' }] : undefined }}>
-          <Text numberOfLines={1} style={{ color: defaultCodeColor, fontSize: code.length >= 4 ? Math.max(7.5, Math.round(w * 0.19)) : code.length === 3 ? Math.max(8.5, Math.round(w * 0.23)) : Math.max(10, Math.round(w * 0.28)), fontWeight: '900', letterSpacing: 0.4, textShadowColor: defaultShadow, textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2.2 }}>{code}</Text>
+          <Text numberOfLines={1} style={{ color: defaultCodeColor, fontSize: code.length >= 4 ? Math.max(8, Math.round(w * 0.195)) : code.length === 3 ? Math.max(9, Math.round(w * 0.235)) : Math.max(10.5, Math.round(w * 0.28)), fontWeight: '900', letterSpacing: 0.4, textShadowColor: defaultShadow, textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2.2 }}>{code}</Text>
         </View>
       </View>
     </View>
@@ -8434,10 +8433,10 @@ function StandingsTable({
   const effectivePtsColor = ptsColor || C.text;
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-      <View style={{ minWidth: 500 }}>
-        <View style={[s.row, { borderBottomWidth: 1, borderBottomColor: C.line, paddingVertical: 7, backgroundColor: C.bg }]}>
+      <View style={{ minWidth: 520 }}>
+        <View style={[s.row, { borderBottomWidth: 1, borderBottomColor: C.line, paddingVertical: 8, backgroundColor: C.bg }]}>
           <Text style={[s.cellN, { color: C.dim, fontSize: 11, fontWeight: '800', width: 26 }]}>#</Text>
-          <Text style={{ color: C.dim, flex: 1, fontSize: 11, fontWeight: '800', minWidth: 150 }}>Takım</Text>
+          <Text style={{ color: C.dim, flex: 1, fontSize: 11, fontWeight: '800', minWidth: 165 }}>Takım</Text>
           <Text style={{ color: C.dim, width: 28, textAlign: 'center', fontSize: 11, fontWeight: '800' }}>O</Text>
           <Text style={{ color: C.dim, width: 28, textAlign: 'center', fontSize: 11, fontWeight: '800' }}>G</Text>
           <Text style={{ color: C.dim, width: 28, textAlign: 'center', fontSize: 11, fontWeight: '800' }}>B</Text>
@@ -8457,7 +8456,7 @@ function StandingsTable({
               key={r.teamId}
               style={[
                 s.row,
-                { borderBottomColor: C.line },
+                { borderBottomColor: C.line, minHeight: 42, paddingVertical: 7 },
                 isMe && { backgroundColor: C.highlightRow },
                 { borderLeftWidth: 3, borderLeftColor: zc || 'transparent', paddingLeft: 6 },
               ]}
@@ -8466,9 +8465,11 @@ function StandingsTable({
               <Pressable
                 disabled={!onSelectTeam}
                 onPress={() => onSelectTeam && onSelectTeam(r.teamId)}
-                style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 7, marginRight: 6, minWidth: 150 }}
+                style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, marginRight: 6, minWidth: 165 }}
               >
-                <TeamShield teamName={r.name} size={24} leagueId={leagueId} />
+                <View style={{ flexShrink: 0, overflow: 'visible' }}>
+                  <TeamShield teamName={r.name} size={30} leagueId={leagueId} />
+                </View>
                 <Text style={{ color: C.text, flex: 1, fontSize: 13, fontWeight: isMe ? '800' : '600' }} numberOfLines={1}>
                   {r.name}
                 </Text>
@@ -10140,7 +10141,7 @@ function advanceMinute(
   const aAgg = iAmHome ? oppAggMod : myAggMod;
 
   const hPwr = livePower(hXI, energy, hForm, hSp, hBonus, iAmHome ? myFallbackRating : oppFallbackRating, iAmHome ? myAggression : oppAggression);
-  const aPwr = livePower(aXI, energy, aForm, aSp, aBonus, iAmHome ? oppFallbackRating : myFallbackRating, iAmHome ? oppAggression : myAggression);
+  const aPwr = livePower(aXI, energy, aForm, aSp, aBonus, iAmHome ? oppFallbackRating : myFallbackRating, iAmHome ? oppAggression : oppAggression);
 
   const phys = physicalDuelFactor(hXI, aXI, hSt, aSt);
   const diff = (hPwr - aPwr) / 12;
@@ -10181,7 +10182,6 @@ function advanceMinute(
   const refPenFactor = referee ? (referee.penRate / 0.26) : 1.0;
 
   if (Math.random() < clamp(lh / 90, 0.001, 0.14)) {
-    hg += 1;
     stats.shotsHome += 1;
     stats.onTargetHome += 1;
     attackBarHome = clamp(attackBarHome + 16, 12, 88);
@@ -10190,16 +10190,44 @@ function advanceMinute(
       const isPen = Math.random() < clamp(0.08 * refPenFactor * aAgg.penMult, 0.03, 0.24);
       const { scorer, goalKind } = pickScorerWithOrderedSetPiece(hXI, aerialEdge(hXI, aXI, hSt), hSt, hSp, isPen);
       const a = pickAssisterWithOrderedCorner(hXI, scorer.id, goalKind, hSp);
-      ensureShot(scorer.id);
-      shotLog[scorer.id].shots += 1;
-      shotLog[scorer.id].onTarget += 1;
-      shotLog[scorer.id].goals += 1;
-      if (a) { ensureShot(a.id); shotLog[a.id].assists += 1; }
-      newEvents.push(formatGoalEvent(nextMin, 'home', '', scorer, goalKind, a));
+      if (Math.random() < 0.15) {
+        const varApproved = Math.random() < 0.55;
+        if (varApproved) {
+          hg += 1;
+          ensureShot(scorer.id);
+          shotLog[scorer.id].shots += 1;
+          shotLog[scorer.id].onTarget += 1;
+          shotLog[scorer.id].goals += 1;
+          if (a) { ensureShot(a.id); shotLog[a.id].assists += 1; }
+          const ev = formatGoalEvent(nextMin, 'home', '', scorer, goalKind, a);
+          newEvents.push({
+            ...ev,
+            detail: isPen ? 'var_penalty' : 'var_goal',
+            commentary: `🖥️ VAR İNCELEMESİ: ${isPen ? 'Penaltı kararı VAR tarafından ONANDI!' : 'Gol VAR tarafından ONANDI!'} ${ev.commentary}`,
+          });
+        } else {
+          newEvents.push({
+            minute: nextMin,
+            team: 'home',
+            player: scorer.name,
+            pid: scorer.id,
+            kind: 'var_cancel',
+            detail: isPen ? 'var_no_penalty' : 'var_goal',
+            commentary: `🖥️ VAR İNCELEMESİ: ${isPen ? 'Penaltı VAR kararıyla İPTAL EDİLDİ!' : `${scorer.name}'ın golü VAR incelemesi sonrası İPTAL EDİLDİ!`}`,
+          });
+        }
+      } else {
+        hg += 1;
+        ensureShot(scorer.id);
+        shotLog[scorer.id].shots += 1;
+        shotLog[scorer.id].onTarget += 1;
+        shotLog[scorer.id].goals += 1;
+        if (a) { ensureShot(a.id); shotLog[a.id].assists += 1; }
+        newEvents.push(formatGoalEvent(nextMin, 'home', '', scorer, goalKind, a));
+      }
     }
   }
   if (Math.random() < clamp(la / 90, 0.001, 0.14)) {
-    ag += 1;
     stats.shotsAway += 1;
     stats.onTargetAway += 1;
     attackBarHome = clamp(attackBarHome - 16, 12, 88);
@@ -10208,12 +10236,41 @@ function advanceMinute(
       const isPen = Math.random() < clamp(0.08 * refPenFactor * hAgg.penMult, 0.03, 0.24);
       const { scorer, goalKind } = pickScorerWithOrderedSetPiece(aXI, aerialEdge(aXI, hXI, aSt), aSt, aSp, isPen);
       const a = pickAssisterWithOrderedCorner(aXI, scorer.id, goalKind, aSp);
-      ensureShot(scorer.id);
-      shotLog[scorer.id].shots += 1;
-      shotLog[scorer.id].onTarget += 1;
-      shotLog[scorer.id].goals += 1;
-      if (a) { ensureShot(a.id); shotLog[a.id].assists += 1; }
-      newEvents.push(formatGoalEvent(nextMin, 'away', '', scorer, goalKind, a));
+      if (Math.random() < 0.15) {
+        const varApproved = Math.random() < 0.55;
+        if (varApproved) {
+          ag += 1;
+          ensureShot(scorer.id);
+          shotLog[scorer.id].shots += 1;
+          shotLog[scorer.id].onTarget += 1;
+          shotLog[scorer.id].goals += 1;
+          if (a) { ensureShot(a.id); shotLog[a.id].assists += 1; }
+          const ev = formatGoalEvent(nextMin, 'away', '', scorer, goalKind, a);
+          newEvents.push({
+            ...ev,
+            detail: isPen ? 'var_penalty' : 'var_goal',
+            commentary: `🖥️ VAR İNCELEMESİ: ${isPen ? 'Penaltı kararı VAR tarafından ONANDI!' : 'Gol VAR tarafından ONANDI!'} ${ev.commentary}`,
+          });
+        } else {
+          newEvents.push({
+            minute: nextMin,
+            team: 'away',
+            player: scorer.name,
+            pid: scorer.id,
+            kind: 'var_cancel',
+            detail: isPen ? 'var_no_penalty' : 'var_goal',
+            commentary: `🖥️ VAR İNCELEMESİ: ${isPen ? 'Penaltı VAR kararıyla İPTAL EDİLDİ!' : `${scorer.name}'ın golü VAR incelemesi sonrası İPTAL EDİLDİ!`}`,
+          });
+        }
+      } else {
+        ag += 1;
+        ensureShot(scorer.id);
+        shotLog[scorer.id].shots += 1;
+        shotLog[scorer.id].onTarget += 1;
+        shotLog[scorer.id].goals += 1;
+        if (a) { ensureShot(a.id); shotLog[a.id].assists += 1; }
+        newEvents.push(formatGoalEvent(nextMin, 'away', '', scorer, goalKind, a));
+      }
     }
   }
 
@@ -10450,7 +10507,11 @@ function Live({ session, lang = 'tr', onComplete }: { session: LiveSession; lang
           form: 7, morale: 80, inj: 0, val: 10, goals: 0, assists: 0, apps: 0, euGoals: 0, euAssists: 0, euApps: 0,
           cupGoals: 0, cupAssists: 0, cupApps: 0, cGoals: 0, cAssists: 0, cApps: 0, wage: 0.1, contract: 2, yellows: 0, reds: 0, susp: 0,
         } as Player);
-        return { ...ev, commentary: buildGoalCommentary(sideTeamName, scorerPl, (ev.detail as GoalKind) || 'normal', assistPl) };
+        const baseComm = buildGoalCommentary(sideTeamName, scorerPl, (ev.detail as GoalKind) || 'normal', assistPl);
+        const finalComm = ev.detail === 'var_goal' || ev.detail === 'var_penalty'
+          ? `🖥️ VAR İNCELEMESİ: ${ev.detail === 'var_penalty' ? 'Penaltı kararı VAR tarafından ONANDI!' : 'Gol VAR tarafından ONANDI!'} ${baseComm}`
+          : baseComm;
+        return { ...ev, commentary: finalComm };
       }
       if (ev.kind === 'attack') {
         const stSide = ev.team === (iAmHome ? 'home' : 'away') ? myStyle : oppTeam.style;
@@ -10529,6 +10590,7 @@ function Live({ session, lang = 'tr', onComplete }: { session: LiveSession; lang
     if (e.commentary) return e.commentary;
     const side = e.team === 'home' ? homeName : awayName;
     if (e.kind === 'goal') return `${side} — GOL! ${e.player}${e.assist ? ` (${e.assist})` : ''}`;
+    if (e.kind === 'var_cancel') return `🖥️ VAR İPTAL: ${e.player} (${side})`;
     if (e.kind === 'red') return `🟥 KIRMIZI KART: ${e.player} (${side})`;
     if (e.kind === 'yellow') return `🟨 SARI KART: ${e.player} (${side})`;
     if (e.kind === 'sub') return `⇄ ${e.player} (${side})`;
@@ -10735,6 +10797,7 @@ function Live({ session, lang = 'tr', onComplete }: { session: LiveSession; lang
                 style={[
                   s.cellName,
                   e.kind === 'goal' ? { color: C.good, fontWeight: '800' }
+                  : e.kind === 'var_cancel' ? { color: C.warn, fontWeight: '800' }
                   : e.kind === 'red' ? { color: C.red, fontWeight: '800' }
                   : e.kind === 'yellow' ? { color: C.sec }
                   : e.kind === 'miss' ? { color: C.warn }
@@ -10904,11 +10967,13 @@ function Home() {
 
   const saveToSlot = async (slot: number, gameData: Game) => {
     if (slot < 0 || slot >= SLOT_COUNT || !gameData.teamId || !gameData.teams.length) return;
-    const data = slimGame(gameData);
+    const stamped: Game = { ...gameData, savedAt: gameData.savedAt || Date.now() };
+    const data = slimGame(stamped);
     try {
       await AsyncStorage.setItem(SLOT_KEYS[slot], JSON.stringify(data));
-      const summary = summarizeGame(slot, data);
+      const summary = summarizeGame(slot, stamped);
       setActiveSlot(slot);
+      latestSlotRef.current = slot;
       setSlots((prev) => prev.map((x, i) => (i === slot ? summary : x)));
     } catch (e) {}
   };
@@ -10918,7 +10983,9 @@ function Home() {
     const targetSlot =
       typeof preferredSlot === 'number' && preferredSlot >= 0 && preferredSlot < SLOT_COUNT
         ? preferredSlot
-        : 0;
+        : (typeof latestSlotRef.current === 'number' && latestSlotRef.current >= 0 && latestSlotRef.current < SLOT_COUNT
+          ? latestSlotRef.current
+          : 0);
     await saveToSlot(targetSlot, gameData);
   };
 
@@ -11026,7 +11093,7 @@ function Home() {
         const curSlot = latestSlotRef.current;
         const curGame = latestGameRef.current;
         if (curSlot !== null && curGame.teamId) {
-          void saveToSlot(curSlot, curGame);
+          void saveToSlot(curSlot, { ...curGame, savedAt: Date.now() });
         }
       } else if (nextAppState === 'active') {
         void refreshAllSlotSummaries();
@@ -11037,7 +11104,7 @@ function Home() {
       const curSlot = latestSlotRef.current;
       const curGame = latestGameRef.current;
       if (curSlot !== null && curGame.teamId) {
-        void saveToSlot(curSlot, curGame);
+        void saveToSlot(curSlot, { ...curGame, savedAt: Date.now() });
       }
     };
   }, []);
@@ -11112,6 +11179,7 @@ function Home() {
     setPendingExpectationsTeam(null);
     setShowPendingSquad(false);
     setActiveSlot(slot);
+    latestSlotRef.current = slot;
     setG(EMPTY);
     setLive(null);
     setQueuedLive(null);
@@ -11149,6 +11217,7 @@ function Home() {
         setCareerIdentity(restored.profile.identity);
       }
       setActiveSlot(slot);
+      latestSlotRef.current = slot;
       setG(restored);
       setLive(null);
       setQueuedLive(null);
@@ -11181,7 +11250,7 @@ function Home() {
 
   const goMainMenu = async () => {
     if (activeSlot !== null && g.teamId) {
-      await saveToSlot(activeSlot, g);
+      await saveToSlot(activeSlot, { ...g, savedAt: Date.now() });
     }
     await refreshAllSlotSummaries();
     setPendingSelect(null);
@@ -11204,7 +11273,7 @@ function Home() {
   const manualSave = async () => {
     const targetSlot = activeSlot ?? 0;
     if (!g.teamId) return;
-    await saveToSlot(targetSlot, g);
+    await saveToSlot(targetSlot, { ...g, savedAt: Date.now() });
     setSaveToast(`${trText(lang, 'slotWord')} ${targetSlot + 1} ✓`);
     setTimeout(() => setSaveToast(''), 1800);
   };
@@ -11343,6 +11412,7 @@ function Home() {
       freshGame.news = [...oppMoves, ...freshGame.news].slice(0, 60);
 
       setActiveSlot(targetSlot);
+      latestSlotRef.current = targetSlot;
       setG(freshGame);
       setAllVisibleLimit(120);
       setTab('anasayfa');
@@ -11370,10 +11440,17 @@ function Home() {
   };
 
   const updateMe = (patch: Partial<Team>) =>
-    setG((prev) => ({
-      ...prev,
-      teams: prev.teams.map((x) => (x.id === prev.teamId ? { ...x, ...patch } : x)),
-    }));
+    setG((prev) => {
+      const next = {
+        ...prev,
+        savedAt: Date.now(),
+        teams: prev.teams.map((x) => (x.id === prev.teamId ? { ...x, ...patch } : x)),
+      };
+      if (latestSlotRef.current !== null && next.teamId) {
+        void saveToSlot(latestSlotRef.current, next);
+      }
+      return next;
+    });
 
   const applyAgreedFutureTransfers = (
     currentGame: Game,
@@ -11463,6 +11540,7 @@ function Home() {
         phase: 'season',
         breakWeeks: 0,
         news: [...step.news, ...prev.news].slice(0, 60),
+        savedAt: Date.now(),
       };
       if (activeSlot !== null) {
         void saveToSlot(activeSlot, nextGame);
@@ -11549,6 +11627,7 @@ function Home() {
         usedBoardRequestsWindow: nextWinKey,
         usedBoardRequests: nextWinKey !== prevWinKey ? {} : (prev.usedBoardRequests || {}),
         news: [...news.reverse(), ...prev.news].slice(0, 60),
+        savedAt: Date.now(),
       };
 
       const applied = applyAgreedFutureTransfers(baseNext, isSummer ? 'summer' : 'winter');
@@ -11586,6 +11665,7 @@ function Home() {
       ...g,
       profile: nextProfile,
       news: [campLog, ...g.news].slice(0, 60),
+      savedAt: Date.now(),
     };
     setG(nextGame);
     setMsg(campLog);
@@ -11955,6 +12035,7 @@ function Home() {
       jobOffers: nextOver ? generateJobOffers(nextProfile, currentLeagueObj.id, myTeam.name, 2, g.leagueQuotas, true, 0, lang) : g.jobOffers,
       euro: { ...eu, rivals: nextRivals, leagueMatches: nextLeague, knockout: nextKo, eliminated, champion },
       news: [...news.reverse(), ...g.news].slice(0, 60),
+      savedAt: Date.now(),
     };
     setG(nextGameState);
     setTab('anasayfa');
@@ -12090,6 +12171,7 @@ function Home() {
       jobOffers: nextOver ? generateJobOffers(nextProfile, currentLeagueObj.id, myTeam.name, 2, g.leagueQuotas, true, 0, lang) : g.jobOffers,
       cup: { ...cup, matches: nextMatches, extraTeams: nextExtra, usedOppIds: nextUsed, eliminated, champion },
       news: [...news.reverse(), ...g.news].slice(0, 60),
+      savedAt: Date.now(),
     };
     setG(nextGameState);
     setTab('anasayfa');
@@ -12348,6 +12430,7 @@ function Home() {
       usedBoardRequests: nextWinKey !== prevWinKey ? {} : (g.usedBoardRequests || {}),
       overReason: over ? 'trust' : g.overReason,
       news: [...news.reverse(), ...g.news].slice(0, 60),
+      savedAt: Date.now(),
     };
 
     const oppMoves = simulateOpponentTransfers(baseState);
@@ -12420,6 +12503,7 @@ function Home() {
         overReason: 'relegated',
         jobOffers: rescueJobs,
         news: [`${meCurrent.name} — ${targetEval.summary}`, ...g.news].slice(0, 60),
+        savedAt: Date.now(),
       };
       setG(relegatedGame);
       if (activeSlot !== null) void saveToSlot(activeSlot, relegatedGame);
@@ -12734,6 +12818,7 @@ function Home() {
       freeAgents: mergedFreeAgents, coachMarket: genCoachMarket(),
       history: [`S${g.season} (${myNextTeam.name}): #${posMe} • ${targetEval.summary} • 🏆 ${table[0]?.name || myNextTeam.name}`, ...g.history],
       news: [...seasonNews, ...g.news].slice(0, 60),
+      savedAt: Date.now(),
     };
 
     const oppMoves = simulateOpponentTransfers(baseNewSeason, 4);
@@ -12819,7 +12904,7 @@ function Home() {
     };
     const trustImpact = player.rating >= meNow.rating + 3 ? 2 : agreedFee > meNow.budget * 0.6 ? -2 : 1;
     const nextTrust = clamp(g.trust + trustImpact, 0, 100);
-    setG({
+    const nextGame: Game = {
       ...g,
       trust: nextTrust,
       over: nextTrust <= 0,
@@ -12833,7 +12918,10 @@ function Home() {
         }),
         ...g.news,
       ].slice(0, 60),
-    });
+      savedAt: Date.now(),
+    };
+    setG(nextGame);
+    if (activeSlot !== null) void saveToSlot(activeSlot, nextGame);
     setOfferModal(null);
   };
 
@@ -13305,11 +13393,11 @@ function Home() {
       const check = evaluateBoardApproval('academy', academyUpgradeCost);
       if (!check.approved) {
         const nextTrust = clamp(g.trust - 3, 0, 100);
-        setG({ ...g, trust: nextTrust, over: nextTrust <= 0, overReason: nextTrust <= 0 ? 'trust' : g.overReason, usedBoardRequestsWindow: winKey, usedBoardRequests: nextUsed });
+        setG({ ...g, trust: nextTrust, over: nextTrust <= 0, overReason: nextTrust <= 0 ? 'trust' : g.overReason, usedBoardRequestsWindow: winKey, usedBoardRequests: nextUsed, savedAt: Date.now() });
         setMsg(check.reason); return;
       }
       const nextLvl = g.academy.level + 1;
-      setG({ ...g, academy: { ...g.academy, level: nextLvl }, teams: g.teams.map((x) => (x.id === me.id ? { ...x, budget: +(x.budget - academyUpgradeCost).toFixed(1) } : x)), trust: clamp(g.trust + 2, 0, 100), usedBoardRequestsWindow: winKey, usedBoardRequests: nextUsed });
+      setG({ ...g, academy: { ...g.academy, level: nextLvl }, teams: g.teams.map((x) => (x.id === me.id ? { ...x, budget: +(x.budget - academyUpgradeCost).toFixed(1) } : x)), trust: clamp(g.trust + 2, 0, 100), usedBoardRequestsWindow: winKey, usedBoardRequests: nextUsed, savedAt: Date.now() });
       setMsg(trText(lang, 'boardApprovedLvl', { lvl: nextLvl })); return;
     }
 
@@ -13318,11 +13406,11 @@ function Home() {
       const check = evaluateBoardApproval('training', trainingUpgradeCost);
       if (!check.approved) {
         const nextTrust = clamp(g.trust - 3, 0, 100);
-        setG({ ...g, trust: nextTrust, over: nextTrust <= 0, overReason: nextTrust <= 0 ? 'trust' : g.overReason, usedBoardRequestsWindow: winKey, usedBoardRequests: nextUsed });
+        setG({ ...g, trust: nextTrust, over: nextTrust <= 0, overReason: nextTrust <= 0 ? 'trust' : g.overReason, usedBoardRequestsWindow: winKey, usedBoardRequests: nextUsed, savedAt: Date.now() });
         setMsg(check.reason); return;
       }
       const nextLvl = trainingFacLvl + 1;
-      setG({ ...g, teams: g.teams.map((x) => (x.id === me.id ? { ...x, trainingFacilityLevel: nextLvl, budget: +(x.budget - trainingUpgradeCost).toFixed(1) } : x)), trust: clamp(g.trust + 2, 0, 100), usedBoardRequestsWindow: winKey, usedBoardRequests: nextUsed });
+      setG({ ...g, teams: g.teams.map((x) => (x.id === me.id ? { ...x, trainingFacilityLevel: nextLvl, budget: +(x.budget - trainingUpgradeCost).toFixed(1) } : x)), trust: clamp(g.trust + 2, 0, 100), usedBoardRequestsWindow: winKey, usedBoardRequests: nextUsed, savedAt: Date.now() });
       setMsg(trText(lang, 'boardApprovedLvl', { lvl: nextLvl })); return;
     }
 
@@ -13331,11 +13419,11 @@ function Home() {
       const check = evaluateBoardApproval('stadium', stadiumUpgradeCost);
       if (!check.approved) {
         const nextTrust = clamp(g.trust - 3, 0, 100);
-        setG({ ...g, trust: nextTrust, over: nextTrust <= 0, overReason: nextTrust <= 0 ? 'trust' : g.overReason, usedBoardRequestsWindow: winKey, usedBoardRequests: nextUsed });
+        setG({ ...g, trust: nextTrust, over: nextTrust <= 0, overReason: nextTrust <= 0 ? 'trust' : g.overReason, usedBoardRequestsWindow: winKey, usedBoardRequests: nextUsed, savedAt: Date.now() });
         setMsg(check.reason); return;
       }
       const nextLvl = stadiumFacLvl + 1;
-      setG({ ...g, teams: g.teams.map((x) => (x.id === me.id ? { ...x, stadiumLevel: nextLvl, budget: +(x.budget - stadiumUpgradeCost).toFixed(1) } : x)), trust: clamp(g.trust + 3, 0, 100), usedBoardRequestsWindow: winKey, usedBoardRequests: nextUsed });
+      setG({ ...g, teams: g.teams.map((x) => (x.id === me.id ? { ...x, stadiumLevel: nextLvl, budget: +(x.budget - stadiumUpgradeCost).toFixed(1) } : x)), trust: clamp(g.trust + 3, 0, 100), usedBoardRequestsWindow: winKey, usedBoardRequests: nextUsed, savedAt: Date.now() });
       setMsg(trText(lang, 'boardApprovedLvl', { lvl: nextLvl })); return;
     }
 
@@ -13343,11 +13431,11 @@ function Home() {
     const check = evaluateBoardApproval('budget', 0);
     if (!check.approved) {
       const nextTrust = clamp(g.trust - 4, 0, 100);
-      setG({ ...g, trust: nextTrust, over: nextTrust <= 0, overReason: nextTrust <= 0 ? 'trust' : g.overReason, usedBoardRequestsWindow: winKey, usedBoardRequests: nextUsed });
+      setG({ ...g, trust: nextTrust, over: nextTrust <= 0, overReason: nextTrust <= 0 ? 'trust' : g.overReason, usedBoardRequestsWindow: winKey, usedBoardRequests: nextUsed, savedAt: Date.now() });
       setMsg(check.reason); return;
     }
 
-    setG({ ...g, teams: g.teams.map((x) => (x.id === me.id ? { ...x, budget: +(x.budget + reqAmount).toFixed(1) } : x)), trust: clamp(g.trust - 2, 0, 100), usedBoardRequestsWindow: winKey, usedBoardRequests: nextUsed });
+    setG({ ...g, teams: g.teams.map((x) => (x.id === me.id ? { ...x, budget: +(x.budget + reqAmount).toFixed(1) } : x)), trust: clamp(g.trust - 2, 0, 100), usedBoardRequestsWindow: winKey, usedBoardRequests: nextUsed, savedAt: Date.now() });
     setMsg(trText(lang, 'boardBudgetAdded', { amt: fmt(reqAmount) }));
   };
 
@@ -13357,6 +13445,7 @@ function Home() {
       ...g,
       academy: { ...g.academy, pendingAge20: (g.academy.pendingAge20 || []).filter((x) => x.id !== p.id) },
       teams: g.teams.map((tm) => (tm.id === me.id ? { ...tm, players: [...tm.players, { ...p, morale: 85, contract: 3, forSale: false, forLoan: false, loanStatus: 'none', sellLockSeason: g.season }] } : tm)),
+      savedAt: Date.now(),
     });
   };
 
@@ -13366,6 +13455,7 @@ function Home() {
       ...g,
       freeAgents: [freed, ...g.freeAgents].slice(0, 40),
       academy: { ...g.academy, pendingAge20: (g.academy.pendingAge20 || []).filter((x) => x.id !== p.id) },
+      savedAt: Date.now(),
     });
   };
 
@@ -13379,6 +13469,7 @@ function Home() {
       offers: g.offers.filter((o) => o.playerId !== p.id),
       academy: { ...g.academy, youth: [...g.academy.youth, moved] },
       teams: g.teams.map((tm) => (tm.id === me.id ? { ...tm, players: tm.players.filter((pl) => pl.id !== p.id), xi: tm.xi.filter((id) => id !== p.id) } : tm)),
+      savedAt: Date.now(),
     });
     if (detailId === p.id) setDetailId(null);
   };
@@ -13484,6 +13575,12 @@ function Home() {
     ? computeMatchdayAtmosphere(g, homeTeamForMatch, me, mgrStars, pos, table.length, league.rel, g.week, totalWeeks, activeMatchContext.isKoOrFinal, lang)
     : null;
 
+  const mySquadIds = new Set(me.players.map((p) => p.id));
+  const myClubOffers = (g.offers || []).filter(
+    (o) => mySquadIds.has(o.playerId) && me.players.some((p) => p.id === o.playerId && !p.retiring && p.loanStatus === 'none')
+  );
+  const hasMyClubOffers = myClubOffers.length > 0;
+
   const renderMatchdayInfoPanel = () => {
     if (!matchAtmosphereInfo || !matchRefInfo) return null;
     const attColor =
@@ -13493,7 +13590,19 @@ function Home() {
           ? C.warn
           : C.accent;
     return (
-      <View style={{ marginTop: 10, padding: 10, borderRadius: 10, backgroundColor: C.bg, borderWidth: 1, borderColor: C.line, gap: 8 }}>
+      <View
+        style={{
+          marginTop: 10,
+          padding: hasMyClubOffers ? 10 : 14,
+          minHeight: hasMyClubOffers ? 116 : 164,
+          justifyContent: 'space-between',
+          borderRadius: 10,
+          backgroundColor: C.bg,
+          borderWidth: 1,
+          borderColor: C.line,
+          gap: hasMyClubOffers ? 8 : 11,
+        }}
+      >
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
           <Text style={{ color: C.text, fontSize: 12, fontWeight: '800', flex: 1 }} numberOfLines={1}>
             {matchAtmosphereInfo.weather}
@@ -13541,6 +13650,32 @@ function Home() {
     );
   };
 
+  const renderMyClubOffersBanner = () => {
+    if (!hasMyClubOffers) return null;
+    return (
+      <View style={[s.card, { backgroundColor: C.card, marginHorizontal: 0, marginTop: 10, borderColor: C.accent }]}>
+        <Text style={{ color: C.accent, fontWeight: '800', fontSize: 12 }}>
+          {lang === 'tr' ? 'TRANSFER TEKLİFLERİ' : lang === 'ar_ma' ? 'عروض الانتقالات' : 'TRANSFER OFFERS'} ({myClubOffers.length})
+        </Text>
+        {myClubOffers.slice(0, 3).map((off) => {
+          const pl = me.players.find((x) => x.id === off.playerId);
+          return (
+            <Pressable
+              key={off.id}
+              onPress={() => setTab('transfer')}
+              style={[s.row, { borderBottomColor: C.line, paddingVertical: 6 }]}
+            >
+              <Text style={{ color: C.text, fontSize: 13, fontWeight: '700', flex: 1 }} numberOfLines={1}>
+                {off.club} → {pl?.name || off.playerId} ({off.intent === 'loan' ? trText(lang, 'trLoan') : trText(lang, 'trSale')})
+              </Text>
+              <Text style={{ color: C.good, fontWeight: '800', fontSize: 13 }}>{fmt(off.amount)}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    );
+  };
+
   const zoneColor = (rank: number): string | undefined => {
     if (rank <= activeQuota.ucl) return CUP_META.UCL.color;
     if (rank <= activeQuota.ucl + activeQuota.uel) return CUP_META.UEL.color;
@@ -13583,12 +13718,15 @@ function Home() {
 
   const hireCoach = (coach: StaffCoach) => {
     if (me.budget < coach.fee) return;
-    setG({
+    const nextGame: Game = {
       ...g,
       coachMarket: g.coachMarket.filter((c) => c.id !== coach.id),
       teams: g.teams.map((tm) => (tm.id === me.id ? { ...tm, budget: +(tm.budget - coach.fee).toFixed(1), staff: { ...(tm.staff || {}), [coach.role]: { ...coach, yearsAtClub: 0 } } } : tm)),
       news: [tNews(lang, 'staff_hire', { name: coach.name }), ...g.news].slice(0, 60),
-    });
+      savedAt: Date.now(),
+    };
+    setG(nextGame);
+    if (activeSlot !== null) void saveToSlot(activeSlot, nextGame);
   };
 
   const dismissCoach = (role: CoachRole) => {
@@ -13602,31 +13740,40 @@ function Home() {
   const releasePlayerToFree = (p: Player) => {
     if (p.loanStatus !== 'none') return;
     const freed: Player = { ...p, id: `fa-${uid()}`, contract: 2, morale: 75, form: 5, inj: 0, yellows: 0, reds: 0, susp: 0, forSale: false, forLoan: false, loanStatus: 'none', sellLockSeason: undefined };
-    setG({
+    const nextGame: Game = {
       ...g, freeAgents: [freed, ...g.freeAgents], offers: g.offers.filter((o) => o.playerId !== p.id),
       teams: g.teams.map((tm) => (tm.id === me.id ? { ...tm, players: tm.players.filter((pl) => pl.id !== p.id), xi: tm.xi.filter((id) => id !== p.id) } : tm)),
-    });
+      savedAt: Date.now(),
+    };
+    setG(nextGame);
+    if (activeSlot !== null) void saveToSlot(activeSlot, nextGame);
     if (detailId === p.id) setDetailId(null);
   };
 
   const toggleSaleList = (p: Player) => {
     if (p.loanStatus !== 'none' || p.retiring || p.sellLockSeason === g.season) return;
     const nextForSale = !p.forSale;
-    setG({
+    const nextGame: Game = {
       ...g,
       offers: nextForSale ? g.offers : g.offers.filter((o) => !(o.playerId === p.id && o.intent === 'buy')),
       teams: g.teams.map((x) => (x.id === me.id ? { ...x, players: x.players.map((y) => (y.id === p.id ? { ...y, forSale: nextForSale, forLoan: nextForSale ? false : y.forLoan } : y)) } : x)),
-    });
+      savedAt: Date.now(),
+    };
+    setG(nextGame);
+    if (activeSlot !== null) void saveToSlot(activeSlot, nextGame);
   };
 
   const toggleLoanList = (p: Player) => {
     if (p.loanStatus !== 'none' || p.retiring || p.sellLockSeason === g.season) return;
     const nextForLoan = !p.forLoan;
-    setG({
+    const nextGame: Game = {
       ...g,
       offers: nextForLoan ? g.offers : g.offers.filter((o) => !(o.playerId === p.id && o.intent === 'loan')),
       teams: g.teams.map((x) => (x.id === me.id ? { ...x, players: x.players.map((y) => (y.id === p.id ? { ...y, forLoan: nextForLoan, forSale: nextForLoan ? false : y.forSale } : y)) } : x)),
-    });
+      savedAt: Date.now(),
+    };
+    setG(nextGame);
+    if (activeSlot !== null) void saveToSlot(activeSlot, nextGame);
   };
 
   const buyListedPlayer = (item: ClubListedPlayer) => {
@@ -13638,42 +13785,53 @@ function Home() {
       return tm;
     });
     const trustChange = bought.rating >= me.rating + 2 ? 2 : item.fee > me.budget * 0.65 ? -2 : 1;
-    setG({ ...g, trust: clamp(g.trust + trustChange, 0, 100), clubSaleList: g.clubSaleList.filter((x) => x.player.id !== item.player.id), teams: nextTeams, news: [tNews(lang, 'future_deal', { player: bought.name, club: item.clubName, amount: fmt(item.fee) }), ...g.news].slice(0, 60) });
+    const nextGame: Game = { ...g, trust: clamp(g.trust + trustChange, 0, 100), clubSaleList: g.clubSaleList.filter((x) => x.player.id !== item.player.id), teams: nextTeams, news: [tNews(lang, 'future_deal', { player: bought.name, club: item.clubName, amount: fmt(item.fee) }), ...g.news].slice(0, 60), savedAt: Date.now() };
+    setG(nextGame);
+    if (activeSlot !== null) void saveToSlot(activeSlot, nextGame);
   };
 
   const loanListedPlayer = (item: ClubListedPlayer) => {
     if (!tw.open || me.players.length >= 35 || me.budget < item.fee) return;
     const weeks = item.loanWeeks ?? 16;
     const joined: Player = { ...item.player, id: `lin-${uid()}`, loanStatus: 'loaned_in', loanClub: item.clubName, loanWeeks: weeks, loanFee: item.fee, buyOptionFee: item.buyOptionFee, forSale: false, forLoan: false, morale: 82, contract: 1, sellLockSeason: g.season };
-    setG({
+    const nextGame: Game = {
       ...g,
       clubLoanList: g.clubLoanList.filter((x) => x.player.id !== item.player.id),
       teams: g.teams.map((x) => (x.id === me.id ? { ...x, budget: +(x.budget - item.fee).toFixed(1), players: [...x.players, joined] } : x)),
       news: [tNews(lang, 'future_deal', { player: joined.name, club: item.clubName, amount: `${weeks}${wkU}` }), ...g.news].slice(0, 60),
-    });
+      savedAt: Date.now(),
+    };
+    setG(nextGame);
+    if (activeSlot !== null) void saveToSlot(activeSlot, nextGame);
   };
 
   const exerciseBuyOption = (p: Player) => {
     if (!p.buyOptionFee || p.loanStatus !== 'loaned_in' || me.budget < p.buyOptionFee) return;
     const fee = p.buyOptionFee;
-    setG({
+    const nextGame: Game = {
       ...g,
       teams: g.teams.map((tm) =>
         tm.id === me.id
           ? { ...tm, budget: +(tm.budget - fee).toFixed(1), players: tm.players.map((pl) => (pl.id === p.id ? { ...pl, loanStatus: 'none', loanClub: undefined, loanWeeks: undefined, loanFee: undefined, buyOptionFee: undefined, contract: 3, morale: clamp(pl.morale + 10, 40, 100) } : pl)) }
           : tm
       ),
-    });
+      savedAt: Date.now(),
+    };
+    setG(nextGame);
+    if (activeSlot !== null) void saveToSlot(activeSlot, nextGame);
   };
 
   const signFreeAgent = (p: Player) => {
     if (me.players.length >= 35) return;
-    setG({
+    const nextGame: Game = {
       ...g,
       freeAgents: g.freeAgents.filter((x) => x.id !== p.id),
       teams: g.teams.map((x) => (x.id === me.id ? { ...x, players: [...x.players, { ...p, morale: 82, contract: 2, forSale: false, forLoan: false, loanStatus: 'none', sellLockSeason: g.season }] } : x)),
       news: [tNews(lang, 'free_sign', { player: p.name }), ...g.news].slice(0, 60),
-    });
+      savedAt: Date.now(),
+    };
+    setG(nextGame);
+    if (activeSlot !== null) void saveToSlot(activeSlot, nextGame);
   };
 
   const renewContract = (p: Player) => {
@@ -13682,81 +13840,100 @@ function Home() {
     if (me.budget < bonus) return;
     const nextWage = Math.max(p.wage, wageOf(p.rating));
     const nextContract = Math.min(5, p.contract + 2);
-    setG({
+    const nextGame: Game = {
       ...g,
       teams: g.teams.map((x) => (x.id === me.id ? { ...x, budget: +(x.budget - bonus).toFixed(1), players: x.players.map((y) => (y.id === p.id ? { ...y, contract: nextContract, wage: nextWage, morale: clamp(y.morale + 8, 40, 100) } : y)) } : x)),
-    });
+      savedAt: Date.now(),
+    };
+    setG(nextGame);
+    if (activeSlot !== null) void saveToSlot(activeSlot, nextGame);
   };
 
   const persuadeRetire = (p: Player) => {
     const cost = retireOfferCost(p);
     if (me.budget < cost) return;
     if (Math.random() < 0.5) {
-      setG({ ...g, teams: g.teams.map((x) => (x.id === me.id ? { ...x, budget: +(x.budget - cost).toFixed(1), players: x.players.map((y) => (y.id === p.id ? { ...y, retiring: false, contract: Math.max(2, y.contract), morale: clamp(y.morale + 12, 40, 100) } : y)) } : x)) });
+      const nextGame: Game = { ...g, teams: g.teams.map((x) => (x.id === me.id ? { ...x, budget: +(x.budget - cost).toFixed(1), players: x.players.map((y) => (y.id === p.id ? { ...y, retiring: false, contract: Math.max(2, y.contract), morale: clamp(y.morale + 12, 40, 100) } : y)) } : x)), savedAt: Date.now() };
+      setG(nextGame);
+      if (activeSlot !== null) void saveToSlot(activeSlot, nextGame);
     } else {
       confirmRetire(p);
     }
   };
 
   const confirmRetire = (p: Player) => {
-    setG({
+    const nextGame: Game = {
       ...g, offers: g.offers.filter((o) => o.playerId !== p.id),
       teams: g.teams.map((x) => (x.id === me.id ? { ...x, players: x.players.filter((y) => y.id !== p.id), xi: x.xi.filter((id) => id !== p.id) } : x)),
-    });
+      savedAt: Date.now(),
+    };
+    setG(nextGame);
+    if (activeSlot !== null) void saveToSlot(activeSlot, nextGame);
     if (detailId === p.id) setDetailId(null);
   };
 
   const acceptOffer = (offer: IncomingOffer) => {
     if (!tw.open) return;
     const p = me.players.find((x) => x.id === offer.playerId);
-    if (!p) { setG({ ...g, offers: g.offers.filter((o) => o.id !== offer.id) }); return; }
+    if (!p) { setG({ ...g, offers: g.offers.filter((o) => o.id !== offer.id), savedAt: Date.now() }); return; }
     if (offer.intent === 'loan') {
-      setG({
+      const nextGame: Game = {
         ...g, offers: g.offers.filter((o) => o.id !== offer.id),
         teams: g.teams.map((x) => (x.id === me.id ? { ...x, budget: +(x.budget + offer.amount).toFixed(1), xi: x.xi.filter((id) => id !== p.id), players: x.players.map((y) => (y.id === p.id ? { ...y, forLoan: false, loanStatus: 'loaned_out', loanClub: offer.club, loanWeeks: 16, loanWageShare: 0.75, buyOptionFee: offer.buyOptionFee } : y)) } : x)),
-      });
+        savedAt: Date.now(),
+      };
+      setG(nextGame);
+      if (activeSlot !== null) void saveToSlot(activeSlot, nextGame);
       return;
     }
     const trustChange = offer.amount >= p.val ? 1 : -1;
-    setG({ ...g, trust: clamp(g.trust + trustChange, 0, 100), offers: g.offers.filter((o) => o.id !== offer.id), teams: g.teams.map((x) => (x.id === me.id ? { ...x, budget: +(x.budget + offer.amount).toFixed(1), players: x.players.filter((y) => y.id !== p.id), xi: x.xi.filter((id) => id !== p.id) } : x)) });
+    const nextGame: Game = { ...g, trust: clamp(g.trust + trustChange, 0, 100), offers: g.offers.filter((o) => o.id !== offer.id), teams: g.teams.map((x) => (x.id === me.id ? { ...x, budget: +(x.budget + offer.amount).toFixed(1), players: x.players.filter((y) => y.id !== p.id), xi: x.xi.filter((id) => id !== p.id) } : x)), savedAt: Date.now() };
+    setG(nextGame);
+    if (activeSlot !== null) void saveToSlot(activeSlot, nextGame);
   };
 
   const negotiateOffer = (offer: IncomingOffer) => {
     if (!tw.open) return;
     const ask = Math.max(offer.amount + 0.2, Math.round(offer.amount * 1.15 * 10) / 10);
-    if (offer.finalWarning || offer.round >= 2) { setG({ ...g, offers: g.offers.filter((o) => o.id !== offer.id) }); return; }
+    if (offer.finalWarning || offer.round >= 2) { setG({ ...g, offers: g.offers.filter((o) => o.id !== offer.id), savedAt: Date.now() }); return; }
     if (ask <= offer.maxAmount) {
-      setG({ ...g, offers: g.offers.map((o) => (o.id === offer.id ? { ...o, amount: ask, round: o.round + 1 } : o)) });
+      setG({ ...g, offers: g.offers.map((o) => (o.id === offer.id ? { ...o, amount: ask, round: o.round + 1 } : o)), savedAt: Date.now() });
     } else if (offer.maxAmount > offer.amount + 0.1 && Math.random() < 0.72) {
-      setG({ ...g, offers: g.offers.map((o) => (o.id === offer.id ? { ...o, amount: offer.maxAmount, round: o.round + 1, finalWarning: true } : o)) });
+      setG({ ...g, offers: g.offers.map((o) => (o.id === offer.id ? { ...o, amount: offer.maxAmount, round: o.round + 1, finalWarning: true } : o)), savedAt: Date.now() });
     } else {
-      setG({ ...g, offers: g.offers.filter((o) => o.id !== offer.id) });
+      setG({ ...g, offers: g.offers.filter((o) => o.id !== offer.id), savedAt: Date.now() });
     }
   };
 
-  const rejectOffer = (offer: IncomingOffer) => setG({ ...g, offers: g.offers.filter((o) => o.id !== offer.id) });
+  const rejectOffer = (offer: IncomingOffer) => setG({ ...g, offers: g.offers.filter((o) => o.id !== offer.id), savedAt: Date.now() });
 
   const scout = () => {
     if (me.budget < 2) return;
     const worldPool = [...(g.worldTeams || g.teams), ...(g.euro?.rivals || []), ...(g.cup?.extraTeams || [])];
-    setG({
+    const nextGame: Game = {
       ...g,
       clubSaleList: genClubSaleList(worldPool, me.id),
       clubLoanList: genClubLoanList(worldPool, me.id),
       freeAgents: [...g.freeAgents, ...genFreeAgents().slice(0, 6)].slice(0, 40),
       teams: g.teams.map((x) => (x.id === me.id ? { ...x, budget: +(x.budget - 2).toFixed(1) } : x)),
-    });
+      savedAt: Date.now(),
+    };
+    setG(nextGame);
+    if (activeSlot !== null) void saveToSlot(activeSlot, nextGame);
   };
 
   const upgradeCost = g.academy.level * 5;
   const upgradeAcademy = () => {
     if (g.academy.level >= 5 || me.budget < upgradeCost) return;
     const nextLvl = g.academy.level + 1;
-    setG({
+    const nextGame: Game = {
       ...g,
       academy: { ...g.academy, level: nextLvl },
       teams: g.teams.map((x) => (x.id === me.id ? { ...x, budget: +(x.budget - upgradeCost).toFixed(1) } : x)),
-    });
+      savedAt: Date.now(),
+    };
+    setG(nextGame);
+    if (activeSlot !== null) void saveToSlot(activeSlot, nextGame);
   };
 
   const scoutYouth = () => {
@@ -13766,11 +13943,14 @@ function Home() {
     const addCount = Math.min(2, ACADEMY_CAPACITY - totalYouthCount);
     const found: Player[] = [];
     for (let i = 0; i < addCount; i++) found.push(mkYouth(g.academy.level, me.rating, youthStars, g.academy.youth.length + i));
-    setG({
+    const nextGame: Game = {
       ...g,
       academy: { ...g.academy, youth: [...g.academy.youth, ...found].slice(0, ACADEMY_CAPACITY) },
       teams: g.teams.map((x) => (x.id === me.id ? { ...x, budget: +(x.budget - 1.5).toFixed(1) } : x)),
-    });
+      savedAt: Date.now(),
+    };
+    setG(nextGame);
+    if (activeSlot !== null) void saveToSlot(activeSlot, nextGame);
   };
 
   const trainYouth = (y: Player) => {
@@ -13780,26 +13960,32 @@ function Home() {
     const nextProg = (y.devProgress ?? 0) + progGain;
     const leveled = nextProg >= 100 && (!y.pot || y.rating < y.pot);
     const newRating = leveled ? Math.min(y.pot ?? 96, y.rating + 1) : y.rating;
-    setG({
+    const nextGame: Game = {
       ...g,
       academy: {
         ...g.academy, trainedWeek: g.week,
         youth: g.academy.youth.map((p) => (p.id === y.id ? { ...p, rating: newRating, devProgress: leveled ? +(nextProg - 100).toFixed(2) : +clamp(nextProg, 0, 99.9).toFixed(2), val: valueOf(newRating, p.age), wage: wageOf(newRating) } : p)),
       },
       teams: g.teams.map((x) => (x.id === me.id ? { ...x, budget: +(x.budget - 0.5).toFixed(1) } : x)),
-    });
+      savedAt: Date.now(),
+    };
+    setG(nextGame);
+    if (activeSlot !== null) void saveToSlot(activeSlot, nextGame);
   };
 
   const promoteYouth = (y: Player) => {
     if (me.players.length >= 35) return;
-    setG({
+    const nextGame: Game = {
       ...g,
       academy: { ...g.academy, youth: g.academy.youth.filter((p) => p.id !== y.id) },
       teams: g.teams.map((x) => (x.id === me.id ? { ...x, players: [...x.players, { ...y, morale: 85, contract: 3, forSale: false, forLoan: false, loanStatus: 'none' }] } : x)),
-    });
+      savedAt: Date.now(),
+    };
+    setG(nextGame);
+    if (activeSlot !== null) void saveToSlot(activeSlot, nextGame);
   };
 
-  const releaseYouth = (y: Player) => setG({ ...g, academy: { ...g.academy, youth: g.academy.youth.filter((p) => p.id !== y.id) } });
+  const releaseYouth = (y: Player) => setG({ ...g, academy: { ...g.academy, youth: g.academy.youth.filter((p) => p.id !== y.id) }, savedAt: Date.now() });
 
   const allLeaguePlayers = g.teams.flatMap((tm) => tm.players.map((p) => ({ ...p, team: tm.name })));
   const scorers = allLeaguePlayers.filter((p) => p.goals > 0).sort((a, b) => b.goals - a.goals || b.assists - a.assists).slice(0, 15);
@@ -14089,73 +14275,104 @@ function Home() {
           </Pressable>
         </Modal>
 
-        {/* FİKSTÜR MAÇ DETAY MODALI */}
+        {/* FİKSTÜR MAÇ DETAY MODALI (YALNIZCA KARTLAR, GOLLER, PENALTILAR, KK & VAR İPTALLİ GOLLER) */}
         <Modal visible={!!inspectedFixtureMatch} transparent animationType="fade" onRequestClose={() => setInspectedFixtureMatch(null)}>
           <Pressable style={[s.modalBg, { backgroundColor: C.modalBackdrop }]} onPress={() => setInspectedFixtureMatch(null)}>
-            {inspectedFixtureMatch && (
-              <Pressable style={[s.modalCard, { backgroundColor: C.card, borderColor: C.line, maxHeight: '88%' }]} onPress={() => {}}>
-                <ScrollView>
-                  <Text style={{ color: inspectedFixtureMatch.compColor, fontWeight: '800', textAlign: 'center', fontSize: 13 }}>
-                    {inspectedFixtureMatch.compLabel} • {trText(lang, 'fixWeekShort')}{inspectedFixtureMatch.week + 1}
-                  </Text>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, marginTop: 10 }}>
-                    <Pressable onPress={() => { const hId = inspectedFixtureMatch.match.home; setInspectedFixtureMatch(null); setInspectTeamId(hId); }} style={{ flex: 1, alignItems: 'center', gap: 4 }}>
-                      <TeamShield teamName={nameOf(inspectedFixtureMatch.match.home)} size={38} leagueId={league.id} />
-                      <Text style={{ fontSize: 13, fontWeight: '800', textAlign: 'center', color: C.text }} numberOfLines={2}>{nameOf(inspectedFixtureMatch.match.home)}</Text>
-                    </Pressable>
-                    <View style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, backgroundColor: C.bg, borderWidth: 1, borderColor: C.line }}>
-                      <Text style={{ color: C.accent, fontSize: 20, fontWeight: '900' }}>
-                        {inspectedFixtureMatch.match.hg !== undefined && inspectedFixtureMatch.match.ag !== undefined
-                          ? `${inspectedFixtureMatch.match.hg} - ${inspectedFixtureMatch.match.ag}`
-                          : 'vs'}
-                      </Text>
+            {inspectedFixtureMatch && (() => {
+              const rawEvents = inspectedFixtureMatch.match.events || [];
+              const visibleEvents = rawEvents.filter((ev) => {
+                if (ev.kind === 'goal' || ev.kind === 'own_goal' || ev.kind === 'yellow' || ev.kind === 'red') return true;
+                if (ev.kind === 'var_cancel') {
+                  return ev.detail !== 'var_no_penalty';
+                }
+                return false;
+              });
+
+              return (
+                <Pressable style={[s.modalCard, { backgroundColor: C.card, borderColor: C.line, maxHeight: '88%' }]} onPress={() => {}}>
+                  <ScrollView>
+                    <Text style={{ color: inspectedFixtureMatch.compColor, fontWeight: '800', textAlign: 'center', fontSize: 13 }}>
+                      {inspectedFixtureMatch.compLabel} • {trText(lang, 'fixWeekShort')}{inspectedFixtureMatch.week + 1}
+                    </Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, marginTop: 10 }}>
+                      <Pressable onPress={() => { const hId = inspectedFixtureMatch.match.home; setInspectedFixtureMatch(null); setInspectTeamId(hId); }} style={{ flex: 1, alignItems: 'center', gap: 4 }}>
+                        <TeamShield teamName={nameOf(inspectedFixtureMatch.match.home)} size={38} leagueId={league.id} />
+                        <Text style={{ fontSize: 13, fontWeight: '800', textAlign: 'center', color: C.text }} numberOfLines={2}>{nameOf(inspectedFixtureMatch.match.home)}</Text>
+                      </Pressable>
+                      <View style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, backgroundColor: C.bg, borderWidth: 1, borderColor: C.line }}>
+                        <Text style={{ color: C.accent, fontSize: 20, fontWeight: '900' }}>
+                          {inspectedFixtureMatch.match.hg !== undefined && inspectedFixtureMatch.match.ag !== undefined
+                            ? `${inspectedFixtureMatch.match.hg} - ${inspectedFixtureMatch.match.ag}`
+                            : 'vs'}
+                        </Text>
+                      </View>
+                      <Pressable onPress={() => { const aId = inspectedFixtureMatch.match.away; setInspectedFixtureMatch(null); setInspectTeamId(aId); }} style={{ flex: 1, alignItems: 'center', gap: 4 }}>
+                        <TeamShield teamName={nameOf(inspectedFixtureMatch.match.away)} size={38} leagueId={league.id} />
+                        <Text style={{ fontSize: 13, fontWeight: '800', textAlign: 'center', color: C.text }} numberOfLines={2}>{nameOf(inspectedFixtureMatch.match.away)}</Text>
+                      </Pressable>
                     </View>
-                    <Pressable onPress={() => { const aId = inspectedFixtureMatch.match.away; setInspectedFixtureMatch(null); setInspectTeamId(aId); }} style={{ flex: 1, alignItems: 'center', gap: 4 }}>
-                      <TeamShield teamName={nameOf(inspectedFixtureMatch.match.away)} size={38} leagueId={league.id} />
-                      <Text style={{ fontSize: 13, fontWeight: '800', textAlign: 'center', color: C.text }} numberOfLines={2}>{nameOf(inspectedFixtureMatch.match.away)}</Text>
-                    </Pressable>
-                  </View>
 
-                  {inspectedFixtureMatch.match.penH !== undefined && inspectedFixtureMatch.match.penA !== undefined && (
-                    <Text style={{ textAlign: 'center', color: C.accent, fontWeight: '700', marginTop: 6, fontSize: 13 }}>
-                      Pen: {inspectedFixtureMatch.match.penH} - {inspectedFixtureMatch.match.penA}
-                    </Text>
-                  )}
-
-                  <View style={[s.card, { marginHorizontal: 0, marginTop: 12, backgroundColor: C.bg, borderColor: C.line }]}>
-                    <Text style={[s.title, { fontSize: 14, color: C.accent, marginBottom: 8 }]}>
-                      {lang === 'tr' ? 'Maç Olayları (Goller & Kartlar)' : lang === 'ar_ma' ? 'أحداث المباراة (أهداف وبطاقات)' : 'Match Events (Goals & Cards)'}
-                    </Text>
-                    {!inspectedFixtureMatch.match.events || inspectedFixtureMatch.match.events.length === 0 ? (
-                      <Text style={{ color: C.dim, fontSize: 13 }}>
-                        {inspectedFixtureMatch.match.hg === undefined
-                          ? (lang === 'tr' ? 'Maç henüz oynanmadı.' : lang === 'ar_ma' ? 'لم تُلعب المباراة بعد.' : 'Match not played yet.')
-                          : (lang === 'tr' ? 'Kayıtlı gol/kart olayı bulunmuyor.' : lang === 'ar_ma' ? 'لا توجد أحداث أهداف أو بطاقات مسجلة.' : 'No goal or card events recorded.')}
+                    {inspectedFixtureMatch.match.penH !== undefined && inspectedFixtureMatch.match.penA !== undefined && (
+                      <Text style={{ textAlign: 'center', color: C.accent, fontWeight: '700', marginTop: 6, fontSize: 13 }}>
+                        Pen: {inspectedFixtureMatch.match.penH} - {inspectedFixtureMatch.match.penA}
                       </Text>
-                    ) : (
-                      inspectedFixtureMatch.match.events.map((ev, idx) => {
-                        const teamLabel = ev.team === 'home' ? nameOf(inspectedFixtureMatch.match.home) : nameOf(inspectedFixtureMatch.match.away);
-                        const evIcon = ev.kind === 'goal' ? '⚽' : ev.kind === 'red' ? '🟥' : ev.kind === 'yellow' ? '🟨' : ev.kind === 'sub' ? '⇄' : '•';
-                        return (
-                          <View key={idx} style={[s.row, { paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: C.line }]}>
-                            <Text style={[s.cellN, { width: 36, color: C.accent, fontWeight: '800' }]}>{ev.minute}'</Text>
-                            <Text style={{ fontSize: 14, marginRight: 6 }}>{evIcon}</Text>
-                            <View style={{ flex: 1 }}>
-                              <Text style={{ fontSize: 13, fontWeight: ev.kind === 'goal' || ev.kind === 'red' ? '800' : '600', color: ev.kind === 'goal' ? C.good : ev.kind === 'red' ? C.red : ev.kind === 'yellow' ? C.sec : C.text }}>
-                                {ev.player} ({teamLabel})
-                              </Text>
-                              {ev.assist ? <Text style={{ fontSize: 11, color: C.dim }}>Assist: {ev.assist}</Text> : null}
-                            </View>
-                          </View>
-                        );
-                      })
                     )}
-                  </View>
 
-                  <Btn ghost label="X" onPress={() => setInspectedFixtureMatch(null)} />
-                </ScrollView>
-              </Pressable>
-            )}
+                    <View style={[s.card, { marginHorizontal: 0, marginTop: 12, backgroundColor: C.bg, borderColor: C.line }]}>
+                      <Text style={[s.title, { fontSize: 14, color: C.accent, marginBottom: 8 }]}>
+                        {lang === 'tr' ? 'Maç Olayları (Goller, Penaltılar, Kartlar & VAR)' : lang === 'ar_ma' ? 'أحداث المباراة (أهداف، ركلات جزاء، بطاقات وVAR)' : 'Match Events (Goals, Penalties, Cards & VAR)'}
+                      </Text>
+                      {visibleEvents.length === 0 ? (
+                        <Text style={{ color: C.dim, fontSize: 13 }}>
+                          {inspectedFixtureMatch.match.hg === undefined
+                            ? (lang === 'tr' ? 'Maç henüz oynanmadı.' : lang === 'ar_ma' ? 'لم تُلعب المباراة بعد.' : 'Match not played yet.')
+                            : (lang === 'tr' ? 'Kayıtlı gol/kart/VAR olayı bulunmuyor.' : lang === 'ar_ma' ? 'لا توجد أحداث أهداف أو بطاقات أو VAR مسجلة.' : 'No goal, card, or VAR events recorded.')}
+                        </Text>
+                      ) : (
+                        visibleEvents.map((ev, idx) => {
+                          const teamLabel = ev.team === 'home' ? nameOf(inspectedFixtureMatch.match.home) : nameOf(inspectedFixtureMatch.match.away);
+                          const isOwnGoal = ev.kind === 'own_goal';
+                          const isVarCancel = ev.kind === 'var_cancel';
+                          const isPenaltyGoal = ev.kind === 'goal' && (ev.detail === 'penalty' || ev.detail === 'var_penalty');
+                          const evIcon = isOwnGoal
+                            ? '🔴⚽'
+                            : isVarCancel
+                              ? '🖥️❌'
+                              : ev.kind === 'goal'
+                                ? (isPenaltyGoal ? '⚽(P)' : '⚽')
+                                : ev.kind === 'red'
+                                  ? '🟥'
+                                  : '🟨';
+                          const statusNote = isOwnGoal
+                            ? 'KK'
+                            : isVarCancel
+                              ? 'VAR İPTAL'
+                              : isPenaltyGoal
+                                ? 'PENALTI'
+                                : ev.assist
+                                  ? `Assist: ${ev.assist}`
+                                  : '';
+                          return (
+                            <View key={idx} style={[s.row, { paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: C.line }]}>
+                              <Text style={[s.cellN, { width: 36, color: C.accent, fontWeight: '800' }]}>{ev.minute}'</Text>
+                              <Text style={{ fontSize: 13, marginRight: 6, fontWeight: '800', color: isOwnGoal || isVarCancel ? C.warn : ev.kind === 'goal' ? C.good : C.text }}>{evIcon}</Text>
+                              <View style={{ flex: 1 }}>
+                                <Text style={{ fontSize: 13, fontWeight: ev.kind === 'goal' || ev.kind === 'red' || isOwnGoal || isVarCancel ? '800' : '600', color: isOwnGoal || isVarCancel ? C.warn : ev.kind === 'goal' ? C.good : ev.kind === 'red' ? C.red : C.sec }}>
+                                  {ev.player} ({teamLabel})
+                                </Text>
+                                {statusNote ? <Text style={{ fontSize: 11, color: isOwnGoal || isVarCancel ? C.warn : C.dim }}>{statusNote}</Text> : null}
+                              </View>
+                            </View>
+                          );
+                        })
+                      )}
+                    </View>
+
+                    <Btn ghost label="X" onPress={() => setInspectedFixtureMatch(null)} />
+                  </ScrollView>
+                </Pressable>
+              );
+            })()}
           </Pressable>
         </Modal>
 
@@ -14388,7 +14605,7 @@ function Home() {
           <View style={{ paddingHorizontal: 16 }}>
             {/* 0. ANA SAYFA */}
             {tab === 'anasayfa' && (
-              <View style={{ gap: 12 }}>
+              <>
                 <View style={[s.card, { backgroundColor: C.card, borderColor: C.line, marginHorizontal: 0 }]}>
                   {finished ? (
                     <>
@@ -14534,21 +14751,8 @@ function Home() {
                   )}
                 </View>
 
-                <View style={[s.card, { backgroundColor: C.card, borderColor: C.line, marginHorizontal: 0, gap: 8 }]}>
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <Text style={[s.title, { fontSize: 14, color: C.accent }]}>{me.name}</Text>
-                    <Text style={{ color: C.good, fontSize: 12, fontWeight: '800' }}>{formOf(me.id) || '-'}</Text>
-                  </View>
-                  <Text style={{ fontSize: 12, color: C.dim }}>
-                    {me.formation} • {tStyle(lang, me.style)} • {tDefenseAggression(lang, me.defenseAggression || 'Orta')} • {tTraining(lang, me.trainingFocus || 'Dengeli')}
-                  </Text>
-                  {g.news[0] ? (
-                    <Text style={{ fontSize: 12, color: C.text }} numberOfLines={2}>
-                      {g.news[0]}
-                    </Text>
-                  ) : null}
-                </View>
-              </View>
+                {renderMyClubOffersBanner()}
+              </>
             )}
 
             {/* 1. LİG */}
