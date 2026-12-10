@@ -12,6 +12,8 @@ import {
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
+  AppState,
+  AppStateStatus,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -78,17 +80,18 @@ function applyThemePalette(mode: ThemeMode): Palette {
   return next;
 }
 
-// ---------- YILDIZ SKALASI YARDIMCILARI ----------
+// ---------- YILDIZ SKALASI YARDIMCILARI (85+ = 5, 80-85 = 4.5, 75-80 = 4, MENAJER BAŞLANGIÇ = 2.5) ----------
 function ratingToStars(rating: number): number {
-  const r = Number(rating) || 70;
-  if (r >= 88) return 5.0;
-  if (r >= 85) return 4.5;
-  if (r >= 82) return 4.0;
-  if (r >= 78) return 3.5;
-  if (r >= 74) return 3.0;
-  if (r >= 70) return 2.5;
-  if (r >= 66) return 2.0;
-  if (r >= 62) return 1.5;
+  const r = Number(rating);
+  if (!Number.isFinite(r)) return 2.5;
+  if (r >= 85) return 5.0;
+  if (r >= 80) return 4.5;
+  if (r >= 75) return 4.0;
+  if (r >= 71) return 3.5;
+  if (r >= 67) return 3.0;
+  if (r >= 63) return 2.5;
+  if (r >= 59) return 2.0;
+  if (r >= 55) return 1.5;
   return 1.0;
 }
 
@@ -98,21 +101,184 @@ function fanStarsForName(teamName: string, rating: number): number {
   return clamp(Math.round((base + delta) * 2) / 2, 1.0, 5.0);
 }
 
+function StarBoxRating({
+  stars,
+  size = 13,
+  color = '#FACC15',
+  showValue = true,
+  textColor,
+}: {
+  stars: number;
+  size?: number;
+  color?: string;
+  showValue?: boolean;
+  textColor?: string;
+}) {
+  const val = clamp(Math.round((Number.isFinite(stars) ? stars : 2.5) * 2) / 2, 0.5, 5.0);
+  const boxSz = Math.max(14, Math.round(size * 1.15));
+  const halfW = Math.round(boxSz / 2);
+
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+        {[1, 2, 3, 4, 5].map((idx) => {
+          const isFull = val >= idx;
+          const isHalf = !isFull && val >= idx - 0.5;
+          return (
+            <View
+              key={idx}
+              style={{
+                width: boxSz,
+                height: boxSz,
+                borderRadius: 4,
+                backgroundColor: isFull ? color : 'rgba(255,255,255,0.06)',
+                borderWidth: 1,
+                borderColor: isFull || isHalf ? color : C.line,
+                alignItems: 'center',
+                justifyContent: 'center',
+                overflow: 'hidden',
+              }}
+            >
+              {isHalf && (
+                <View
+                  style={{
+                    position: 'absolute',
+                    top: 0,
+                    bottom: 0,
+                    left: 0,
+                    width: halfW,
+                    backgroundColor: color,
+                  }}
+                />
+              )}
+              <Text
+                style={{
+                  color: isFull ? '#0B1120' : isHalf ? '#0B1120' : C.dim,
+                  fontSize: Math.max(9, Math.round(size * 0.78)),
+                  lineHeight: Math.max(11, Math.round(size * 0.9)),
+                  fontWeight: '900',
+                }}
+              >
+                ★
+              </Text>
+            </View>
+          );
+        })}
+      </View>
+      {showValue && (
+        <Text style={{ color: textColor || C.text, fontSize: Math.max(11, size - 1), fontWeight: '800' }}>
+          {val.toFixed(1)}
+        </Text>
+      )}
+    </View>
+  );
+}
+
 function formatStarDisplay(stars: number): string {
-  const val = clamp(Math.round(stars * 2) / 2, 1.0, 5.0);
+  const val = clamp(Math.round((Number.isFinite(stars) ? stars : 2.5) * 2) / 2, 0.5, 5.0);
   const full = Math.floor(val);
   const hasHalf = val - full >= 0.5;
   const empty = Math.max(0, 5 - full - (hasHalf ? 1 : 0));
-  return `${'★'.repeat(full)}${hasHalf ? '⯪' : ''}${'☆'.repeat(empty)} ${val.toFixed(1)}★`;
+  return `${'★'.repeat(full)}${hasHalf ? '◐' : ''}${'☆'.repeat(empty)} ${val.toFixed(1)}`;
 }
 
 function getClubTierLabel(rating: number, lang: LangCode): string {
   const isTr = lang === 'tr';
-  if (rating >= 86) return isTr ? 'Dünya devi' : 'Global superpower';
-  if (rating >= 82) return isTr ? 'Üst düzey elit kulüp' : 'Top-tier European club';
-  if (rating >= 77) return isTr ? 'Avrupa iddialısı kulüp' : 'European contender';
-  if (rating >= 71) return isTr ? 'Orta-üst sıra kulübü' : 'Upper-mid table club';
+  if (rating >= 85) return isTr ? 'Dünya devi' : 'Global superpower';
+  if (rating >= 80) return isTr ? 'Üst düzey elit kulüp' : 'Top-tier European club';
+  if (rating >= 75) return isTr ? 'Avrupa iddialısı kulüp' : 'European contender';
+  if (rating >= 70) return isTr ? 'Orta-üst sıra kulübü' : 'Upper-mid table club';
   return isTr ? 'Gelişim ve denge kulübü' : 'Developing club';
+}
+
+// ---------- AÇILIŞ LOGOSU (45878.png) ----------
+function OpeningSplashScreen({ lang, onFinish }: { lang: LangCode; onFinish: () => void }) {
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      onFinish();
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [onFinish]);
+
+  return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: '#070D14', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+      <Pressable onPress={onFinish} style={{ alignItems: 'center', justifyContent: 'center', width: '100%' }}>
+        <View
+          style={{
+            width: 224,
+            height: 224,
+            borderRadius: 42,
+            backgroundColor: '#0B1622',
+            borderWidth: 3,
+            borderColor: '#22C55E',
+            alignItems: 'center',
+            justifyContent: 'center',
+            shadowColor: '#22C55E',
+            shadowOffset: { width: 0, height: 0 },
+            shadowOpacity: 0.55,
+            shadowRadius: 18,
+            elevation: 10,
+            overflow: 'hidden',
+          }}
+        >
+          <View style={{ position: 'absolute', top: 14, alignItems: 'center' }}>
+            <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6 }}>
+              <View style={{ width: 12, height: 14, backgroundColor: '#22C55E', transform: [{ rotate: '-20deg' }] }} />
+              <View style={{ width: 14, height: 20, backgroundColor: '#4ADE80' }} />
+              <View style={{ width: 12, height: 14, backgroundColor: '#22C55E', transform: [{ rotate: '20deg' }] }} />
+            </View>
+            <View style={{ backgroundColor: '#0F172A', borderWidth: 1.5, borderColor: '#CBD5E1', borderRadius: 6, paddingHorizontal: 10, paddingVertical: 2, marginTop: -2 }}>
+              <Text style={{ color: '#F8FAFC', fontSize: 13, fontWeight: '900', letterSpacing: 1.5 }}>FTL</Text>
+            </View>
+          </View>
+
+          <View
+            style={{
+              width: 112,
+              height: 124,
+              marginTop: 18,
+              borderTopLeftRadius: 18,
+              borderTopRightRadius: 18,
+              borderBottomLeftRadius: 56,
+              borderBottomRightRadius: 56,
+              borderWidth: 3,
+              borderColor: '#4ADE80',
+              backgroundColor: 'rgba(34, 197, 94, 0.08)',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <View
+              style={{
+                width: 66,
+                height: 66,
+                borderRadius: 33,
+                backgroundColor: '#F8FAFC',
+                borderWidth: 3,
+                borderColor: '#0F172A',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <View style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: '#0F172A' }} />
+            </View>
+          </View>
+        </View>
+
+        <Text style={{ color: '#F8FAFC', fontSize: 24, fontWeight: '900', letterSpacing: 2, marginTop: 22, textAlign: 'center' }}>
+          FOOTBALL
+        </Text>
+        <View style={{ backgroundColor: '#14532D', borderWidth: 1.5, borderColor: '#4ADE80', borderRadius: 8, paddingHorizontal: 14, paddingVertical: 4, marginTop: 6 }}>
+          <Text style={{ color: '#DCFCE7', fontSize: 14, fontWeight: '900', letterSpacing: 2.2 }}>
+            TEAM LEADER
+          </Text>
+        </View>
+        <Text style={{ color: '#94A3B8', fontSize: 12, marginTop: 14 }}>
+          {trText(lang, 'loading')}
+        </Text>
+      </Pressable>
+    </SafeAreaView>
+  );
 }
 
 // ---------- TİPLER ----------
@@ -2927,7 +3093,7 @@ const fmtWage = (w: number, lang: LangCode = 'tr') =>
 const fmtPts = (n: number) => Number(n.toFixed(2)).toString();
 const uid = () => Math.random().toString(36).slice(2, 9);
 const normTr = (str: string) => str.toLocaleLowerCase('tr').trim();
-const starStr = (n: number) => '★'.repeat(clamp(Math.round(n), 1, 5)) + '☆'.repeat(Math.max(0, 5 - clamp(Math.round(n), 1, 5)));
+const starStr = (n: number) => formatStarDisplay(n);
 
 const pad2 = (n: number) => (n < 10 ? `0${n}` : `${n}`);
 const fmtDate = (ts?: number) => {
@@ -2936,12 +3102,14 @@ const fmtDate = (ts?: number) => {
   return `${pad2(d.getDate())}.${pad2(d.getMonth() + 1)} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 };
 
+// Menajer başlangıç seviyesi 2.5 yıldız olacak şekilde ölçeklenir
 function computeManagerStars(profile: ManagerProfile): number {
-  const repBase = clamp((profile.rep - 30) / 13.5, 1, 4.4);
-  const trophyBonus = Math.min(1.2, profile.trophies.length * 0.35);
-  const winRate = profile.played >= 10 ? profile.w / profile.played : 0.45;
-  const winBonus = clamp((winRate - 0.45) * 1.2, -0.3, 0.5);
-  const raw = clamp(repBase + trophyBonus + winBonus, 1, 5);
+  const rep = Number.isFinite(profile?.rep) ? profile.rep : 43;
+  const repDelta = (rep - 43) / 14;
+  const trophyBonus = Math.min(1.5, (profile?.trophies?.length || 0) * 0.5);
+  const winRate = (profile?.played || 0) >= 8 ? (profile.w || 0) / profile.played : 0.45;
+  const winBonus = clamp((winRate - 0.45) * 1.2, -0.5, 0.5);
+  const raw = clamp(2.5 + repDelta + trophyBonus + winBonus, 1.0, 5.0);
   return Math.round(raw * 2) / 2;
 }
 
@@ -3894,7 +4062,7 @@ const REAL_CLUB_CRESTS: Record<string, RealCrestSpec> = {
   'Midtjylland Wolves FC': rc('shield', 'split_v', 'none', RC_K, '#E30613', RC_W, { cc: RC_W }),
   'Brøndby Yellow-Blues': rc('round', 'solid', 'none', '#FACC15', '#004B93', '#004B93', { ring: true, cc: '#004B93' }),
   'Aarhus White Lions': rc('shield', 'solid', 'none', RC_W, '#004B93', '#004B93', { band: '#004B93', cc: '#004B93' }),
-  'Nordsjælland Tigers': rc('shield', 'split_v', 'none', '#E30613', '#FACC15', RC_K, { ring: true, cc: RC_W }),
+  'Nordsjælland Tigers': rc('round', 'split_v', 'none', '#E30613', '#FACC15', RC_K, { ring: true, cc: RC_W }),
   'Viborg Green Army': rc('shield', 'solid', 'none', '#00853E', RC_W, RC_W, { ring: true, cc: RC_W }),
   'Randers Horses FC': rc('shield', 'solid', 'none', '#004B93', RC_W, RC_W, { band: '#004B93', cc: RC_W }),
   'Silkeborg Lake Reds': rc('round', 'solid', 'wave', '#E30613', RC_W, RC_W, { ring: true, ec: RC_W, cc: RC_W }),
@@ -4505,7 +4673,6 @@ function RealClubCrest({ spec, code, w, h }: { spec: RealCrestSpec; code: string
     </View>
   );
 }
-
 function getTeamTheme(teamName: string, leagueId?: string): CrestTheme {
   const realCrest = getRealClubCrest(teamName);
   if (realCrest) return { primary: realCrest.p, secondary: realCrest.s, trim: realCrest.t, styleId: 'c64_real_club_crest' };
@@ -6318,6 +6485,7 @@ const LEAGUES: League[] = [
     secondDiv: t('Toros Kırmızı SK:58|Güneydoğu Mavi SK:57|Kuzey Anadolu SK:57|Batı Karadeniz SK:57'),
   },
 ];
+
 // ---------- 6 ÜST/ALT LİG ÇİFTİNİN VERİ BANKASI PUAN DURUMUNA GÖRE YÜKSELME / DÜŞME GEÇİŞİ ----------
 function getPairedSixLeague(leagueId: string): { topLeague: League; bottomLeague: League } | null {
   for (const [topId, botId] of SIX_LEAGUE_PAIRS) {
@@ -8815,7 +8983,7 @@ function currentWindowKey(g: Game, totalWeeks: number): string {
 }
 
 const EMPTY_ACADEMY: AcademyState = { level: 1, youth: [], trainedWeek: -1, pendingAge20: [] };
-const EMPTY_PROFILE: ManagerProfile = { rep: 50, played: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, trophies: [], clubs: [] };
+const EMPTY_PROFILE: ManagerProfile = { rep: 43, played: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, trophies: [], clubs: [] };
 const EMPTY: Game = {
   leagueId: null, teamId: null, teams: [], worldTeams: [], worldLeagues: {}, retiredRegens: [], matches: [], pool: [],
   euro: null, cup: null, academy: EMPTY_ACADEMY, intlCycle: undefined,
@@ -8994,7 +9162,7 @@ function hydrateGame(raw: any): Game {
     const me = merged.teams.find((x) => x.id === merged.teamId);
     merged.profile = {
       ...EMPTY_PROFILE,
-      rep: me ? clamp(me.rating - 22, 35, 68) : 50,
+      rep: 43,
       clubs: me ? [me.name] : [],
     };
   }
@@ -9037,7 +9205,6 @@ function summarizeGame(slot: number, g: Game): SlotSummary | null {
     savedAt: g.savedAt || Date.now(),
   };
 }
-
 const lineup = (team: Team): Player[] =>
   team.xi.map((id) => team.players.find((p) => p.id === id)).filter((p): p is Player => isAvailable(p));
 
@@ -10362,7 +10529,9 @@ function Home() {
   const [onboardingDone, setOnboardingDone] = useState<boolean>(false);
   const [careerIdentity, setCareerIdentity] = useState<CareerProfileIdentity>(DEFAULT_CAREER_IDENTITY);
   const [g, setG] = useState<Game>(EMPTY);
-  const [screen, setScreen] = useState<'lang' | 'theme' | 'profile' | 'menu' | 'play'>('lang');
+  const [screen, setScreen] = useState<'splash' | 'lang' | 'theme' | 'profile' | 'menu' | 'play'>('splash');
+  const [postSplashTarget, setPostSplashTarget] = useState<'lang' | 'menu'>('lang');
+  const [splashDone, setSplashDone] = useState<boolean>(false);
   const [activeSlot, setActiveSlot] = useState<number | null>(null);
   const [slots, setSlots] = useState<(SlotSummary | null)[]>(() => Array<SlotSummary | null>(SLOT_COUNT).fill(null));
   const [confirmDel, setConfirmDel] = useState<number | null>(null);
@@ -10424,6 +10593,13 @@ function Home() {
 
   const mainScrollRef = useRef<ScrollView | null>(null);
   const searchBoxRef = useRef<View | null>(null);
+  const latestGameRef = useRef<Game>(EMPTY);
+  const latestSlotRef = useRef<number | null>(null);
+  const latestScreenRef = useRef<'splash' | 'lang' | 'theme' | 'profile' | 'menu' | 'play'>('splash');
+
+  latestGameRef.current = g;
+  latestSlotRef.current = activeSlot;
+  latestScreenRef.current = screen;
 
   const focusSearchInput = () => {
     setTimeout(() => {
@@ -10464,6 +10640,31 @@ function Home() {
         setSyncingDrive(false);
       }
     }
+  };
+
+  const saveToSlot = async (slot: number, gameData: Game) => {
+    if (slot < 0 || slot >= SLOT_COUNT || !gameData.teamId || !gameData.teams.length) return;
+    const data = slimGame(gameData);
+    try {
+      await AsyncStorage.setItem(SLOT_KEYS[slot], JSON.stringify(data));
+      const summary = summarizeGame(slot, data);
+      setSlots((prev) => prev.map((x, i) => (i === slot ? summary : x)));
+    } catch (e) {}
+  };
+
+  const refreshAllSlotSummaries = async () => {
+    try {
+      const pairs = await AsyncStorage.multiGet(SLOT_KEYS);
+      const next: (SlotSummary | null)[] = Array<SlotSummary | null>(SLOT_COUNT).fill(null);
+      pairs.forEach(([, val], idx) => {
+        if (!val) return;
+        try {
+          const parsed = hydrateGame(JSON.parse(val));
+          next[idx] = summarizeGame(idx, parsed);
+        } catch (e) {}
+      });
+      setSlots(next);
+    } catch (e) {}
   };
 
   const loadSlotSummaries = async () => {
@@ -10512,11 +10713,7 @@ function Home() {
       const onboardingFlag = await AsyncStorage.getItem(ONBOARDING_DONE_KEY);
       const doneOnboarding = onboardingFlag === '1' || hasSavedIdentity;
       setOnboardingDone(doneOnboarding);
-      if (doneOnboarding) {
-        setScreen('menu');
-      } else {
-        setScreen('lang');
-      }
+      setPostSplashTarget(doneOnboarding ? 'menu' : 'lang');
 
       const pairs = await AsyncStorage.multiGet(SLOT_KEYS);
       const next: (SlotSummary | null)[] = Array<SlotSummary | null>(SLOT_COUNT).fill(null);
@@ -10553,12 +10750,41 @@ function Home() {
       });
   }, []);
 
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (nextAppState: AppStateStatus) => {
+      if (nextAppState === 'background' || nextAppState === 'inactive') {
+        const curSlot = latestSlotRef.current;
+        const curGame = latestGameRef.current;
+        if (curSlot !== null && curGame.teamId) {
+          void saveToSlot(curSlot, curGame);
+        }
+      } else if (nextAppState === 'active') {
+        void refreshAllSlotSummaries();
+      }
+    });
+    return () => {
+      sub.remove();
+      const curSlot = latestSlotRef.current;
+      const curGame = latestGameRef.current;
+      if (curSlot !== null && curGame.teamId) {
+        void saveToSlot(curSlot, curGame);
+      }
+    };
+  }, []);
+
+  const handleSplashFinish = () => {
+    if (splashDone) return;
+    setSplashDone(true);
+    setScreen(postSplashTarget);
+  };
+
   const chooseLanguage = async (code: LangCode) => {
     setLang(code);
     try {
       await AsyncStorage.setItem(LANG_STORAGE_KEY, code);
     } catch (e) {}
     if (onboardingDone) {
+      await refreshAllSlotSummaries();
       setScreen('menu');
     } else {
       setScreen('theme');
@@ -10572,6 +10798,7 @@ function Home() {
       await AsyncStorage.setItem(THEME_STORAGE_KEY, mode);
     } catch (e) {}
     if (onboardingDone) {
+      await refreshAllSlotSummaries();
       setScreen('menu');
     } else {
       setScreen('profile');
@@ -10600,25 +10827,13 @@ function Home() {
       await AsyncStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(cleaned));
       await AsyncStorage.setItem(ONBOARDING_DONE_KEY, '1');
     } catch (e) {}
+    await refreshAllSlotSummaries();
     setScreen('menu');
-  };
-
-  const saveToSlot = async (slot: number, gameData: Game) => {
-    if (!gameData.teamId) return;
-    const data = slimGame(gameData);
-    try {
-      await AsyncStorage.setItem(SLOT_KEYS[slot], JSON.stringify(data));
-      const summary = summarizeGame(slot, data);
-      setSlots((prev) => prev.map((x, i) => (i === slot ? summary : x)));
-    } catch (e) {}
   };
 
   useEffect(() => {
     if (!loaded || screen !== 'play' || activeSlot === null || !g.teamId) return;
-    const id = setTimeout(() => {
-      saveToSlot(activeSlot, g);
-    }, 500);
-    return () => clearTimeout(id);
+    void saveToSlot(activeSlot, g);
   }, [g, loaded, screen, activeSlot]);
 
   const openNewInSlot = async (slot: number) => {
@@ -10698,6 +10913,7 @@ function Home() {
     if (activeSlot !== null && g.teamId) {
       await saveToSlot(activeSlot, g);
     }
+    await refreshAllSlotSummaries();
     setPendingSelect(null);
     setPendingExpectationsTeam(null);
     setShowPendingSquad(false);
@@ -12360,8 +12576,8 @@ function Home() {
     });
   };
 
-  if (!loaded) {
-    return <SafeAreaView style={[s.root, { backgroundColor: C.bg }]}><Text style={[s.h1, { color: C.text }]}>{trText(lang, 'loading')}</Text></SafeAreaView>;
+  if (!loaded || (screen === 'splash' && !splashDone)) {
+    return <OpeningSplashScreen lang={lang} onFinish={handleSplashFinish} />;
   }
 
   if (screen === 'lang') {
@@ -12562,7 +12778,7 @@ function Home() {
             );
           }}
         />
-        <View style={{ padding: 16 }}><Btn ghost label={trText(lang, 'mainMenu')} onPress={() => setScreen('menu')} /></View>
+        <View style={{ padding: 16 }}><Btn ghost label={trText(lang, 'mainMenu')} onPress={() => void goMainMenu()} /></View>
       </SafeAreaView>
     );
   }
@@ -12599,10 +12815,13 @@ function Home() {
                 <TeamShield teamName={item.name} size={46} leagueId={league.id} />
                 <View style={{ flex: 1 }}>
                   <Text style={[s.title, { color: C.text }]} numberOfLines={1}>{item.name}</Text>
-                  <Text style={[s.dim, { color: C.text, fontWeight: '700', marginTop: 2 }]} numberOfLines={1}>
-                    {trText(lang, 'powerLbl')}: {formatStarDisplay(pStars)} • {trText(lang, 'fansLbl')}: {formatStarDisplay(fStars)}
-                  </Text>
-                  <Text style={[s.dim, { fontSize: 11, color: C.accent, marginTop: 2 }]} numberOfLines={1}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
+                    <Text style={[s.dim, { color: C.dim, fontWeight: '700' }]}>{trText(lang, 'powerLbl')}:</Text>
+                    <StarBoxRating stars={pStars} size={12} color={C.accent} />
+                    <Text style={[s.dim, { color: C.dim, fontWeight: '700' }]}>{trText(lang, 'fansLbl')}:</Text>
+                    <StarBoxRating stars={fStars} size={12} color="#FACC15" />
+                  </View>
+                  <Text style={[s.dim, { fontSize: 11, color: C.accent, marginTop: 4 }]} numberOfLines={1}>
                     {tSeasonTargetLabel(lang, targetSpec)} (#{targetSpec.targetRank})
                   </Text>
                 </View>
@@ -12622,12 +12841,14 @@ function Home() {
                   <TeamShield teamName={pendingSelect.name} size={50} leagueId={league.id} />
                   <View style={{ flex: 1 }}>
                     <Text style={[s.title, { fontSize: 19, color: C.text }]} numberOfLines={1}>{pendingSelect.name}</Text>
-                    <Text style={[s.dim, { color: C.dim }]} numberOfLines={1}>
-                      {tLeagueName(lang, league)} • {trText(lang, 'powerLbl')}: {formatStarDisplay(ratingToStars(pendingSelect.rating))}
-                    </Text>
-                    <Text style={[s.dim, { fontSize: 12, color: C.dim, marginTop: 2 }]} numberOfLines={1}>
-                      {trText(lang, 'fansLbl')}: {formatStarDisplay(fanStarsForName(pendingSelect.name, pendingSelect.rating))}
-                    </Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 }}>
+                      <Text style={[s.dim, { color: C.dim }]}>{trText(lang, 'powerLbl')}:</Text>
+                      <StarBoxRating stars={ratingToStars(pendingSelect.rating)} size={12} color={C.accent} />
+                    </View>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3 }}>
+                      <Text style={[s.dim, { color: C.dim }]}>{trText(lang, 'fansLbl')}:</Text>
+                      <StarBoxRating stars={fanStarsForName(pendingSelect.name, pendingSelect.rating)} size={12} color="#FACC15" />
+                    </View>
                   </View>
                 </View>
 
@@ -12853,20 +13074,26 @@ function Home() {
           <Text style={[s.h1, { color: C.text }]}>{g.overReason === 'relegated' ? 'Relegated' : 'Dismissed'}</Text>
           <View style={[s.card, { backgroundColor: C.card, borderColor: C.line }]}>
             <Text style={[s.text, { color: C.text }]}>{me.name}</Text>
-            <Text style={[s.dim, { marginTop: 8, color: C.dim }]}>
-              {formatStarDisplay(mgrStars)} • {g.profile.played}M • {g.profile.w}W {g.profile.d}D {g.profile.l}L • 🏆 {g.profile.trophies.length}
+            <View style={{ marginTop: 8 }}>
+              <StarBoxRating stars={mgrStars} size={13} color="#FACC15" />
+            </View>
+            <Text style={[s.dim, { marginTop: 6, color: C.dim }]}>
+              {g.profile.played}M • {g.profile.w}W {g.profile.d}D {g.profile.l}L • 🏆 {g.profile.trophies.length}
             </Text>
           </View>
           {rescueJobs.map((job) => (
             <View key={job.id} style={[s.card, { backgroundColor: C.card, borderColor: C.line, marginTop: 10 }]}>
               <Text style={[s.dim, { color: C.good, fontWeight: '700' }]}>{job.leagueName} • {job.country}</Text>
-              <Text style={[s.title, { color: C.text }]}>{job.teamName} ({formatStarDisplay(ratingToStars(job.rating))})</Text>
-              <Text style={[s.dim, { color: C.dim }]}>{fmt(job.budget)} • {job.cupNote}</Text>
+              <Text style={[s.title, { color: C.text }]}>{job.teamName}</Text>
+              <View style={{ marginTop: 4 }}>
+                <StarBoxRating stars={ratingToStars(job.rating)} size={12} color={C.accent} />
+              </View>
+              <Text style={[s.dim, { color: C.dim, marginTop: 4 }]}>{fmt(job.budget)} • {job.cupNote}</Text>
               <Btn label={`${trText(lang, 'careerAcceptJob')} • ${job.teamName}`} color={C.good} onPress={() => acceptJobOffer(job)} />
             </View>
           ))}
           <View style={{ paddingHorizontal: 16, marginTop: 8 }}>
-            <Btn ghost label={trText(lang, 'mainMenu')} onPress={goMainMenu} />
+            <Btn ghost label={trText(lang, 'mainMenu')} onPress={() => void goMainMenu()} />
           </View>
         </ScrollView>
       </SafeAreaView>
@@ -13549,7 +13776,10 @@ function Home() {
                   <TeamShield teamName={inspectedTeam.name} size={42} leagueId={league.id} />
                   <View style={{ flex: 1 }}>
                     <Text style={[s.title, { fontSize: 18, color: C.text }]} numberOfLines={1}>{inspectedTeam.name}</Text>
-                    <Text style={[s.dim, { color: C.dim }]}>{formatStarDisplay(ratingToStars(inspectedTeam.rating))} • {inspectedTeam.formation} • {tStyle(lang, inspectedTeam.style)}</Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 3 }}>
+                      <StarBoxRating stars={ratingToStars(inspectedTeam.rating)} size={12} color={C.accent} />
+                      <Text style={[s.dim, { color: C.dim }]}>• {inspectedTeam.formation} • {tStyle(lang, inspectedTeam.style)}</Text>
+                    </View>
                   </View>
                 </View>
                 <ScrollView style={{ maxHeight: 430 }}>
@@ -13604,7 +13834,10 @@ function Home() {
                     <TeamShield teamName={analysisTeam.name} size={42} leagueId={league.id} />
                     <View style={{ flex: 1 }}>
                       <Text style={[s.title, { fontSize: 18, color: C.text }]} numberOfLines={1}>{analysisTeam.name}</Text>
-                      <Text style={[s.dim, { color: C.dim }]}>{formatStarDisplay(ratingToStars(analysisTeam.rating))} • {formOf(analysisTeam.id) || '-'}</Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3 }}>
+                        <StarBoxRating stars={ratingToStars(analysisTeam.rating)} size={12} color={C.accent} />
+                        <Text style={[s.dim, { color: C.dim }]}>• {formOf(analysisTeam.id) || '-'}</Text>
+                      </View>
                     </View>
                   </View>
                   <View style={[s.card, { marginHorizontal: 0, marginBottom: 10, backgroundColor: C.bg, borderColor: C.line }]}>
@@ -13728,7 +13961,10 @@ function Home() {
               </View>
               <Text style={[s.dim, { color: C.dim }]}>S{g.season} • {trText(lang, 'fixWeekShort')}{Math.min(g.week + 1, totalWeeks)}/{totalWeeks} • #{pos}</Text>
               <Text style={[s.dim, { color: C.dim }]}>{fmt(me.budget)} • -{fmt(myWageBill)}/{wkU}</Text>
-              <Text style={[s.dim, { color: C.dim }]}>{trText(lang, 'boardTrustLabel')} %{Math.round(g.trust)} • {formatStarDisplay(mgrStars)} ({Math.round(g.profile.rep)})</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3 }}>
+                <Text style={[s.dim, { color: C.dim }]}>{trText(lang, 'boardTrustLabel')} %{Math.round(g.trust)} •</Text>
+                <StarBoxRating stars={mgrStars} size={12} color="#FACC15" />
+              </View>
               {(() => {
                 const liveTargetSpec = computeTeamSeasonTarget(league, { name: me.name, rating: me.rating }, activeQuota);
                 return (
@@ -13742,10 +13978,10 @@ function Home() {
               </View>
             </View>
             <View style={{ alignItems: 'flex-end', gap: 6 }}>
-              <Pressable onPress={goMainMenu} style={[s.miniGhost, { borderColor: C.line }]}>
+              <Pressable onPress={() => void goMainMenu()} style={[s.miniGhost, { borderColor: C.line }]}>
                 <Text style={[s.dim, { color: C.text, fontWeight: '600' }]}>{trText(lang, 'mainMenu')}</Text>
               </Pressable>
-              <Pressable onPress={manualSave} style={{ paddingHorizontal: 4, paddingVertical: 2 }}>
+              <Pressable onPress={() => void manualSave()} style={{ paddingHorizontal: 4, paddingVertical: 2 }}>
                 <Text style={[s.dim, { color: saveToast ? C.good : C.dim, fontSize: 12 }]}>{saveToast || trText(lang, 'saveBtn')}</Text>
               </Pressable>
             </View>
@@ -13792,9 +14028,12 @@ function Home() {
                       <Text style={[s.title, { flex: 1, fontSize: 16, color: C.text }]} numberOfLines={1}>{nameOf(pendingEuro.home)} - {nameOf(pendingEuro.away)}</Text>
                       <TeamShield teamName={nameOf(pendingEuro.away)} size={32} />
                     </View>
-                    <Text style={[s.dim, { marginTop: 6, color: C.dim }]}>
-                      {formatStarDisplay(ratingToStars(me.rating))} vs {formatStarDisplay(ratingToStars(euroOpp.rating))} • {euroOpp.formation} • {tStyle(lang, euroOpp.style)}
-                    </Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+                      <StarBoxRating stars={ratingToStars(me.rating)} size={12} color={C.accent} />
+                      <Text style={[s.dim, { color: C.dim }]}>vs</Text>
+                      <StarBoxRating stars={ratingToStars(euroOpp.rating)} size={12} color={CUP_META[g.euro.cup].color} />
+                      <Text style={[s.dim, { color: C.dim }]}>• {euroOpp.formation} • {tStyle(lang, euroOpp.style)}</Text>
+                    </View>
                     {problem && <Text style={[s.dim, { color: C.warn, marginTop: 6 }]}>{problem}</Text>}
                     <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
                       <View style={{ flex: 1 }}>
@@ -13819,9 +14058,12 @@ function Home() {
                       <Text style={[s.title, { flex: 1, fontSize: 16, color: C.text }]} numberOfLines={1}>{nameOf(pendingCup.home)} - {nameOf(pendingCup.away)}</Text>
                       <TeamShield teamName={nameOf(pendingCup.away)} size={32} leagueId={league.id} />
                     </View>
-                    <Text style={[s.dim, { marginTop: 6, color: C.dim }]}>
-                      {formatStarDisplay(ratingToStars(me.rating))} vs {formatStarDisplay(ratingToStars(cupOpp.rating))} • {cupOpp.formation} • {tStyle(lang, cupOpp.style)}
-                    </Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+                      <StarBoxRating stars={ratingToStars(me.rating)} size={12} color={C.accent} />
+                      <Text style={[s.dim, { color: C.dim }]}>vs</Text>
+                      <StarBoxRating stars={ratingToStars(cupOpp.rating)} size={12} color={DOM_COLOR} />
+                      <Text style={[s.dim, { color: C.dim }]}>• {cupOpp.formation} • {tStyle(lang, cupOpp.style)}</Text>
+                    </View>
                     {problem && <Text style={[s.dim, { color: C.warn, marginTop: 6 }]}>{problem}</Text>}
                     <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
                       <View style={{ flex: 1 }}>
@@ -13848,9 +14090,12 @@ function Home() {
                           <Text style={[s.title, { flex: 1, fontSize: 16, color: C.text }]} numberOfLines={1}>{nameOf(next.home)} - {nameOf(next.away)}</Text>
                           <TeamShield teamName={nameOf(next.away)} size={32} leagueId={league.id} />
                         </View>
-                        <Text style={[s.dim, { marginTop: 6, color: C.dim }]}>
-                          {formatStarDisplay(ratingToStars(me.rating))} vs {formatStarDisplay(ratingToStars(opp.rating))} • {formOf(opp.id) || '-'} • {opp.formation} • {tStyle(lang, opp.style)}
-                        </Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+                          <StarBoxRating stars={ratingToStars(me.rating)} size={12} color={C.accent} />
+                          <Text style={[s.dim, { color: C.dim }]}>vs</Text>
+                          <StarBoxRating stars={ratingToStars(opp.rating)} size={12} color={C.sec} />
+                          <Text style={[s.dim, { color: C.dim }]}>• {formOf(opp.id) || '-'} • {opp.formation} • {tStyle(lang, opp.style)}</Text>
+                        </View>
                       </>
                     )}
                     {problem && <Text style={[s.dim, { color: C.warn, marginTop: 6 }]}>{problem}</Text>}
@@ -14136,9 +14381,11 @@ function Home() {
                   <View style={[s.bar, { backgroundColor: C.line }]}>
                     <View style={[s.barFill, { width: `${g.trust}%`, backgroundColor: g.trust < 30 ? C.warn : g.trust >= 60 ? C.good : C.accent }]} />
                   </View>
-                  <Text style={[s.dim, { marginTop: 8, fontSize: 12, color: C.dim }]}>
-                    {tManagerTitle(lang, g.profile.rep)} • {formatStarDisplay(mgrStars)} • {fmt(me.budget)}
-                  </Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+                    <Text style={[s.dim, { fontSize: 12, color: C.dim }]}>{tManagerTitle(lang, g.profile.rep)} •</Text>
+                    <StarBoxRating stars={mgrStars} size={12} color="#FACC15" />
+                    <Text style={[s.dim, { fontSize: 12, color: C.dim }]}>• {fmt(me.budget)}</Text>
+                  </View>
                   {buildDetailedBoardExpectations(league, { name: me.name, rating: me.rating }, activeQuota, lang).map((expRow, idx) => (
                     <Text key={idx} style={[s.text, { marginTop: idx === 0 ? 6 : 2, fontSize: 12, fontWeight: '700', color: C.good }]}>
                       • {expRow.label}: {expRow.detail}
@@ -14234,9 +14481,10 @@ function Home() {
                       <View key={cr.role} style={[s.card, { marginHorizontal: 0, marginBottom: 8, backgroundColor: C.bg, borderColor: C.line }]}>
                         <Text style={[s.dim, { color: C.accent, fontWeight: '800', fontSize: 12 }]}>{tCoachRole(lang, cr.role)}</Text>
                         {assigned ? (
-                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
-                            <View style={{ flex: 1 }}>
-                              <Text style={[s.text, { fontWeight: '700', color: C.text }]}>{assigned.name} <Text style={{ color: C.accent }}>{starStr(assigned.stars)}</Text></Text>
+                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 }}>
+                            <View style={{ flex: 1, gap: 3 }}>
+                              <Text style={[s.text, { fontWeight: '700', color: C.text }]}>{assigned.name}</Text>
+                              <StarBoxRating stars={assigned.stars} size={11} color={C.accent} showValue={false} />
                               <Text style={[s.dim, { color: C.dim }]}>{assigned.age}y • {fmtWage(assigned.wage, lang)}/{wkU}</Text>
                             </View>
                             <Pressable onPress={() => dismissCoach(cr.role)} style={[s.miniGhost, { borderColor: C.warn }]}>
@@ -14253,8 +14501,9 @@ function Home() {
                 <Text style={[s.title, { fontSize: 16, marginBottom: 8, color: C.text }]}>{trText(lang, 'staffMarketTitle')}</Text>
                 {g.coachMarket.map((c) => (
                   <View key={c.id} style={[s.prow, { borderBottomColor: C.line }]}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={[s.text, { color: C.text }]}>{c.name} <Text style={{ color: C.accent }}>{starStr(c.stars)}</Text></Text>
+                    <View style={{ flex: 1, gap: 3 }}>
+                      <Text style={[s.text, { color: C.text }]}>{c.name}</Text>
+                      <StarBoxRating stars={c.stars} size={11} color={C.accent} showValue={false} />
                       <Text style={[s.dim, { color: C.dim }]}>{tCoachRole(lang, c.role)} • {fmt(c.fee)} • {fmtWage(c.wage, lang)}/{wkU}</Text>
                     </View>
                     <Pressable onPress={() => hireCoach(c)} style={[s.mini, { backgroundColor: C.accent }, me.budget < c.fee && { opacity: 0.4 }]}>
@@ -14413,7 +14662,7 @@ function Home() {
                   <Pressable key={tm.id} onPress={() => setInspectTeamId(tm.id)} style={[s.card, { backgroundColor: C.card, borderColor: C.line, marginHorizontal: 0, marginBottom: 8, flexDirection: 'row', alignItems: 'center', gap: 10 }]}>
                     <TeamShield teamName={tm.name} size={36} />
                     <Text style={[s.title, { flex: 1, color: C.text }]} numberOfLines={1}>{tm.name}</Text>
-                    <Text style={{ color: C.accent, fontWeight: '700' }}>{formatStarDisplay(ratingToStars(tm.rating))}</Text>
+                    <StarBoxRating stars={ratingToStars(tm.rating)} size={11} color={C.accent} />
                   </Pressable>
                 ))}
 
@@ -14609,10 +14858,11 @@ function Home() {
                       {COUNTRY_FLAGS[careerIdentity.nationality] || '🏳️'} {careerIdentity.firstName} {careerIdentity.lastName} • {careerIdentity.age} • {tCountryName(lang, careerIdentity.nationality)}
                     </Text>
                   ) : null}
-                  <Text style={{ color: '#FACC15', fontSize: 16, fontWeight: '800', marginTop: 4 }}>
-                    {trText(lang, 'careerStarLevel')}: {formatStarDisplay(mgrStars)}
-                  </Text>
-                  <Text style={[s.dim, { marginTop: 4, color: C.dim }]}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 }}>
+                    <Text style={{ color: C.dim, fontSize: 13, fontWeight: '700' }}>{trText(lang, 'careerStarLevel')}:</Text>
+                    <StarBoxRating stars={mgrStars} size={14} color="#FACC15" />
+                  </View>
+                  <Text style={[s.dim, { marginTop: 6, color: C.dim }]}>
                     {Math.round(g.profile.rep)}/100 • %{winRate} • {g.profile.gf}:{g.profile.ga}
                   </Text>
                   <View style={s.statGrid}>
@@ -14651,12 +14901,15 @@ function Home() {
                     <View key={job.id} style={[s.card, { backgroundColor: C.card, marginHorizontal: 0, marginBottom: 10, borderColor: C.good }]}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                         <TeamShield teamName={job.teamName} size={40} leagueId={job.leagueId} />
-                        <View style={{ flex: 1 }}>
+                        <View style={{ flex: 1, gap: 3 }}>
                           <Text style={[s.dim, { color: C.good, fontWeight: '700' }]}>{job.leagueName} • {job.country}</Text>
                           <Text style={[s.title, { color: C.text }]}>{job.teamName}</Text>
-                          <Text style={[s.dim, { color: C.dim }]}>
-                            {formatStarDisplay(ratingToStars(job.rating))} • {fmt(job.budget)} • {starStr(job.minStars)} • {job.cupNote}
-                          </Text>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                            <StarBoxRating stars={ratingToStars(job.rating)} size={11} color={C.accent} />
+                            <Text style={[s.dim, { color: C.dim }]}>• {fmt(job.budget)} •</Text>
+                            <StarBoxRating stars={job.minStars} size={11} color="#FACC15" showValue={false} />
+                          </View>
+                          <Text style={[s.dim, { color: C.dim }]}>{job.cupNote}</Text>
                           {!!job.reasonTag && <Text style={[s.dim, { color: C.accent, fontSize: 11, marginTop: 2 }]}>{job.reasonTag}</Text>}
                         </View>
                       </View>
