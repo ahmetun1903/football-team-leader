@@ -2,7 +2,6 @@ import { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
-  Image,
   Pressable,
   FlatList,
   ScrollView,
@@ -13,32 +12,47 @@ import {
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
+  Image,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-const FTL_SPLASH_LOGO = require('./assets/ftl-logo.png');
+// ---------- TEMA VE RENK SABİTLERİ ----------
+type ThemeMode = 'dark' | 'light';
 
-// ---------- RENK SABİTLERİ ----------
-const DARK_C = {
+type ThemePalette = {
+  bg: string;
+  card: string;
+  line: string;
+  text: string;
+  dim: string;
+  accent: string;
+  warn: string;
+  red: string;
+  pitch: string;
+  good: string;
+  sec: string;
+};
+
+const DARK_C: ThemePalette = {
   bg: '#0B1120', card: '#111827', line: '#1F2937', text: '#F8FAFC',
   dim: '#94A3B8', accent: '#38BDF8', warn: '#F87171', red: '#EF4444',
   pitch: '#132A24', good: '#22C55E', sec: '#F59E0B',
 };
 
-const LIGHT_C = {
-  bg: '#FFFFFF', card: '#F1F5F9', line: '#CBD5E1', text: '#0F172A',
-  dim: '#475569', accent: '#0284C7', warn: '#DC2626', red: '#B91C1C',
-  pitch: '#DCFCE7', good: '#16A34A', sec: '#D97706',
+const LIGHT_C: ThemePalette = {
+  bg: '#F1F5F9', card: '#FFFFFF', line: '#CBD5E1', text: '#0F172A',
+  dim: '#475569', accent: '#0284C7', warn: '#DC2626', red: '#DC2626',
+  pitch: '#14532D', good: '#16A34A', sec: '#D97706',
 };
 
-const C = { ...DARK_C };
+const C: ThemePalette = { ...DARK_C };
 
-type ThemeMode = 'dark' | 'light';
-
-function applyThemeColors(mode: ThemeMode) {
+function applyThemeColors(mode: ThemeMode): void {
   const src = mode === 'light' ? LIGHT_C : DARK_C;
-  Object.assign(C, src);
+  (Object.keys(DARK_C) as (keyof ThemePalette)[]).forEach((k) => {
+    C[k] = src[k];
+  });
 }
 
 // ---------- TİPLER ----------
@@ -618,6 +632,39 @@ const DEFAULT_CAREER_IDENTITY: CareerProfileIdentity = {
   nationality: 'Türkiye',
 };
 
+const STARTER_MANAGER_REP = 63.75; // 2.5 yıldız başlangıç menajer seviyesi
+
+function ratingToStars(rating: number): number {
+  if (rating >= 85) return 5;
+  if (rating >= 80) return 4.5;
+  if (rating >= 75) return 4;
+  if (rating >= 71) return 3.5;
+  if (rating >= 67) return 3;
+  if (rating >= 63) return 2.5;
+  return 2;
+}
+
+function fanStarsForName(teamName: string, rating: number): number {
+  const base = ratingToStars(rating);
+  const delta = ((hashStr(`fan-${teamName}`) % 3) - 1) * 0.5;
+  return clamp(Math.round((base + delta) * 2) / 2, 1.5, 5);
+}
+
+function formatStarDisplay(stars: number): string {
+  const s = clamp(Math.round(stars * 2) / 2, 0.5, 5);
+  const full = Math.floor(s);
+  const hasHalf = s - full >= 0.5;
+  return `${'★'.repeat(full)}${hasHalf ? '½' : ''}${'☆'.repeat(Math.max(0, 5 - full - (hasHalf ? 1 : 0)))} (${s.toFixed(1)}★)`;
+}
+
+function getClubTierLabel(rating: number, lang: LangCode): string {
+  if (rating >= 85) return lang === 'tr' ? 'Süper güç' : 'Superpower';
+  if (rating >= 80) return lang === 'tr' ? 'Üst düzey kulüp' : 'Top club';
+  if (rating >= 75) return lang === 'tr' ? 'Güçlü kadro' : 'Strong squad';
+  if (rating >= 70) return lang === 'tr' ? 'Orta sıra' : 'Mid-table';
+  return lang === 'tr' ? 'Gelişim kulübü' : 'Developing club';
+}
+
 const SIX_LEAGUE_PAIRS: [string, string][] = [
   ['premier', 'championship'],
   ['laliga', 'laliga2'],
@@ -1002,7 +1049,7 @@ const COUNTRY_NAMES_BY_LANG: Partial<Record<LangCode, Record<string, string>>> =
     'Finlandiya': 'Finnland', 'İzlanda': 'Island', 'Bosna-Hersek': 'Bosnien & Herz.', 'Bulgaristan': 'Bulgarien', 'Kuzey Makedonya': 'Nordmazedonien',
     'Karadağ': 'Montenegro', 'Filistin': 'Palästina', 'Arjantin': 'Argentinien', 'Brezilya': 'Brasilien', 'Uruguay': 'Uruguay',
     'Kolombiya': 'Kolumbien', 'Ekvador': 'Ecuador', 'Şili': 'Chile', 'Paraguay': 'Paraguay', 'Peru': 'Peru', 'Venezuela': 'Venezuela',
-    'ABD': 'USA', 'Meksika': 'Mexiko', 'Kanada': 'Kanada', 'Kosta Rika': 'Costa Rica', 'Panama': 'Panama', 'Jamaika': 'Jamaika',
+    'ABD': 'USA', 'Meksika': 'Mexiko', 'Kanada': 'Kanada', 'Kosta Rika': 'Costa Rica', 'Panama': 'Panama', 'Jamaika': 'Jamaica',
     'Fas': 'Marokko', 'Senegal': 'Senegal', 'Mısır': 'Ägypten', 'Nijerya': 'Nigeria', 'Fildişi Sahili': 'Elfenbeinküste',
     'Cezayir': 'Algerien', 'Tunus': 'Tunesien', 'Kamerun': 'Kamerun', 'Gana': 'Ghana', 'Güney Afrika': 'Südafrika', 'Mali': 'Mali',
     'Japonya': 'Japan', 'Güney Kore': 'Südkorea', 'Avustralya': 'Australien', 'İran': 'Iran', 'Suudi Arabistan': 'Saudi-Arabien',
@@ -2100,7 +2147,7 @@ const TR_UI: UiDict = {
   loadBtn: 'Yükle', deleteBtn: 'Sil', confirmDel: 'Evet, Sil', cancelBtn: 'Vazgeç',
   mainMenu: 'Ana Menü', saveBtn: 'Kaydet', chooseLeague: 'Hangi ligde menajerlik yapacaksın?', chooseTeam: 'Takımını seç',
   backToLeagues: 'Lig seçimine dön', showSquad: 'Takımın kadrosunu gör', hideSquad: 'Kadroyu gizle', startWithClub: 'ile kariyerine başla',
-  powerLbl: 'Güç', fansLbl: 'Taraftar', expectationsTitle: 'Yönetim Beklentileri', confirmStartBtn: 'Kariyere Başla',
+  powerLbl: 'Takım Gücü', fansLbl: 'Taraftar', expectationsTitle: 'Yönetim Beklentileri', confirmStartBtn: 'Kariyere Başla',
   tabHome: 'Ana Sayfa', tabLeague: 'Lig', tabEuro: 'Avrupa Macerası', tabCup: 'Ulusal Kupa', tabPlan: 'Oyun Planı', tabSquad: 'Takım Yönetimi',
   tabBoard: 'Yönetim', tabStaff: 'Teknik Ekip', tabAcademy: 'Altyapı', tabTransfer: 'Transfer Merkezi',
   tabFixture: 'Fikstür', tabDataBank: 'Veri Bankası', tabCareer: 'Kariyer', tabNews: 'Haber',
@@ -2170,7 +2217,7 @@ const EN_UI: UiDict = {
   loadBtn: 'Load', deleteBtn: 'Delete', confirmDel: 'Yes, Delete', cancelBtn: 'Cancel',
   mainMenu: 'Main Menu', saveBtn: 'Save', chooseLeague: 'Which league will you manage in?', chooseTeam: 'Select your club',
   backToLeagues: 'Back to leagues', showSquad: 'View club squad', hideSquad: 'Hide squad', startWithClub: 'Start career with',
-  powerLbl: 'Power', fansLbl: 'Fans', expectationsTitle: 'Board Expectations', confirmStartBtn: 'Start Career',
+  powerLbl: 'Club Strength', fansLbl: 'Supporters', expectationsTitle: 'Board Expectations', confirmStartBtn: 'Start Career',
   tabHome: 'Home', tabLeague: 'League', tabEuro: 'Europe', tabCup: 'National Cup', tabPlan: 'Game Plan', tabSquad: 'Squad',
   tabBoard: 'Board', tabStaff: 'Staff & Training', tabAcademy: 'Academy', tabTransfer: 'Transfers',
   tabFixture: 'Fixtures', tabDataBank: 'Data Bank', tabCareer: 'Career', tabNews: 'News',
@@ -2242,7 +2289,7 @@ const PARTIAL_UI: Record<LangCode, Partial<UiDict>> = {
     quickContinue: 'CONTINUAR RÁPIDO', savedSlots: 'Ranuras de Carrera Guardadas', slotWord: 'Ranura', emptySlot: 'Ranura vacía', newCareer: 'Nueva Carrera', loadingSquadsMsg: 'Cargando plantillas...',
     loadBtn: 'Cargar', deleteBtn: 'Eliminar', confirmDel: 'Sí, Eliminar', cancelBtn: 'Cancelar', mainMenu: 'Menú Principal', saveBtn: 'Guardar',
     chooseLeague: '¿En qué liga dirigirás?', chooseTeam: 'Elige tu club', backToLeagues: 'Volver a ligas', showSquad: 'Ver plantilla', hideSquad: 'Ocultar plantilla', startWithClub: 'Empezar carrera con',
-    powerLbl: 'Poder', fansLbl: 'Afición', expectationsTitle: 'Expectativas de la Directiva', confirmStartBtn: 'Iniciar Carrera',
+    powerLbl: 'Fuerza', fansLbl: 'Afición', expectationsTitle: 'Expectativas de la Directiva', confirmStartBtn: 'Iniciar Carrera',
     tabHome: 'Inicio', tabLeague: 'Liga', tabEuro: 'Europa', tabCup: 'Copa', tabPlan: 'Plan de Juego', tabSquad: 'Plantilla', tabBoard: 'Directiva', tabStaff: 'Cuerpo Técnico',
     tabAcademy: 'Cantera', tabTransfer: 'Fichajes', tabFixture: 'Calendario', tabDataBank: 'Banco de Datos', tabCareer: 'Carrera', tabNews: 'Noticias',
     playWeek: 'Jugar Jornada', playCup: 'Jugar Copa', oppAnalysis: 'Analizar Rival', advanceBreakBtn: 'Avanzar Semana de Fichajes',
@@ -2302,7 +2349,7 @@ const PARTIAL_UI: Record<LangCode, Partial<UiDict>> = {
     quickContinue: 'CONTINUAR RÁPIDO', savedSlots: 'Espaços de Carreira', slotWord: 'Espaço', emptySlot: 'Espaço vazio', newCareer: 'Nova Carreira', loadingSquadsMsg: 'A carregar plantéis...',
     loadBtn: 'Carregar', deleteBtn: 'Eliminar', confirmDel: 'Sim, Eliminar', cancelBtn: 'Cancelar', mainMenu: 'Menu Principal', saveBtn: 'Guardar',
     chooseLeague: 'Em que liga vais treinar?', chooseTeam: 'Escolhe o teu clube', backToLeagues: 'Voltar às ligas', showSquad: 'Ver plantel', hideSquad: 'Ocultar plantel', startWithClub: 'Começar carreira com',
-    powerLbl: 'Poder', fansLbl: 'Adeptos', expectationsTitle: 'Expectativas da Direção', confirmStartBtn: 'Iniciar Carreira',
+    powerLbl: 'Força', fansLbl: 'Adeptos', expectationsTitle: 'Expectativas da Direção', confirmStartBtn: 'Iniciar Carreira',
     tabHome: 'Início', tabLeague: 'Liga', tabEuro: 'Europa', tabCup: 'Taça Nacional', tabPlan: 'Plano de Jogo', tabSquad: 'Plantel', tabBoard: 'Direção', tabStaff: 'Equipa Técnica',
     tabAcademy: 'Formação', tabTransfer: 'Mercado', tabFixture: 'Calendário', tabDataBank: 'Banco de Dados', tabCareer: 'Carreira', tabNews: 'Notícias',
     playWeek: 'Jogar Jornada', playCup: 'Jogar Taça', oppAnalysis: 'Analisar Adversário', advanceBreakBtn: 'Avançar Semana de Mercado',
@@ -2629,7 +2676,6 @@ const EURO_COEFF_MATCH: Record<CupType, { win: number; draw: number; loss: numbe
 };
 const EURO_COEFF_PASS = 2.0;
 const EURO_COEFF_CHAMPION = 4.0;
-
 // ---------- 108 TAKIMLIK SABİT İLK SEZON AVRUPA HAVUZU & ÜLKE KONTENJANLARI ----------
 const SEASON_1_COUNTRY_QUOTAS: Record<string, QuotaEntry> = {
   'İngiltere': { ucl: 5, uel: 3, uecl: 1 },
@@ -2856,37 +2902,6 @@ const uid = () => Math.random().toString(36).slice(2, 9);
 const normTr = (str: string) => str.toLocaleLowerCase('tr').trim();
 const starStr = (n: number) => '★'.repeat(clamp(Math.round(n), 1, 5)) + '☆'.repeat(Math.max(0, 5 - clamp(Math.round(n), 1, 5)));
 
-function ratingToStars(rating: number): number {
-  if (rating >= 85) return 5;
-  if (rating >= 80) return 4.5;
-  if (rating >= 75) return 4;
-  if (rating >= 71) return 3.5;
-  if (rating >= 67) return 3;
-  if (rating >= 63) return 2.5;
-  return 2;
-}
-
-function fanStarsForName(teamName: string, rating: number): number {
-  const base = ratingToStars(rating);
-  const delta = ((hashStr(`fan-${teamName}`) % 3) - 1) * 0.5;
-  return clamp(Math.round((base + delta) * 2) / 2, 1.5, 5);
-}
-
-function formatStarDisplay(stars: number): string {
-  const s = clamp(Math.round(stars * 2) / 2, 0.5, 5);
-  const full = Math.floor(s);
-  const hasHalf = s - full >= 0.5;
-  return `${'★'.repeat(full)}${hasHalf ? '½' : ''}${'☆'.repeat(Math.max(0, 5 - full - (hasHalf ? 1 : 0)))} (${s.toFixed(1)}★)`;
-}
-
-function getClubPowerTierLabel(rating: number, lang: LangCode): string {
-  if (rating >= 85) return lang === 'tr' ? 'Süper Güç' : 'Superpower';
-  if (rating >= 80) return lang === 'tr' ? 'Üst Düzey Kulüp' : 'Top Club';
-  if (rating >= 75) return lang === 'tr' ? 'Güçlü Kadro' : 'Strong Squad';
-  if (rating >= 70) return lang === 'tr' ? 'Orta Sıra' : 'Mid-Table';
-  return lang === 'tr' ? 'Gelişim Kulübü' : 'Developing Club';
-}
-
 const pad2 = (n: number) => (n < 10 ? `0${n}` : `${n}`);
 const fmtDate = (ts?: number) => {
   if (!ts) return '';
@@ -2901,10 +2916,6 @@ function computeManagerStars(profile: ManagerProfile): number {
   const winBonus = clamp((winRate - 0.45) * 1.2, -0.3, 0.5);
   const raw = clamp(repBase + trophyBonus + winBonus, 1, 5);
   return Math.round(raw * 2) / 2;
-}
-
-function repForStarterStars(stars: number): number {
-  return clamp(Math.round(30 + stars * 13.5), 10, 100);
 }
 
 function tManagerTitle(lang: LangCode, rep: number): string {
@@ -2993,7 +3004,7 @@ function defaultSetPiecesForSquad(players: Player[]): SetPieceAssignments {
     .filter((p) => p.pos !== 'KL')
     .sort((a, b) => {
       const aPen = a.pos === 'ST' || a.pos === 'OO' || a.pos === 'SĞK' || a.pos === 'SLK' ? 6 : 0;
-      const bPen = b.pos === 'ST' || b.pos === 'OO' || b.pos === 'SĞK' || b.pos === 'SLK' ? 6 : 0;
+      const bPen = b.pos === 'ST' || b.pos === 'OO' || a.pos === 'SĞK' || b.pos === 'SLK' ? 6 : 0;
       return (b.rating + bPen) - (a.rating + aPen);
     });
   const tallSetPiece = [...players]
@@ -3856,9 +3867,9 @@ const REAL_CLUB_CRESTS: Record<string, RealCrestSpec> = {
   'Midtjylland Wolves FC': rc('shield', 'split_v', 'none', RC_K, '#E30613', RC_W, { cc: RC_W }),
   'Brøndby Yellow-Blues': rc('round', 'solid', 'none', '#FACC15', '#004B93', '#004B93', { ring: true, cc: '#004B93' }),
   'Aarhus White Lions': rc('shield', 'solid', 'none', RC_W, '#004B93', '#004B93', { band: '#004B93', cc: '#004B93' }),
-  'Nordsjælland Tigers': rc('round', 'split_v', 'none', '#E30613', '#FACC15', RC_K, { ring: true, cc: RC_W }),
+  'Nordsjælland Tigers': rc('shield', 'split_v', 'none', '#E30613', '#FACC15', RC_K, { ring: true, cc: RC_W }),
   'Viborg Green Army': rc('shield', 'solid', 'none', '#00853E', RC_W, RC_W, { ring: true, cc: RC_W }),
-  'Randers Horses FC': rc('shield', 'solid', 'none', '#004B93', RC_W, RC_W, { band: RC_W, cc: RC_W }),
+  'Randers Horses FC': rc('shield', 'solid', 'none', '#004B93', RC_W, RC_W, { band: '#004B93', cc: RC_W }),
   'Silkeborg Lake Reds': rc('round', 'solid', 'wave', '#E30613', RC_W, RC_W, { ring: true, ec: RC_W, cc: RC_W }),
   'Odense Strikers FC': rc('shield', 'stripes_v', 'none', '#004B93', RC_W, RC_W, { cc: '#004B93' }),
   'Haderslev Sky-Blues': rc('round', 'solid', 'none', '#7AB4E0', RC_W, RC_W, { ring: true, cc: RC_W }),
@@ -4340,8 +4351,8 @@ function RealClubCrest({ spec, code, w, h }: { spec: RealCrestSpec; code: string
   const hasEmblem = emblem !== 'none';
   const emSize = Math.round(Math.min(bw, bh) * (hasEmblem && !spec.band ? 0.34 : 0.3));
   const topSize = Math.max(6, Math.round(Math.min(bw, bh) * 0.24));
-  const baseFont = code.length >= 4 ? Math.max(7.5, Math.round(w * 0.19)) : Math.max(8.5, Math.round(w * 0.23));
-  const codeFont = hasEmblem ? Math.max(7, Math.round(baseFont * 0.88)) : baseFont;
+  const baseFont = code.length >= 4 ? Math.max(7, Math.round(w * 0.175)) : Math.max(8, Math.round(w * 0.215));
+  const codeFont = hasEmblem ? Math.max(6.5, Math.round(baseFont * 0.85)) : baseFont;
 
   const mainBg = p;
   const emblemColor = spec.ec || rcContrast(mainBg, [t, s, '#FFFFFF']);
@@ -4384,7 +4395,7 @@ function RealClubCrest({ spec, code, w, h }: { spec: RealCrestSpec; code: string
           numberOfLines={1}
           style={{
             color: bandTxtColor,
-            fontSize: Math.max(7, Math.round(codeFont * 0.96)),
+            fontSize: Math.max(6.5, Math.round(codeFont * 0.94)),
             fontWeight: '900',
             letterSpacing: 0.4,
           }}
@@ -4524,7 +4535,7 @@ function getTeamShortCode(teamName: string): string {
 function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?: number; leagueId?: string }) {
   const theme = getTeamTheme(teamName, leagueId);
   const code = getTeamShortCode(teamName);
-  const w = Math.max(36, Math.round(size * 1.16));
+  const w = Math.max(32, Math.round(size * 1.12));
   const h = Math.round(w * 1.12);
 
   if (theme.styleId === 'c64_real_club_crest') {
@@ -4536,17 +4547,17 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
     const d = w;
     const ringInset = Math.max(2, Math.round(d * 0.055));
     const ringBorder = Math.max(2, Math.round(d * 0.075));
-    const shieldW = Math.round(d * 0.62);
-    const shieldH = Math.round(d * 0.66);
-    const topBandH = Math.max(12, Math.round(shieldH * 0.44));
+    const shieldW = Math.round(d * 0.58);
+    const shieldH = Math.round(d * 0.64);
+    const topBandH = Math.max(11, Math.round(shieldH * 0.42));
 
     return (
       <View style={{ width: Math.round(w * 1.15), height: h, alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
         <View style={{ width: d, height: d, borderRadius: Math.round(d * 0.5), backgroundColor: '#6CABDD', borderWidth: 1.5, borderColor: '#1C2C5B', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', shadowColor: '#000000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.4, shadowRadius: 3, elevation: 3 }}>
           <View style={{ position: 'absolute', top: ringInset, bottom: ringInset, left: ringInset, right: ringInset, borderRadius: Math.round(d * 0.5), borderWidth: ringBorder, borderColor: '#FFFFFF' }} />
           <View style={{ width: shieldW, height: shieldH, borderTopLeftRadius: Math.max(3, Math.round(shieldW * 0.14)), borderTopRightRadius: Math.max(3, Math.round(shieldW * 0.14)), borderBottomLeftRadius: Math.round(shieldW * 0.52), borderBottomRightRadius: Math.round(shieldW * 0.52), borderWidth: 1.5, borderColor: '#FFFFFF', overflow: 'hidden', backgroundColor: '#1C2C5B' }}>
-            <View style={{ height: topBandH, width: '100%', backgroundColor: '#F6C915', borderBottomWidth: 1, borderBottomColor: '#1C2C5B', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 1 }}>
-              <Text numberOfLines={1} style={{ color: '#FFFFFF', fontSize: Math.max(8.5, Math.round(d * 0.185)), fontWeight: '900', letterSpacing: 0.4, textShadowColor: 'rgba(11, 17, 32, 0.75)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2 }}>{code}</Text>
+            <View style={{ height: topBandH, width: '100%', backgroundColor: '#F6C915', borderBottomWidth: 1, borderBottomColor: '#1C2C5B', alignItems: 'center', justifyContent: 'center' }}>
+              <Text numberOfLines={1} style={{ color: '#FFFFFF', fontSize: Math.max(8, Math.round(d * 0.17)), fontWeight: '900', letterSpacing: 0.4, textShadowColor: 'rgba(11, 17, 32, 0.75)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2 }}>{code}</Text>
             </View>
             <View style={{ flex: 1, overflow: 'hidden', backgroundColor: '#1C2C5B', alignItems: 'center', justifyContent: 'center' }}>
               <View style={{ width: shieldW * 2.1, height: shieldH * 1.7, flexDirection: 'row', transform: [{ rotate: '-32deg' }] }}>
@@ -4577,7 +4588,7 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
           <View style={{ flex: 1, ...innerRadius, flexDirection: 'row', overflow: 'hidden', backgroundColor: '#EF0107' }}>
             <View style={{ width: navySideW, height: '100%', backgroundColor: '#063672' }} />
             <View style={{ flex: 1, backgroundColor: '#EF0107', alignItems: 'center', justifyContent: 'flex-start', paddingTop: Math.max(2, Math.round(h * 0.06)) }}>
-              <Text numberOfLines={1} style={{ color: '#FACC15', fontSize: Math.max(8.5, Math.round(w * 0.21)), fontWeight: '900', letterSpacing: 0.4, textShadowColor: 'rgba(11, 17, 32, 0.75)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 1.5 }}>{code}</Text>
+              <Text numberOfLines={1} style={{ color: '#FACC15', fontSize: Math.max(8, Math.round(w * 0.195)), fontWeight: '900', letterSpacing: 0.4, textShadowColor: 'rgba(11, 17, 32, 0.75)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 1.5 }}>{code}</Text>
               <View style={{ position: 'absolute', top: Math.round(h * 0.44), width: ballSz, height: ballSz, borderRadius: Math.round(ballSz * 0.5), backgroundColor: '#FACC15', borderWidth: 1.3, borderColor: '#063672', alignItems: 'center', justifyContent: 'center' }}>
                 <View style={{ width: Math.max(3, Math.round(ballSz * 0.36)), height: Math.max(3, Math.round(ballSz * 0.36)), borderRadius: 999, backgroundColor: '#063672' }} />
               </View>
@@ -4658,7 +4669,7 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
         <View style={{ width: d, height: d, borderRadius: Math.round(d * 0.5), backgroundColor: '#1C1917', borderWidth: rimThick, borderColor: '#DA291C', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', shadowColor: '#000000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.4, shadowRadius: 3, elevation: 3 }}>
           <View style={{ width: shieldW, height: shieldH, borderTopLeftRadius: Math.max(3, Math.round(shieldW * 0.14)), borderTopRightRadius: Math.max(3, Math.round(shieldW * 0.14)), borderBottomLeftRadius: Math.round(shieldW * 0.52), borderBottomRightRadius: Math.round(shieldW * 0.52), borderWidth: 1.5, borderColor: '#FBE122', overflow: 'hidden', backgroundColor: '#FBE122' }}>
             <View style={{ height: topH, width: '100%', backgroundColor: '#DA291C', alignItems: 'center', justifyContent: 'center', borderBottomWidth: 1, borderBottomColor: '#141416' }}>
-              <Text numberOfLines={1} style={{ color: '#09090B', fontSize: Math.max(8, Math.round(d * 0.17)), fontWeight: '900', letterSpacing: 0.4 }}>{code}</Text>
+              <Text numberOfLines={1} style={{ color: '#09090B', fontSize: Math.max(8, Math.round(d * 0.165)), fontWeight: '900', letterSpacing: 0.4 }}>{code}</Text>
             </View>
             <View style={{ flex: 1, backgroundColor: '#FBE122', alignItems: 'center', justifyContent: 'center' }}>
               <View style={{ width: Math.round(shieldW * 0.52), height: Math.round(shieldH * 0.44), alignItems: 'center', justifyContent: 'flex-start' }}>
@@ -4757,12 +4768,12 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
     const shapeBox = isRound
       ? { width: w, height: w, borderRadius: Math.round(w * 0.5) }
       : isEllipse
-        ? { width: Math.round(w * 1.08), height: Math.round(h * 0.86), borderRadius: Math.round(w * 0.54) }
-        : isDiamond
-          ? { width: Math.round(w * 0.8), height: Math.round(w * 0.8), borderRadius: 5, transform: [{ rotate: '45deg' }] }
-          : isHex
-            ? { width: w, height: h, borderRadius: Math.round(w * 0.28) }
-            : { width: w, height: h, borderTopLeftRadius: Math.round(w * 0.14), borderTopRightRadius: Math.round(w * 0.14), borderBottomLeftRadius: Math.round(w * 0.52), borderBottomRightRadius: Math.round(w * 0.52) };
+      ? { width: Math.round(w * 1.08), height: Math.round(h * 0.86), borderRadius: Math.round(w * 0.54) }
+      : isDiamond
+      ? { width: Math.round(w * 0.8), height: Math.round(w * 0.8), borderRadius: 5, transform: [{ rotate: '45deg' }] }
+      : isHex
+      ? { width: w, height: h, borderRadius: Math.round(w * 0.28) }
+      : { width: w, height: h, borderTopLeftRadius: Math.round(w * 0.14), borderTopRightRadius: Math.round(w * 0.14), borderBottomLeftRadius: Math.round(w * 0.52), borderBottomRightRadius: Math.round(w * 0.52) };
 
     const div2CodeColor = rcContrast(theme.primary, [theme.trim, theme.secondary, '#FFFFFF']);
     const div2Shadow = rcIsLight(div2CodeColor) ? 'rgba(11, 17, 32, 0.92)' : 'rgba(255, 255, 255, 0.9)';
@@ -4783,7 +4794,7 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
             <View style={{ position: 'absolute', width: w * 1.8, height: Math.max(6, Math.round(h * 0.24)), backgroundColor: theme.secondary, transform: [{ rotate: '-35deg' }] }} />
           )}
           <View style={{ transform: isDiamond ? [{ rotate: '-45deg' }] : undefined }}>
-            <Text numberOfLines={1} style={{ color: div2CodeColor, fontSize: code.length >= 4 ? Math.max(8, Math.round(w * 0.195)) : Math.max(9, Math.round(w * 0.235)), fontWeight: '900', letterSpacing: 0.4, textShadowColor: div2Shadow, textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2.2 }}>{code}</Text>
+            <Text numberOfLines={1} style={{ color: div2CodeColor, fontSize: code.length >= 4 ? Math.max(7.5, Math.round(w * 0.185)) : Math.max(8.5, Math.round(w * 0.225)), fontWeight: '900', letterSpacing: 0.4, textShadowColor: div2Shadow, textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2.2 }}>{code}</Text>
           </View>
         </View>
       </View>
@@ -4806,7 +4817,7 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
               <View style={{ width: Math.max(2, Math.round(towerW * 0.22)), height: '100%', backgroundColor: '#FFFFFF' }} />
             </View>
             <View style={{ flex: 1, width: '78%', backgroundColor: '#FFFFFF', borderBottomLeftRadius: 2, borderBottomRightRadius: 2, alignItems: 'center', justifyContent: 'center' }}>
-              <Text numberOfLines={1} style={{ color: '#003399', fontSize: Math.max(7, Math.round(d * 0.14)), fontWeight: '900', letterSpacing: 0.2 }}>{code}</Text>
+              <Text numberOfLines={1} style={{ color: '#003399', fontSize: Math.max(6.5, Math.round(d * 0.13)), fontWeight: '900', letterSpacing: 0.2 }}>{code}</Text>
             </View>
           </View>
         </View>
@@ -4842,7 +4853,7 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
       <View style={{ width: Math.round(w * 1.15), height: h, alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
         <View style={{ width: w, height: h, borderRadius: Math.round(w * 0.22), backgroundColor: '#0B1120', borderWidth: 1.5, borderColor: '#77C5E8', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 2, overflow: 'hidden', shadowColor: '#000000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.4, shadowRadius: 3, elevation: 3 }}>
           <View style={{ width: '94%', height: ribbonH, backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: '#DC2626', borderRadius: 999, alignItems: 'center', justifyContent: 'center' }}>
-            <Text numberOfLines={1} style={{ color: '#141416', fontSize: Math.max(7, Math.round(w * 0.15)), fontWeight: '900', letterSpacing: 0.4 }}>{code}</Text>
+            <Text numberOfLines={1} style={{ color: '#141416', fontSize: Math.max(6.5, Math.round(w * 0.14)), fontWeight: '900', letterSpacing: 0.4 }}>{code}</Text>
           </View>
           <View style={{ alignItems: 'center', justifyContent: 'center', flex: 1 }}>
             <View style={{ flexDirection: 'row', gap: 2, height: towerBarH, alignItems: 'flex-end' }}>
@@ -4855,7 +4866,7 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
             </View>
           </View>
           <View style={{ width: '94%', height: ribbonH, backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: '#DC2626', borderRadius: 999, alignItems: 'center', justifyContent: 'center' }}>
-            <Text numberOfLines={1} style={{ color: '#141416', fontSize: Math.max(5.5, Math.round(w * 0.11)), fontWeight: '900', letterSpacing: 0.15 }}>SKY BLUES</Text>
+            <Text numberOfLines={1} style={{ color: '#141416', fontSize: Math.max(5.5, Math.round(w * 0.105)), fontWeight: '900', letterSpacing: 0.15 }}>SKY BLUES</Text>
           </View>
         </View>
       </View>
@@ -4891,7 +4902,7 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
       <View style={{ width: Math.round(w * 1.15), height: h, alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
         <View style={{ width: d, height: d, borderRadius: Math.round(d * 0.5), backgroundColor: '#FFFFFF', borderWidth: outerRing, borderColor: '#0057B8', padding: whiteRing, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', shadowColor: '#000000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.4, shadowRadius: 3, elevation: 3 }}>
           <View style={{ flex: 1, width: '100%', borderRadius: Math.round(d * 0.5), backgroundColor: '#0057B8', alignItems: 'center', justifyContent: 'center', gap: 2, paddingVertical: Math.max(2, Math.round(d * 0.04)) }}>
-            <Text numberOfLines={1} style={{ color: '#FFFFFF', fontSize: Math.max(7, Math.round(d * 0.14)), fontWeight: '900', letterSpacing: 0.3 }}>{code}</Text>
+            <Text numberOfLines={1} style={{ color: '#FFFFFF', fontSize: Math.max(6.5, Math.round(d * 0.13)), fontWeight: '900', letterSpacing: 0.3 }}>{code}</Text>
             <View style={{ width: gullW, height: Math.max(6, Math.round(d * 0.18)), alignItems: 'center', justifyContent: 'center' }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', width: '100%' }}>
                 <View style={{ flex: 1, height: 2.5, backgroundColor: '#FFFFFF', borderRadius: 2, transform: [{ rotate: '-10deg' }] }} />
@@ -4919,7 +4930,7 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
             <View style={{ width: 3, height: '65%', backgroundColor: '#CBD5E1' }} />
           </View>
           <View style={{ width: '100%', height: ribbonH, backgroundColor: '#1B458F', borderTopWidth: 1.5, borderTopColor: '#C4122E', alignItems: 'center', justifyContent: 'center' }}>
-            <Text numberOfLines={1} style={{ color: '#FFFFFF', fontSize: Math.max(8, Math.round(w * 0.19)), fontWeight: '900', letterSpacing: 0.4 }}>{code}</Text>
+            <Text numberOfLines={1} style={{ color: '#FFFFFF', fontSize: Math.max(7.5, Math.round(w * 0.18)), fontWeight: '900', letterSpacing: 0.4 }}>{code}</Text>
           </View>
         </View>
       </View>
@@ -4935,7 +4946,7 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
       <View style={{ width: Math.round(w * 1.15), height: h, alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
         <View style={{ width: d, height: d, borderRadius: Math.round(d * 0.5), backgroundColor: '#FFFFFF', borderWidth: outerRing, borderColor: '#E30613', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', shadowColor: '#000000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.4, shadowRadius: 3, elevation: 3 }}>
           <View style={{ position: 'absolute', top: 0, left: 0, right: 0, alignItems: 'center' }}>
-            <Text numberOfLines={1} style={{ color: '#FFFFFF', fontSize: Math.max(6.5, Math.round(d * 0.13)), fontWeight: '900', letterSpacing: 0.3 }}>BRE</Text>
+            <Text numberOfLines={1} style={{ color: '#FFFFFF', fontSize: Math.max(6.5, Math.round(d * 0.125)), fontWeight: '900', letterSpacing: 0.3 }}>BRE</Text>
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2 }}>
             <View style={{ width: Math.max(6, Math.round(beeW * 0.65)), height: 2, backgroundColor: '#141416' }} />
@@ -4946,7 +4957,7 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
             <View style={{ width: Math.max(6, Math.round(beeW * 0.65)), height: 2, backgroundColor: '#141416' }} />
           </View>
           <View style={{ position: 'absolute', bottom: 0, left: 0, right: 0, alignItems: 'center' }}>
-            <Text numberOfLines={1} style={{ color: '#FFFFFF', fontSize: Math.max(5.5, Math.round(d * 0.095)), fontWeight: '900' }}>18 • 89</Text>
+            <Text numberOfLines={1} style={{ color: '#FFFFFF', fontSize: Math.max(5, Math.round(d * 0.09)), fontWeight: '900' }}>18 • 89</Text>
           </View>
         </View>
       </View>
@@ -4960,7 +4971,7 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
       <View style={{ width: Math.round(w * 1.15), height: h, alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
         <View style={{ width: w, height: h, borderTopLeftRadius: Math.round(w * 0.12), borderTopRightRadius: Math.round(w * 0.12), borderBottomLeftRadius: Math.round(w * 0.45), borderBottomRightRadius: Math.round(w * 0.45), borderWidth: Math.max(2.5, Math.round(w * 0.08)), borderColor: '#DC2626', backgroundColor: '#0044A9', overflow: 'hidden', alignItems: 'center', justifyContent: 'space-between', shadowColor: '#000000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.4, shadowRadius: 3, elevation: 3 }}>
           <View style={{ width: '100%', height: topBandH, backgroundColor: '#0044A9', borderBottomWidth: 1.5, borderBottomColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' }}>
-            <Text numberOfLines={1} style={{ color: '#FFFFFF', fontSize: Math.max(8, Math.round(w * 0.19)), fontWeight: '900', letterSpacing: 0.4 }}>{code}</Text>
+            <Text numberOfLines={1} style={{ color: '#FFFFFF', fontSize: Math.max(7.5, Math.round(w * 0.18)), fontWeight: '900', letterSpacing: 0.4 }}>{code}</Text>
           </View>
           <View style={{ flex: 1, width: '100%', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}>
             <View style={{ width: Math.max(14, Math.round(w * 0.44)), height: Math.max(10, Math.round(h * 0.26)), backgroundColor: '#FFFFFF', borderRadius: 4, alignItems: 'flex-end', justifyContent: 'flex-end', padding: 2 }}>
@@ -5055,7 +5066,7 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
             <View style={{ position: 'absolute', top: 0, left: 0, right: 0, height: Math.max(7, Math.round(h * 0.3)), backgroundColor: theme.secondary }} />
           )}
           <View style={{ transform: variant === 5 ? [{ rotate: '-45deg' }] : undefined }}>
-            <Text numberOfLines={1} style={{ color: worldCodeColor, fontSize: code.length >= 4 ? Math.max(8, Math.round(w * 0.195)) : Math.max(9, Math.round(w * 0.235)), fontWeight: '900', letterSpacing: 0.4, textShadowColor: worldShadow, textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2.2 }}>{code}</Text>
+            <Text numberOfLines={1} style={{ color: worldCodeColor, fontSize: code.length >= 4 ? Math.max(7.5, Math.round(w * 0.185)) : Math.max(8.5, Math.round(w * 0.225)), fontWeight: '900', letterSpacing: 0.4, textShadowColor: worldShadow, textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2.2 }}>{code}</Text>
           </View>
         </View>
       </View>
@@ -5181,7 +5192,7 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
         {renderShapePattern()}
         <View style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '38%', backgroundColor: 'rgba(255,255,255,0.14)' }} />
         <View style={{ transform: isDiamond ? [{ rotate: '-45deg' }] : undefined }}>
-          <Text numberOfLines={1} style={{ color: defaultCodeColor, fontSize: code.length >= 4 ? Math.max(8, Math.round(w * 0.2)) : code.length === 3 ? Math.max(9, Math.round(w * 0.24)) : Math.max(10.5, Math.round(w * 0.29)), fontWeight: '900', letterSpacing: 0.4, textShadowColor: defaultShadow, textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2.2 }}>{code}</Text>
+          <Text numberOfLines={1} style={{ color: defaultCodeColor, fontSize: code.length >= 4 ? Math.max(7.5, Math.round(w * 0.19)) : code.length === 3 ? Math.max(8.5, Math.round(w * 0.23)) : Math.max(10, Math.round(w * 0.28)), fontWeight: '900', letterSpacing: 0.4, textShadowColor: defaultShadow, textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2.2 }}>{code}</Text>
         </View>
       </View>
     </View>
@@ -5637,7 +5648,7 @@ const getCustomSquadSeeds = (teamName: string): RealPlayerSeed[] | undefined => 
   return undefined;
 };
 
-// ---------- GERÇEKÇİ TAKIM SEZON HEDEFİ, BEKLENTİ LİSTESİ & KOVULMA DEĞERLENDİRME MOTORU ----------
+// ---------- GERÇEKÇİ TAKIM SEZON HEDEFİ, YÖNETİM BEKLENTİLERİ & KOVULMA MOTORU ----------
 function computeTeamSeasonTarget(league: League, seed: TeamSeed, quota: QuotaEntry): SeasonTargetSpec {
   const sortedByRating = [...league.teams].sort((a, b) => b.rating - a.rating);
   const rankByStrength = Math.max(1, sortedByRating.findIndex((x) => x.name === seed.name) + 1);
@@ -5729,127 +5740,145 @@ function buildDetailedBoardExpectations(
 ): { label: string; detail: string }[] {
   const spec = computeTeamSeasonTarget(league, seed, quota);
   const cupName = tLeagueCupName(lang, league);
+  const euroCup = fixedSeason1CupForTeam(seed.name) || cupForRank(quota, 1);
   const isTr = lang === 'tr';
-  const euroTotal = quota.ucl + quota.uel + quota.uecl;
 
-  if (seed.name === 'Blue Manchester' || spec.category === 'title') {
-    return [
-      {
-        label: isTr ? 'Lig Hedefi' : 'League Target',
-        detail: isTr
-          ? `Şampiyonluk yarışı (İlk #${spec.targetRank} ve zirve mücadelesi)`
-          : `Title race (Top #${spec.targetRank} & championship push)`,
-      },
-      {
-        label: isTr ? 'Ulusal Kupa' : 'National Cup',
-        detail: isTr
-          ? `${cupName}'nda final veya en az yarı final`
-          : `Final or at least semi-final in ${cupName}`,
-      },
-      {
-        label: isTr ? 'Avrupa Kupası' : 'European Cup',
-        detail: isTr
-          ? `Avrupa kupasında final hedefi ve üst turlarda iddialı yürüyüş`
-          : `European cup final target & deep knockout run`,
-      },
-      {
-        label: isTr ? 'Kadro & Oyun Kimliği' : 'Squad & Identity',
-        detail: isTr
-          ? `Yüksek tempolu oyun, yıldız uyumu ve genç yeteneklerin gelişimi`
-          : `High-tempo football, star harmony & youth integration`,
-      },
-    ];
-  }
-
-  if (spec.category === 'promotion') {
-    return [
-      {
-        label: isTr ? 'Lig Hedefi' : 'League Target',
-        detail: isTr
-          ? `İlk #${spec.targetRank} içinde bitirip doğrudan üst lige çıkmak`
-          : `Finish Top #${spec.targetRank} for direct promotion`,
-      },
-      {
-        label: isTr ? 'Ulusal Kupa' : 'National Cup',
-        detail: isTr
-          ? `${cupName}'nda çeyrek final ve sürpriz sonuçlar`
-          : `Quarter-final push in ${cupName}`,
-      },
-      {
-        label: isTr ? 'Mali & Kadro Dengesi' : 'Finance & Squad',
-        detail: isTr
-          ? `Bütçeyi koruyarak rekabetçi ve dinamik bir kadro kurmak`
-          : `Maintain budget discipline with a competitive squad`,
-      },
-    ];
-  }
-
-  if (spec.category === 'euro') {
-    return [
-      {
-        label: isTr ? 'Lig Hedefi' : 'League Target',
-        detail: isTr
-          ? `Avrupa potası yarışında kalmak (İlk #${spec.targetRank}, Avrupa barajı: İlk ${Math.max(1, euroTotal)})`
-          : `Stay in European contention (Top #${spec.targetRank}, Euro spots: Top ${Math.max(1, euroTotal)})`,
-      },
-      {
-        label: isTr ? 'Ulusal Kupa' : 'National Cup',
-        detail: isTr
-          ? `${cupName}'nda yarı final hedefi`
-          : `Semi-final target in ${cupName}`,
-      },
-      {
-        label: isTr ? 'Kulüp Gelişimi' : 'Club Growth',
-        detail: isTr
-          ? `Piyasa değeri yüksek gençlerin gelişimi ve istikrarlı puan ortalaması`
-          : `Develop high-upside players & maintain consistent points`,
-      },
-    ];
-  }
-
-  if (spec.category === 'top_half') {
-    return [
-      {
-        label: isTr ? 'Lig Hedefi' : 'League Target',
-        detail: isTr
-          ? `İlk #${spec.targetRank} içinde istikrarlı bir sezon geçirmek`
-          : `Finish Top #${spec.targetRank} with steady form`,
-      },
-      {
-        label: isTr ? 'Ulusal Kupa' : 'National Cup',
-        detail: isTr
-          ? `${cupName}'nda en az çeyrek final`
-          : `At least quarter-final in ${cupName}`,
-      },
-      {
-        label: isTr ? 'Kadro & Bütçe' : 'Squad & Budget',
-        detail: isTr
-          ? `Sakatlık ve form yönetimini dengeli tutarak kulüp bütçesini korumak`
-          : `Manage squad depth & keep club finances healthy`,
-      },
-    ];
-  }
-
-  return [
+  const items: { label: string; detail: string }[] = [
     {
-      label: isTr ? 'Lig Hedefi' : 'League Target',
-      detail: isTr
-        ? `Küme düşme hattından uzak kalmak ve ligde kalıcı olmak (Hedef #${spec.targetRank})`
-        : `Stay clear of relegation & secure status (Target #${spec.targetRank})`,
-    },
-    {
-      label: isTr ? 'Ulusal Kupa' : 'National Cup',
-      detail: isTr
-        ? `${cupName}'nda elden gelen en iyi turu geçmek`
-        : `Progress as far as possible in ${cupName}`,
-    },
-    {
-      label: isTr ? 'İç Saha Direnci' : 'Home Resilience',
-      detail: isTr
-        ? `Kritik iç saha maçlarında puan toplayarak taraftar güvenini korumak`
-        : `Collect crucial home points & keep fan backing`,
+      label: tLeagueName(lang, league),
+      detail: `${tSeasonTargetLabel(lang, spec)} (#${spec.targetRank})`,
     },
   ];
+
+  if (spec.category === 'title') {
+    items.push({
+      label: cupName,
+      detail: isTr ? 'Final oynamak ve kupayı müzeye getirmek' : 'Reach the Final and challenge for the trophy',
+    });
+  } else if (spec.category === 'euro' || spec.category === 'promotion') {
+    items.push({
+      label: cupName,
+      detail: isTr ? 'En az Yarı Final görmek' : 'Reach at least the Semi-Finals',
+    });
+  } else {
+    items.push({
+      label: cupName,
+      detail: isTr ? 'Çeyrek Final aşamasına yükselmek' : 'Progress to the Quarter-Finals',
+    });
+  }
+
+  if (euroCup) {
+    const eName = tCupName(lang, euroCup);
+    if (seed.rating >= 85) {
+      items.push({
+        label: eName,
+        detail: isTr ? 'Final oynamak ve kıta şampiyonluğu için savaşmak' : 'Reach the Final and fight for continental glory',
+      });
+    } else if (seed.rating >= 80) {
+      items.push({
+        label: eName,
+        detail: isTr ? 'En az Yarı Final aşamasına kalmak' : 'Reach at least the Semi-Finals',
+      });
+    } else {
+      items.push({
+        label: eName,
+        detail: isTr ? 'Lig aşamasını geçip eleme turlarına kalmak' : 'Advance past the League Phase into knockouts',
+      });
+    }
+  }
+
+  items.push({
+    label: isTr ? 'Mali Disiplin & Kadro' : 'Financial & Squad Policy',
+    detail: isTr
+      ? 'Maaş bütçesini dengede tutmak ve genç yeteneklere süre vermek'
+      : 'Keep wage bill balanced and integrate academy prospects',
+  });
+
+  return items;
+}
+
+function buildManagerAppointmentNewspaper(ctx: {
+  lang: LangCode;
+  country: string;
+  season: number;
+  teamName: string;
+  teamRating: number;
+  managerName: string;
+  managerStars: number;
+  trust: number;
+}): NewspaperIssue {
+  const isTr = ctx.lang === 'tr';
+  const myU = ctx.teamName.toUpperCase();
+  const mgr = ctx.managerName || (isTr ? 'Genç Menajer' : 'New Manager');
+  const mgrU = mgr.toUpperCase();
+  const teamStars = ratingToStars(ctx.teamRating);
+  const starGap = teamStars - ctx.managerStars;
+  const tierLabel = getClubTierLabel(ctx.teamRating, ctx.lang);
+  const [legend1, legend2] = pickClubLegends(ctx.teamName, ctx.country, ctx.season * 11 + 3);
+  const editionMeta = isTr
+    ? `SEZON ${ctx.season} • ÖZEL TRANSFER BASKISI • SAYI #${ctx.season * 100}`
+    : `SEASON ${ctx.season} • SPECIAL APPOINTMENT EDITION • ISSUE #${ctx.season * 100}`;
+  const legendRole = isTr ? `${ctx.teamName} Efsanesi` : `${ctx.teamName} Legend`;
+
+  if (starGap >= 1.5) {
+    return {
+      id: `np-appoint-${ctx.season}-${ctx.teamName}`,
+      phase: 'post',
+      reason: 'title_race',
+      reasonLabel: isTr ? 'FLAŞ TEKNİK DİREKTÖR İMZASI' : 'BREAKING MANAGERIAL APPOINTMENT',
+      tone: 'crisis',
+      editionMeta,
+      matchLine: `${ctx.teamName} (${formatStarDisplay(teamStars)}) • ${mgr} (${formatStarDisplay(ctx.managerStars)})`,
+      headline: isTr
+        ? `${myU}, ${mgrU} İLE ANLAŞTI!`
+        : `${myU} APPOINT ${mgrU} AS NEW MANAGER!`,
+      subhead: isTr
+        ? `${tierLabel} ${ctx.teamName} tecrübesiz ${mgr} (${ctx.managerStars.toFixed(1)}★) ile anlaştı; kulüp efsaneleri ve taraftarlar yönetimi ve tecrübesiz teknik direktörü sert sözlerle eleştiriyor.`
+        : `${tierLabel} ${ctx.teamName} appointed inexperienced ${mgr} (${ctx.managerStars.toFixed(1)}★); club legends and supporters heavily criticize the board and the untested manager.`,
+      legendName: legend1,
+      legendRole,
+      legendQuote: isTr
+        ? `"${ctx.teamName} gibi her kulvarda kupa bekleyen bir devin koltuğu deneme tahtası değildir! Yönetimin ${mgr} tercihi büyük bir kumar. Sahada hemen sonuç gelmezse baskı altından kalkamazlar."`
+        : `"A club of ${ctx.teamName}'s stature is no place for on-the-job learning! Appointing ${mgr} is a massive gamble by the board, and the pressure will be relentless from day one."`,
+      secondLegendName: legend2,
+      secondLegendQuote: isTr
+        ? `"Soyunma odasındaki yıldız oyuncuları yönetmek tecrübe ister. Yönetim büyük risk aldı; ${mgr} tüm eleştirileri ancak sahadaki galibiyetlerle susturabilir."`
+        : `"Managing a dressing room full of stars requires pedigree. The board took a huge risk—only immediate wins on the pitch can silence the doubters."`,
+      fanQuote: isTr
+        ? `"Şampiyonluk ve Avrupa kupası beklerken tecrübesiz bir isimle anlaşmak kabul edilemez! Yönetim istifa sesleri şimdiden yükselmeye başladı!"`
+        : `"We demanded a proven winner to chase trophies, not an untested rookie! The board has huge questions to answer!"`,
+      trustSnapshot: Math.round(ctx.trust),
+    };
+  }
+
+  return {
+    id: `np-appoint-${ctx.season}-${ctx.teamName}`,
+    phase: 'post',
+    reason: 'title_race',
+    reasonLabel: isTr ? 'YENİ DÖNEM BAŞLIYOR' : 'NEW ERA BEGINS',
+    tone: 'preview',
+    editionMeta,
+    matchLine: `${ctx.teamName} (${formatStarDisplay(teamStars)}) • ${mgr} (${formatStarDisplay(ctx.managerStars)})`,
+    headline: isTr
+      ? `${myU}, ${mgrU} İLE SÖZLEŞME İMZALADI!`
+      : `${myU} UNVEIL ${mgrU} AS NEW BOSS!`,
+    subhead: isTr
+      ? `${ctx.teamName} yönetimi yeni sezonda takımı ${mgr} (${ctx.managerStars.toFixed(1)}★) emanet etti. Camiada yeni dönemin heyecanı yaşanıyor.`
+      : `${ctx.teamName} officially hand the reins to ${mgr} (${ctx.managerStars.toFixed(1)}★) ahead of the new campaign.`,
+    legendName: legend1,
+    legendRole,
+    legendQuote: isTr
+      ? `"${mgr} için harika bir fırsat. Kulübün genlerindeki mücadeleci ruhu sahaya yansıtırsa taraftar arkasında duracaktır."`
+      : `"A great opportunity for ${mgr}. Bring intensity and pride to the badge and the supporters will back you all the way."`,
+    secondLegendName: legend2,
+    secondLegendQuote: isTr
+      ? `"Sezona iyi bir başlangıç yapmak özgüveni yukarı çeker. Kadro kalitemiz hedeflere ulaşmak için yeterli."`
+      : `"A strong start to the season will build momentum quickly. The squad has the quality to meet expectations."`,
+    fanQuote: isTr
+      ? `"Yeni hocamıza hoş geldin diyoruz! Sahada savaşan, formasının hakkını veren bir ${ctx.teamName} görmek istiyoruz!"`
+      : `"Welcome to the club, boss! Give us passion and fight for every single point!"`,
+    trustSnapshot: Math.round(ctx.trust),
+  };
 }
 
 function formatBoardGoalForTeam(league: League, seed: TeamSeed, quota: QuotaEntry, lang: LangCode = 'tr'): string {
@@ -5983,6 +6012,7 @@ function generateTeam(id: string, seed: TeamSeed, leagueObj?: League, quotaObj?:
     stadiumLevel: 1,
   };
 }
+
 function flagInitialRetirees(team: Team): { team: Team; names: string[] } {
   const names: string[] = [];
   const players = team.players.map((p) => {
@@ -6630,1416 +6660,6 @@ const poisson = (lambda: number) => {
   do { k++; p *= Math.random(); } while (p > L);
   return k - 1;
 };
-
-// ---------- VERİ BANKASI: DİĞER LİGLERİN CANLI PUAN TABLOSU & GOL/ASİST MOTORU ----------
-function createInitialWorldLeagues(
-  allWorldTeams: Team[],
-  myLeagueId: string,
-  seedOverrides?: Record<string, TeamSeed[]>
-): Record<string, WorldLeagueSnapshot> {
-  const out: Record<string, WorldLeagueSnapshot> = {};
-  LEAGUES.forEach((lg) => {
-    if (lg.id === myLeagueId) return;
-    const activeSeeds = seedOverrides?.[lg.id] || lg.teams;
-    const rows: Row[] = activeSeeds.map((seed, idx) => ({
-      teamId: `${lg.id}-${idx}`,
-      name: seed.name,
-      p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, gd: 0, pts: 0,
-    }));
-    const leagueTeams = allWorldTeams.filter((tm) => tm.id.startsWith(`${lg.id}-`));
-    const topStats: WorldLeaguePlayerStat[] = [];
-    leagueTeams.forEach((tm) => {
-      tm.players.forEach((pl) => {
-        if (pl.pos !== 'KL') {
-          topStats.push({ id: pl.id, name: pl.name, teamName: tm.name, pos: pl.pos, goals: 0, assists: 0 });
-        }
-      });
-    });
-    out[lg.id] = { leagueId: lg.id, rows, topStats, weekSimulated: 0 };
-  });
-  return out;
-}
-
-function advanceWorldLeaguesWeek(
-  prev: Record<string, WorldLeagueSnapshot> | undefined,
-  allWorldTeams: Team[],
-  myLeagueId: string,
-  targetWeek: number,
-  seedOverrides?: Record<string, TeamSeed[]>
-): Record<string, WorldLeagueSnapshot> {
-  const base = prev && Object.keys(prev).length ? { ...prev } : createInitialWorldLeagues(allWorldTeams, myLeagueId, seedOverrides);
-  const next: Record<string, WorldLeagueSnapshot> = {};
-
-  LEAGUES.forEach((lg) => {
-    if (lg.id === myLeagueId) return;
-    const activeSeeds = seedOverrides?.[lg.id] || lg.teams;
-    const snap = base[lg.id] || createInitialWorldLeagues(allWorldTeams, myLeagueId, seedOverrides)[lg.id];
-    const maxW = Math.max(1, (activeSeeds.length - 1) * 2);
-    if (!snap || snap.weekSimulated >= Math.min(targetWeek, maxW)) {
-      if (snap) next[lg.id] = snap;
-      return;
-    }
-
-    const rows = snap.rows.map((r) => ({ ...r }));
-    const statsMap = new Map<string, WorldLeaguePlayerStat>();
-    snap.topStats.forEach((st) => statsMap.set(st.id, { ...st }));
-
-    const ratingById = new Map<string, number>();
-    activeSeeds.forEach((seed, idx) => ratingById.set(`${lg.id}-${idx}`, seed.rating));
-    const statsByTeam = new Map<string, WorldLeaguePlayerStat[]>();
-    statsMap.forEach((st) => {
-      const arr = statsByTeam.get(st.teamName) || [];
-      arr.push(st);
-      statsByTeam.set(st.teamName, arr);
-    });
-
-    const weeksToSim = Math.min(targetWeek, maxW) - snap.weekSimulated;
-    for (let w = 0; w < weeksToSim; w++) {
-      const shuffledRows = shuffle(rows);
-      for (let i = 0; i + 1 < shuffledRows.length; i += 2) {
-        const h = shuffledRows[i];
-        const a = shuffledRows[i + 1];
-        const hr = ratingById.get(h.teamId) || 70;
-        const ar = ratingById.get(a.teamId) || 70;
-        const diff = (hr - ar) / 11;
-        const hg = poisson(clamp(1.42 * Math.exp(diff * 0.48), 0.35, 3.6));
-        const ag = poisson(clamp(1.12 * Math.exp(-diff * 0.48), 0.3, 3.3));
-
-        h.p += 1; a.p += 1;
-        h.gf += hg; h.ga += ag; h.gd = h.gf - h.ga;
-        a.gf += ag; a.ga += hg; a.gd = a.gf - a.ga;
-        if (hg > ag) { h.w += 1; h.pts += 3; a.l += 1; }
-        else if (hg < ag) { a.w += 1; a.pts += 3; h.l += 1; }
-        else { h.d += 1; a.d += 1; h.pts += 1; a.pts += 1; }
-
-        const creditTeam = (teamName: string, goalsScored: number) => {
-          const pool = statsByTeam.get(teamName);
-          if (!pool || !pool.length) return;
-          const attackers = pool.filter((x) => x.pos === 'ST' || x.pos === 'SĞK' || x.pos === 'SLK' || x.pos === 'OO');
-          const creators = pool.filter((x) => x.pos === 'OO' || x.pos === 'MO' || x.pos === 'SĞK' || x.pos === 'SLK' || x.pos === 'SĞB' || x.pos === 'SLB');
-          for (let gIdx = 0; gIdx < goalsScored; gIdx++) {
-            const sc = attackers.length && Math.random() < 0.78 ? pick(attackers) : pick(pool);
-            sc.goals += 1;
-            if (Math.random() < 0.75) {
-              const asCands = (creators.length ? creators : pool).filter((x) => x.id !== sc.id);
-              if (asCands.length) pick(asCands).assists += 1;
-            }
-          }
-        };
-        creditTeam(h.name, hg);
-        creditTeam(a.name, ag);
-      }
-    }
-
-    rows.sort((x, y) => y.pts - x.pts || y.gd - x.gd || y.gf - x.gf || x.name.localeCompare(y.name));
-    next[lg.id] = {
-      leagueId: lg.id,
-      rows,
-      topStats: Array.from(statsMap.values()),
-      weekSimulated: Math.min(targetWeek, maxW),
-    };
-  });
-
-  return next;
-}
-
-// ---------- GERÇEK FORMATTA DÜNYA KUPASI (48 TAKIM) & AVRUPA ŞAMPİYONASI (24 TAKIM) ----------
-const NATIONS_POOL: NationTeam[] = [
-  { id: 'nat-esp', countryKey: 'İspanya', flag: '🇪🇸', rating: 89, confed: 'UEFA' },
-  { id: 'nat-fra', countryKey: 'Fransa', flag: '🇫🇷', rating: 88, confed: 'UEFA' },
-  { id: 'nat-eng', countryKey: 'İngiltere', flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', rating: 87, confed: 'UEFA' },
-  { id: 'nat-ger', countryKey: 'Almanya', flag: '🇩🇪', rating: 86, confed: 'UEFA' },
-  { id: 'nat-por', countryKey: 'Portekiz', flag: '🇵🇹', rating: 86, confed: 'UEFA' },
-  { id: 'nat-ned', countryKey: 'Hollanda', flag: '🇳🇱', rating: 85, confed: 'UEFA' },
-  { id: 'nat-ita', countryKey: 'İtalya', flag: '🇮🇹', rating: 84, confed: 'UEFA' },
-  { id: 'nat-bel', countryKey: 'Belçika', flag: '🇧🇪', rating: 83, confed: 'UEFA' },
-  { id: 'nat-cro', countryKey: 'Hırvatistan', flag: '🇭🇷', rating: 82, confed: 'UEFA' },
-  { id: 'nat-tur', countryKey: 'Türkiye', flag: '🇹🇷', rating: 82, confed: 'UEFA' },
-  { id: 'nat-sui', countryKey: 'İsviçre', flag: '🇨🇭', rating: 81, confed: 'UEFA' },
-  { id: 'nat-den', countryKey: 'Danimarka', flag: '🇩🇰', rating: 81, confed: 'UEFA' },
-  { id: 'nat-aut', countryKey: 'Avusturya', flag: '🇦🇹', rating: 80, confed: 'UEFA' },
-  { id: 'nat-nor', countryKey: 'Norveç', flag: '🇳🇴', rating: 80, confed: 'UEFA' },
-  { id: 'nat-ukr', countryKey: 'Ukrayna', flag: '🇺🇦', rating: 79, confed: 'UEFA' },
-  { id: 'nat-pol', countryKey: 'Polonya', flag: '🇵🇱', rating: 79, confed: 'UEFA' },
-  { id: 'nat-swe', countryKey: 'İsveç', flag: '🇸🇪', rating: 79, confed: 'UEFA' },
-  { id: 'nat-srb', countryKey: 'Sırbistan', flag: '🇷🇸', rating: 79, confed: 'UEFA' },
-  { id: 'nat-cze', countryKey: 'Çekya', flag: '🇨🇿', rating: 78, confed: 'UEFA' },
-  { id: 'nat-hun', countryKey: 'Macaristan', flag: '🇭🇺', rating: 78, confed: 'UEFA' },
-  { id: 'nat-sco', countryKey: 'İskoçya', flag: '🏴󠁧󠁢󠁳󠁣󠁴󠁿', rating: 78, confed: 'UEFA' },
-  { id: 'nat-gre', countryKey: 'Yunanistan', flag: '🇬🇷', rating: 78, confed: 'UEFA' },
-  { id: 'nat-rou', countryKey: 'Romanya', flag: '🇷🇴', rating: 77, confed: 'UEFA' },
-  { id: 'nat-svk', countryKey: 'Slovakya', flag: '🇸🇰', rating: 77, confed: 'UEFA' },
-  { id: 'nat-wal', countryKey: 'Galler', flag: '🏴󠁧󠁢󠁷󠁬󠁳󠁿', rating: 77, confed: 'UEFA' },
-  { id: 'nat-svn', countryKey: 'Slovenya', flag: '🇸🇮', rating: 76, confed: 'UEFA' },
-  { id: 'nat-geo', countryKey: 'Gürcistan', flag: '🇬🇪', rating: 76, confed: 'UEFA' },
-  { id: 'nat-alb', countryKey: 'Arnavutluk', flag: '🇦🇱', rating: 75, confed: 'UEFA' },
-  { id: 'nat-irl', countryKey: 'İrlanda', flag: '🇮🇪', rating: 75, confed: 'UEFA' },
-  { id: 'nat-bih', countryKey: 'Bosna-Hersek', flag: '🇧🇦', rating: 74, confed: 'UEFA' },
-  { id: 'nat-fin', countryKey: 'Finlandiya', flag: '🇫🇮', rating: 74, confed: 'UEFA' },
-  { id: 'nat-isl', countryKey: 'İzlanda', flag: '🇮🇸', rating: 73, confed: 'UEFA' },
-  { id: 'nat-arg', countryKey: 'Arjantin', flag: '🇦🇷', rating: 89, confed: 'CONMEBOL' },
-  { id: 'nat-bra', countryKey: 'Brezilya', flag: '🇧🇷', rating: 87, confed: 'CONMEBOL' },
-  { id: 'nat-uru', countryKey: 'Uruguay', flag: '🇺🇾', rating: 84, confed: 'CONMEBOL' },
-  { id: 'nat-col', countryKey: 'Kolombiya', flag: '🇨🇴', rating: 83, confed: 'CONMEBOL' },
-  { id: 'nat-ecu', countryKey: 'Ekvador', flag: '🇪🇨', rating: 80, confed: 'CONMEBOL' },
-  { id: 'nat-par', countryKey: 'Paraguay', flag: '🇵🇾', rating: 77, confed: 'CONMEBOL' },
-  { id: 'nat-chi', countryKey: 'Şili', flag: '🇨🇱', rating: 77, confed: 'CONMEBOL' },
-  { id: 'nat-ven', countryKey: 'Venezuela', flag: '🇻🇪', rating: 76, confed: 'CONMEBOL' },
-  { id: 'nat-per', countryKey: 'Peru', flag: '🇵🇪', rating: 75, confed: 'CONMEBOL' },
-  { id: 'nat-usa', countryKey: 'ABD', flag: '🇺🇸', rating: 81, confed: 'CONCACAF' },
-  { id: 'nat-mex', countryKey: 'Meksika', flag: '🇲🇽', rating: 80, confed: 'CONCACAF' },
-  { id: 'nat-can', countryKey: 'Kanada', flag: '🇨🇦', rating: 79, confed: 'CONCACAF' },
-  { id: 'nat-pan', countryKey: 'Panama', flag: '🇵🇦', rating: 75, confed: 'CONCACAF' },
-  { id: 'nat-crc', countryKey: 'Kosta Rika', flag: '🇨🇷', rating: 75, confed: 'CONCACAF' },
-  { id: 'nat-jam', countryKey: 'Jamaika', flag: '🇯🇲', rating: 74, confed: 'CONCACAF' },
-  { id: 'nat-mar', countryKey: 'Fas', flag: '🇲🇦', rating: 84, confed: 'CAF' },
-  { id: 'nat-sen', countryKey: 'Senegal', flag: '🇸🇳', rating: 81, confed: 'CAF' },
-  { id: 'nat-egy', countryKey: 'Mısır', flag: '🇪🇬', rating: 80, confed: 'CAF' },
-  { id: 'nat-nga', countryKey: 'Nijerya', flag: '🇳🇬', rating: 80, confed: 'CAF' },
-  { id: 'nat-civ', countryKey: 'Fildişi Sahili', flag: '🇨🇮', rating: 80, confed: 'CAF' },
-  { id: 'nat-alg', countryKey: 'Cezayir', flag: '🇩🇿', rating: 79, confed: 'CAF' },
-  { id: 'nat-cmr', countryKey: 'Kamerun', flag: '🇨🇲', rating: 78, confed: 'CAF' },
-  { id: 'nat-tun', countryKey: 'Tunus', flag: '🇹🇳', rating: 77, confed: 'CAF' },
-  { id: 'nat-mli', countryKey: 'Mali', flag: '🇲🇱', rating: 76, confed: 'CAF' },
-  { id: 'nat-gha', countryKey: 'Gana', flag: '🇬🇭', rating: 76, confed: 'CAF' },
-  { id: 'nat-rsa', countryKey: 'Güney Afrika', flag: '🇿🇦', rating: 75, confed: 'CAF' },
-  { id: 'nat-jpn', countryKey: 'Japonya', flag: '🇯🇵', rating: 82, confed: 'AFC' },
-  { id: 'nat-kor', countryKey: 'Güney Kore', flag: '🇰🇷', rating: 80, confed: 'AFC' },
-  { id: 'nat-irn', countryKey: 'İran', flag: '🇮🇷', rating: 79, confed: 'AFC' },
-  { id: 'nat-aus', countryKey: 'Avustralya', flag: '🇦🇺', rating: 78, confed: 'AFC' },
-  { id: 'nat-ksa', countryKey: 'Suudi Arabistan', flag: '🇸🇦', rating: 76, confed: 'AFC' },
-  { id: 'nat-qat', countryKey: 'Katar', flag: '🇶🇦', rating: 75, confed: 'AFC' },
-  { id: 'nat-uzb', countryKey: 'Özbekistan', flag: '🇺🇿', rating: 75, confed: 'AFC' },
-  { id: 'nat-irq', countryKey: 'Irak', flag: '🇮🇶', rating: 74, confed: 'AFC' },
-  { id: 'nat-ple', countryKey: 'Filistin', flag: '🇵🇸', rating: 75, confed: 'AFC' },
-  { id: 'nat-nzl', countryKey: 'Yeni Zelanda', flag: '🇳🇿', rating: 73, confed: 'OFC' },
-];
-
-const NATION_BY_ID = new Map<string, NationTeam>(NATIONS_POOL.map((n) => [n.id, n]));
-const ALPHA_GROUPS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P'];
-
-function seasonEndYear(season: number): number {
-  return 2026 + season;
-}
-
-function cycleForSeason(season: number): { activeKind: IntlKind; targetYear: number } {
-  const endY = seasonEndYear(season);
-  const targetYear = endY % 2 === 0 ? endY : endY + 1;
-  const activeKind: IntlKind = targetYear % 4 === 0 ? 'EURO' : 'WC';
-  return { activeKind, targetYear };
-}
-
-function buildQualifyingSchedule(kind: IntlKind, targetYear: number): {
-  qualGroups: Record<string, string[]>;
-  qualMatches: QualMatch[];
-  totalQualMds: number;
-} {
-  const rawPool = kind === 'EURO'
-    ? NATIONS_POOL.filter((n) => n.confed === 'UEFA')
-    : NATIONS_POOL;
-
-  const groupCount = kind === 'EURO' ? 8 : 16;
-  const needed = groupCount * 4;
-  const sorted = [...rawPool].sort((a, b) => b.rating - a.rating).slice(0, needed);
-  const pot1 = shuffle(sorted.slice(0, groupCount));
-  const pot2 = shuffle(sorted.slice(groupCount, groupCount * 2));
-  const pot3 = shuffle(sorted.slice(groupCount * 2, groupCount * 3));
-  const pot4 = shuffle(sorted.slice(groupCount * 3, groupCount * 4));
-
-  const groupKeys = ALPHA_GROUPS.slice(0, groupCount);
-  const qualGroups: Record<string, string[]> = {};
-  groupKeys.forEach((grp, idx) => {
-    qualGroups[grp] = [pot1[idx].id, pot2[idx].id, pot3[idx].id, pot4[idx].id];
-  });
-
-  const roundPairs: [number, number][][] = [
-    [[0, 1], [2, 3]],
-    [[0, 2], [1, 3]],
-    [[0, 3], [1, 2]],
-    [[1, 0], [3, 2]],
-    [[2, 0], [3, 1]],
-    [[3, 0], [2, 1]],
-  ];
-
-  const qualMatches: QualMatch[] = [];
-  groupKeys.forEach((grp) => {
-    const ids = qualGroups[grp];
-    roundPairs.forEach((rd, mdIdx) => {
-      rd.forEach(([i, j], mIdx) => {
-        qualMatches.push({
-          id: `qm-${kind}-${targetYear}-${grp}-${mdIdx}-${mIdx}`,
-          md: mdIdx + 1,
-          group: grp,
-          home: ids[i],
-          away: ids[j],
-        });
-      });
-    });
-  });
-
-  return { qualGroups, qualMatches, totalQualMds: 6 };
-}
-
-function createInitialIntlCycle(season: number, prev?: IntlCycleState): IntlCycleState {
-  const { activeKind, targetYear } = cycleForSeason(season);
-  const { qualGroups, qualMatches, totalQualMds } = buildQualifyingSchedule(activeKind, targetYear);
-  return {
-    activeKind,
-    targetYear,
-    qualGroups,
-    qualMatches,
-    qualMdPlayed: 0,
-    totalQualMds,
-    euroHistory: prev?.euroHistory || [],
-    wcHistory: prev?.wcHistory || [],
-    callupReports: prev?.callupReports || [],
-    playedBreakWeeks: [],
-  };
-}
-
-function hydrateIntlCycle(raw: any, season: number): IntlCycleState {
-  if (!raw || !raw.qualGroups || !Array.isArray(raw.qualMatches)) {
-    return createInitialIntlCycle(season);
-  }
-  const activeKind: IntlKind = raw.activeKind === 'WC' ? 'WC' : 'EURO';
-  const expectedGroups = activeKind === 'EURO' ? 8 : 16;
-  const currentGroupKeys = Object.keys(raw.qualGroups || {});
-  if (currentGroupKeys.length < expectedGroups) {
-    const fresh = createInitialIntlCycle(season);
-    return {
-      ...fresh,
-      euroHistory: Array.isArray(raw.euroHistory) ? raw.euroHistory : [],
-      wcHistory: Array.isArray(raw.wcHistory) ? raw.wcHistory : [],
-      callupReports: Array.isArray(raw.callupReports) ? raw.callupReports : [],
-    };
-  }
-  return {
-    activeKind,
-    targetYear: typeof raw.targetYear === 'number' ? raw.targetYear : cycleForSeason(season).targetYear,
-    qualGroups: raw.qualGroups,
-    qualMatches: raw.qualMatches,
-    qualMdPlayed: typeof raw.qualMdPlayed === 'number' ? raw.qualMdPlayed : 0,
-    totalQualMds: typeof raw.totalQualMds === 'number' ? raw.totalQualMds : 6,
-    euroHistory: Array.isArray(raw.euroHistory) ? raw.euroHistory : [],
-    wcHistory: Array.isArray(raw.wcHistory) ? raw.wcHistory : [],
-    callupReports: Array.isArray(raw.callupReports) ? raw.callupReports : [],
-    playedBreakWeeks: Array.isArray(raw.playedBreakWeeks) ? raw.playedBreakWeeks : [],
-  };
-}
-
-function buildQualTable(teamIds: string[], matches: QualMatch[], group: string): QualRow[] {
-  const map = new Map<string, QualRow>();
-  teamIds.forEach((id) => map.set(id, { teamId: id, group, p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, gd: 0, pts: 0 }));
-
-  matches
-    .filter((m) => m.group === group && m.hg !== undefined && m.ag !== undefined)
-    .forEach((m) => {
-      const h = map.get(m.home), a = map.get(m.away);
-      if (!h || !a) return;
-      h.p += 1; a.p += 1;
-      h.gf += m.hg!; h.ga += m.ag!; h.gd = h.gf - h.ga;
-      a.gf += m.ag!; a.ga += m.hg!; a.gd = a.gf - a.ga;
-      if (m.hg! > m.ag!) { h.w += 1; h.pts += 3; a.l += 1; }
-      else if (m.hg! < m.ag!) { a.w += 1; a.pts += 3; h.l += 1; }
-      else { h.d += 1; a.d += 1; h.pts += 1; a.pts += 1; }
-    });
-
-  return Array.from(map.values()).sort((x, y) => y.pts - x.pts || y.gd - x.gd || y.gf - x.gf || x.teamId.localeCompare(y.teamId));
-}
-
-function simNationMatch(homeId: string, awayId: string, knockout = false): { hg: number; ag: number; penH?: number; penA?: number } {
-  const h = NATION_BY_ID.get(homeId);
-  const a = NATION_BY_ID.get(awayId);
-  const diff = ((h?.rating || 78) - (a?.rating || 78)) / 10;
-  const hg = poisson(clamp(1.38 * Math.exp(diff * 0.45), 0.3, 3.6));
-  const ag = poisson(clamp(1.18 * Math.exp(-diff * 0.45), 0.3, 3.4));
-  let penH: number | undefined, penA: number | undefined;
-  if (knockout && hg === ag) {
-    penH = rnd(3, 5);
-    penA = rnd(3, 5);
-    while (penH === penA) {
-      if (Math.random() < 0.5) penH += 1;
-      else penA += 1;
-    }
-  }
-  return { hg, ag, penH, penA };
-}
-
-function resolvePlayerNation(player: Player, clubCountry: string): NationTeam {
-  if (player.nationKey) {
-    const matched = NATIONS_POOL.find((n) => n.countryKey === player.nationKey);
-    if (matched) return matched;
-  }
-  const sameCountry = NATIONS_POOL.find((n) => n.countryKey === clubCountry);
-  if (sameCountry && hashStr(player.id) % 10 < 5) return sameCountry;
-  return NATIONS_POOL[hashStr(`${player.id}-${player.name}`) % NATIONS_POOL.length];
-}
-
-function isEligibleForNationalCallup(p: Player, week: number): boolean {
-  if (p.inj > 0) return false;
-  const scoreContribs = (p.goals || 0) + (p.assists || 0);
-  const appsCount = p.apps || 0;
-  const formVal = p.form ?? 5;
-
-  if (p.rating >= 80) {
-    if (formVal < 4.0) return false;
-    if (week >= 4 && appsCount === 0) return false;
-    return true;
-  }
-
-  if (p.rating >= 75) {
-    const hasRegularApps = week < 3 ? appsCount >= 0 : appsCount >= Math.max(2, Math.floor(week * 0.45));
-    return hasRegularApps && formVal >= 5.5;
-  }
-
-  const highScoreContrib = scoreContribs >= 4 || (appsCount > 0 && scoreContribs / appsCount >= 0.45 && scoreContribs >= 2);
-  return highScoreContrib && formVal >= 6.2;
-}
-
-function generateCallupReportsForWindow(
-  myTeam: Team,
-  clubCountry: string,
-  season: number,
-  week: number,
-  eventLabel: string,
-  matchesCount: number,
-  lang: LangCode,
-  recentQualMatches?: QualMatch[]
-): { updatedPlayers: Player[]; reports: IntlCallupReport[]; news: string[] } {
-  const eligible = myTeam.players
-    .filter((p) => isEligibleForNationalCallup(p, week))
-    .map((p) => ({
-      player: p,
-      score: p.rating + (p.form - 5) * 2.2 + ((p.goals || 0) * 1.6 + (p.assists || 0) * 1.2),
-    }))
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 8);
-
-  const reports: IntlCallupReport[] = [];
-  const news: string[] = [];
-  const reportByPlayer = new Map<string, { mins: number; g: number; a: number; apps: number }>();
-
-  eligible.forEach(({ player }) => {
-    const nat = resolvePlayerNation(player, clubCountry);
-    const nationLabel = tCountryName(lang, nat.countryKey);
-    let totalMins = 0, totalG = 0, totalA = 0, apps = 0;
-
-    for (let m = 0; m < matchesCount; m++) {
-      const qm = recentQualMatches?.find((x) => x.home === nat.id || x.away === nat.id);
-      const oppId = qm
-        ? (qm.home === nat.id ? qm.away : qm.home)
-        : pick(NATIONS_POOL.filter((x) => x.id !== nat.id)).id;
-      const oppNat = NATION_BY_ID.get(oppId) || pick(NATIONS_POOL.filter((x) => x.id !== nat.id));
-      const oppLabel = tCountryName(lang, oppNat.countryKey);
-
-      const isPlayerHome = qm ? qm.home === nat.id : true;
-      let hg = 0;
-      let ag = 0;
-      if (qm && qm.hg !== undefined && qm.ag !== undefined) {
-        hg = qm.hg;
-        ag = qm.ag;
-      } else {
-        const simRes = simNationMatch(isPlayerHome ? nat.id : oppNat.id, isPlayerHome ? oppNat.id : nat.id, false);
-        hg = simRes.hg;
-        ag = simRes.ag;
-      }
-
-      const playerTeamGoals = isPlayerHome ? hg : ag;
-      const scoreLine = `${hg}-${ag}`;
-
-      const starterProb = clamp(0.58 + (player.rating - 75) * 0.04 + ((player.form ?? 5) - 5) * 0.05, 0.35, 0.96);
-      const mins = Math.random() < starterProb ? rnd(70, 90) : rnd(25, 50);
-      apps += 1;
-      totalMins += mins;
-
-      const isAttacker = player.pos === 'ST' || player.pos === 'SĞK' || player.pos === 'SLK' || player.pos === 'OO';
-      const isMid = player.pos === 'MO' || player.pos === 'ÖL' || player.pos === 'SĞB' || player.pos === 'SLB';
-
-      let mGoals = 0;
-      let mAssists = 0;
-      if (playerTeamGoals > 0) {
-        const goalShare = (isAttacker ? 0.58 : isMid ? 0.26 : player.pos === 'STP' ? 0.14 : 0.02) * (mins / 90);
-        for (let gIdx = 0; gIdx < playerTeamGoals; gIdx++) {
-          if (Math.random() < goalShare) {
-            mGoals += 1;
-          }
-        }
-        const astShare = (isAttacker ? 0.34 : isMid ? 0.42 : player.pos === 'STP' ? 0.10 : 0.02) * (mins / 90);
-        const remainingGoalSlots = Math.max(0, playerTeamGoals - mGoals);
-        for (let aIdx = 0; aIdx < remainingGoalSlots; aIdx++) {
-          if (Math.random() < astShare) {
-            mAssists += 1;
-          }
-        }
-      }
-
-      totalG += mGoals;
-      totalA += mAssists;
-
-      const homeLabel = isPlayerHome ? `${nat.flag} ${nationLabel}` : `${oppNat.flag} ${oppLabel}`;
-      const awayLabel = isPlayerHome ? `${oppNat.flag} ${oppLabel}` : `${nat.flag} ${nationLabel}`;
-      const matchSummary = `${homeLabel} vs ${awayLabel} (${scoreLine}) • ${mins}' • ${mGoals} ${trText(lang, 'statGoals')} • ${mAssists} ${trText(lang, 'statAssists')}`;
-
-      reports.push({
-        id: `cr-${uid()}`,
-        season,
-        week,
-        eventLabel,
-        playerId: player.id,
-        playerName: player.name,
-        pos: player.pos,
-        nationKey: nat.countryKey,
-        nationFlag: nat.flag,
-        opponentKey: oppNat.countryKey,
-        opponentFlag: oppNat.flag,
-        scoreLine,
-        minutes: mins,
-        goals: mGoals,
-        assists: mAssists,
-        matchSummary,
-      });
-
-      news.push(
-        tNews(lang, 'intl_report', {
-          flag: nat.flag,
-          nation: `${homeLabel} vs ${awayLabel}`,
-          player: player.name,
-          label: eventLabel,
-          summary: `${mins}' • ${mGoals}G • ${mAssists}A (${scoreLine})`,
-        })
-      );
-    }
-
-    if (apps > 0) {
-      reportByPlayer.set(player.id, { mins: totalMins, g: totalG, a: totalA, apps });
-    }
-  });
-
-  const updatedPlayers = myTeam.players.map((p) => {
-    const r = reportByPlayer.get(p.id);
-    if (!r) return p;
-    return {
-      ...p,
-      intlApps: (p.intlApps || 0) + r.apps,
-      intlGoals: (p.intlGoals || 0) + r.g,
-      intlAssists: (p.intlAssists || 0) + r.a,
-      intlMins: (p.intlMins || 0) + r.mins,
-      morale: clamp(p.morale + (r.g + r.a > 0 ? 4 : 2), 40, 100),
-      form: clamp(p.form + (r.g * 0.25 + r.a * 0.15), 1, 10),
-    };
-  });
-
-  return { updatedPlayers, reports, news };
-}
-
-function simulateIntlBreakWindow(
-  cycle: IntlCycleState,
-  myTeam: Team,
-  clubCountry: string,
-  season: number,
-  week: number,
-  lang: LangCode
-): { cycle: IntlCycleState; updatedPlayers: Player[]; news: string[] } {
-  const nextMd = cycle.qualMdPlayed + 1;
-  const news: string[] = [];
-  const label =
-    cycle.activeKind === 'EURO'
-      ? `${trText(lang, 'dbEuroChamp')} ${cycle.targetYear}`
-      : `${trText(lang, 'dbWorldCup')} ${cycle.targetYear}`;
-
-  let nextMatches = cycle.qualMatches;
-  let newMdPlayed = cycle.qualMdPlayed;
-  let mdPlayedMatches: QualMatch[] = [];
-
-  if (nextMd <= cycle.totalQualMds) {
-    nextMatches = cycle.qualMatches.map((m) => {
-      if (m.md !== nextMd || m.hg !== undefined) return m;
-      const res = simNationMatch(m.home, m.away, false);
-      const finishedMatch: QualMatch = { ...m, hg: res.hg, ag: res.ag };
-      mdPlayedMatches.push(finishedMatch);
-      return finishedMatch;
-    });
-    newMdPlayed = nextMd;
-    news.push(tNews(lang, 'intl_done', { label, md: nextMd }));
-  } else {
-    news.push(tNews(lang, 'intl_friendly', {}));
-  }
-
-  const callup = generateCallupReportsForWindow(myTeam, clubCountry, season, week, label, 1, lang, mdPlayedMatches);
-  const nextCycle: IntlCycleState = {
-    ...cycle,
-    qualMatches: nextMatches,
-    qualMdPlayed: newMdPlayed,
-    callupReports: [...callup.reports, ...cycle.callupReports].slice(0, 80),
-    playedBreakWeeks: cycle.playedBreakWeeks.includes(week) ? cycle.playedBreakWeeks : [...cycle.playedBreakWeeks, week],
-  };
-
-  return { cycle: nextCycle, updatedPlayers: callup.updatedPlayers, news: [...callup.news, ...news] };
-}
-
-function runFinalsTournamentIfDue(
-  cycle: IntlCycleState,
-  myTeam: Team,
-  clubCountry: string,
-  endingSeason: number,
-  lang: LangCode
-): { cycle: IntlCycleState; updatedPlayers: Player[]; news: string[] } {
-  const endYear = seasonEndYear(endingSeason);
-  if (endYear < cycle.targetYear) {
-    return { cycle: { ...cycle, playedBreakWeeks: [] }, updatedPlayers: myTeam.players, news: [] };
-  }
-
-  const completedQual = cycle.qualMatches.map((m) => {
-    if (m.hg !== undefined) return m;
-    const res = simNationMatch(m.home, m.away, false);
-    return { ...m, hg: res.hg, ag: res.ag };
-  });
-
-  const finalSize = cycle.activeKind === 'EURO' ? 24 : 48;
-  const finalGroupCount = cycle.activeKind === 'EURO' ? 6 : 12;
-  const bestThirdsNeeded = cycle.activeKind === 'EURO' ? 4 : 8;
-
-  const qualGroupKeys = Object.keys(cycle.qualGroups).sort();
-  const qualified: string[] = [];
-  const thirdPlacedQual: QualRow[] = [];
-
-  qualGroupKeys.forEach((grp) => {
-    const tbl = buildQualTable(cycle.qualGroups[grp] || [], completedQual, grp);
-    tbl.slice(0, 2).forEach((r) => qualified.push(r.teamId));
-    if (tbl[2]) thirdPlacedQual.push(tbl[2]);
-  });
-
-  thirdPlacedQual
-    .sort((x, y) => y.pts - x.pts || y.gd - x.gd || y.gf - x.gf)
-    .forEach((r) => {
-      if (qualified.length < finalSize && !qualified.includes(r.teamId)) qualified.push(r.teamId);
-    });
-
-  const backupPool = cycle.activeKind === 'EURO'
-    ? NATIONS_POOL.filter((n) => n.confed === 'UEFA')
-    : NATIONS_POOL;
-  for (const n of backupPool) {
-    if (qualified.length >= finalSize) break;
-    if (!qualified.includes(n.id)) qualified.push(n.id);
-  }
-
-  const rankedFinalists = [...qualified.slice(0, finalSize)].sort(
-    (a, b) => (NATION_BY_ID.get(b)?.rating || 75) - (NATION_BY_ID.get(a)?.rating || 75)
-  );
-  const fGroupKeys = ALPHA_GROUPS.slice(0, finalGroupCount);
-  const p1 = shuffle(rankedFinalists.slice(0, finalGroupCount));
-  const p2 = shuffle(rankedFinalists.slice(finalGroupCount, finalGroupCount * 2));
-  const p3 = shuffle(rankedFinalists.slice(finalGroupCount * 2, finalGroupCount * 3));
-  const p4 = shuffle(rankedFinalists.slice(finalGroupCount * 3, finalGroupCount * 4));
-
-  const groups: Record<string, QualRow[]> = {};
-  const topTwoIds: string[] = [];
-  const thirdRows: QualRow[] = [];
-
-  fGroupKeys.forEach((grp, gIdx) => {
-    const gIds = [p1[gIdx], p2[gIdx], p3[gIdx], p4[gIdx]];
-    const gMatches: QualMatch[] = [];
-    const pairs: [number, number][] = [[0, 1], [2, 3], [0, 2], [1, 3], [0, 3], [1, 2]];
-    pairs.forEach(([i, j], mIdx) => {
-      const res = simNationMatch(gIds[i], gIds[j], false);
-      gMatches.push({ id: `fg-${grp}-${mIdx}`, md: 1, group: grp, home: gIds[i], away: gIds[j], hg: res.hg, ag: res.ag });
-    });
-    const table = buildQualTable(gIds, gMatches, grp);
-    groups[grp] = table;
-    topTwoIds.push(table[0].teamId, table[1].teamId);
-    if (table[2]) thirdRows.push(table[2]);
-  });
-
-  const bestThirds = thirdRows
-    .sort((x, y) => y.pts - x.pts || y.gd - x.gd || y.gf - x.gf)
-    .slice(0, bestThirdsNeeded)
-    .map((r) => r.teamId);
-
-  const koWinner = (m: FinalMatch) => (m.hg > m.ag ? m.home : m.ag > m.hg ? m.away : (m.penH ?? 0) >= (m.penA ?? 0) ? m.home : m.away);
-  const koLoser = (m: FinalMatch) => (koWinner(m) === m.home ? m.away : m.home);
-
-  const playKoRound = (ids: string[], stage: IntlFinalStage, prefix: string): FinalMatch[] => {
-    const out: FinalMatch[] = [];
-    for (let i = 0; i + 1 < ids.length; i += 2) {
-      out.push({ id: `${prefix}-${i / 2}`, stage, home: ids[i], away: ids[i + 1], ...simNationMatch(ids[i], ids[i + 1], true) });
-    }
-    return out;
-  };
-
-  let curPool = shuffle([...topTwoIds, ...bestThirds]);
-  const knockout: FinalMatch[] = [];
-
-  if (curPool.length === 32) {
-    const r32 = playKoRound(curPool, 'Son 32', 'r32');
-    knockout.push(...r32);
-    curPool = r32.map(koWinner);
-  }
-  if (curPool.length === 16) {
-    const r16 = playKoRound(curPool, 'Son 16', 'r16');
-    knockout.push(...r16);
-    curPool = r16.map(koWinner);
-  }
-  const qfs = playKoRound(curPool, 'Çeyrek Final', 'qf');
-  knockout.push(...qfs);
-  const sfs = playKoRound(qfs.map(koWinner), 'Yarı Final', 'sf');
-  knockout.push(...sfs);
-  const fin = playKoRound(sfs.map(koWinner), 'Final', 'fin')[0];
-  knockout.push(fin);
-
-  const championId = koWinner(fin);
-  const runnerUpId = koLoser(fin);
-  const edition: IntlFinalEdition = {
-    kind: cycle.activeKind,
-    year: cycle.targetYear,
-    groups,
-    knockout,
-    championId,
-    runnerUpId,
-  };
-
-  const champNat = NATION_BY_ID.get(championId);
-  const runNat = NATION_BY_ID.get(runnerUpId);
-  const tournLabel =
-    cycle.activeKind === 'EURO'
-      ? `${trText(lang, 'dbEuroChamp')} ${cycle.targetYear}`
-      : `${trText(lang, 'dbWorldCup')} ${cycle.targetYear}`;
-
-  const callup = generateCallupReportsForWindow(myTeam, clubCountry, endingSeason, 38, tournLabel, 2, lang);
-  const champStr = `${champNat?.flag || ''} ${tCountryName(lang, champNat?.countryKey || '')} (${fin.hg}-${fin.ag} vs ${tCountryName(lang, runNat?.countryKey || '')})`;
-  const headline = tNews(lang, 'champ_win', { title: tournLabel.toUpperCase(), team: champStr, prize: '' });
-
-  const nextEuroHistory = cycle.activeKind === 'EURO' ? [edition, ...cycle.euroHistory] : cycle.euroHistory;
-  const nextWcHistory = cycle.activeKind === 'WC' ? [edition, ...cycle.wcHistory] : cycle.wcHistory;
-
-  const nextKind: IntlKind = cycle.activeKind === 'EURO' ? 'WC' : 'EURO';
-  const nextYear = cycle.targetYear + 2;
-  const nextSchedule = buildQualifyingSchedule(nextKind, nextYear);
-
-  return {
-    cycle: {
-      activeKind: nextKind,
-      targetYear: nextYear,
-      qualGroups: nextSchedule.qualGroups,
-      qualMatches: nextSchedule.qualMatches,
-      qualMdPlayed: 0,
-      totalQualMds: nextSchedule.totalQualMds,
-      euroHistory: nextEuroHistory,
-      wcHistory: nextWcHistory,
-      callupReports: [...callup.reports, ...cycle.callupReports].slice(0, 80),
-      playedBreakWeeks: [],
-    },
-    updatedPlayers: callup.updatedPlayers,
-    news: [headline, ...callup.news],
-  };
-}
-
-// ---------- KULÜP EFSANELERİ & ÇOK ÇEŞİTLİ BASIN YORUM HAVUZU ----------
-const CLUB_LEGENDS: Record<string, string[]> = {
-  'Beşiktaş 1903 F.C.': ['Ricardo Quaresma', 'Atiba Hutchinson', 'Oğuzhan Özyakup', 'Süleyman Seba', 'Hakkı Yeten', 'Metin Tekin', 'Feyyaz Uçar'],
-  'Galata 1905 F.C.': ['Metin Oktay', 'Gheorghe Hagi', 'Bülent Korkmaz', 'Fernando Muslera', 'Turgay Şeren', 'Wesley Sneijder', 'Hakan Şükür'],
-  'Fener 1907 F.C.': ['Lefter Küçükandonyadis', 'Alex de Souza', 'Can Bartu', 'Rıdvan Dilmen', 'Volkan Demirel', 'Aykut Kocaman', 'Tuncay Şanlı'],
-  'Trabzon 1967': ['Şenol Güneş', 'Hami Mandıralı', 'Özkan Sümer', 'Gökdeniz Karadeniz', 'Fatih Tekke', 'Ali Kemal Denizci', 'Ünal Karaman'],
-  'Başakşehir F.C.': ['Edin Višća', 'Mahmut Tekdemir', 'Emre Belözoğlu', 'Volkan Babacan', 'Alexandru Epureanu'],
-  'Samsun 1965 F.C.': ['Tanju Çolak', 'Ertuğrul Sağlam', 'Serkan Aykut', 'Celil Sağır', 'İlhan Mansız'],
-  'Göztepe 1925 F.C.': ['Gürsel Aksel', 'Fevzi Zemzem', 'Ali Artuner', 'Nevzat Güzelırmak', 'Halil Akbunar'],
-  'Dadaşlar 1968 F.C.': ['Kürşat Karakaş', 'Atilla Çelebi', 'Muzaffer Bilazer', 'Ari Rıza Salcı', 'Gabriel Obertan', 'Mert Nobre'],
-  [ERZURUM_GENCLER_TEAM]: ['Burak Kurt', 'Gökhan Kar', 'Ahmet Arif Ün', 'Serhat Kolcu'],
-  'Blue Manchester': ['Sergio Agüero', 'David Silva', 'Vincent Kompany', 'Colin Bell', 'Yaya Touré', 'Kevin De Bruyne'],
-  'North London Gunners': ['Thierry Henry', 'Dennis Bergkamp', 'Tony Adams', 'Patrick Vieira', 'Ian Wright', 'Robert Pirès'],
-  'Merseyside Reds': ['Steven Gerrard', 'Kenny Dalglish', 'Ian Rush', 'Jamie Carragher', 'John Barnes', 'Graeme Souness'],
-  'West London Blues': ['Frank Lampard', 'Didier Drogba', 'John Terry', 'Petr Čech', 'Gianfranco Zola', 'Eden Hazard'],
-  'Red Devils FC': ['Sir Bobby Charlton', 'Eric Cantona', 'Ryan Giggs', 'Wayne Rooney', 'Paul Scholes', 'Roy Keane'],
-  'North London Spurs': ['Jimmy Greaves', 'Glenn Hoddle', 'Ledley King', 'Harry Kane', 'Gareth Bale', 'Ossie Ardiles'],
-  'Royal Madrid CF': ['Alfredo Di Stéfano', 'Raúl González', 'Cristiano Ronaldo', 'Iker Casillas', 'Zinedine Zidane', 'Sergio Ramos'],
-  'Barça F.C.': ['Lionel Messi', 'Johan Cruyff', 'Xavi Hernández', 'Andrés Iniesta', 'Carles Puyol', 'Ronaldinho'],
-  'Atleti Colchoneros Madrid': ['Luis Aragonés', 'Fernando Torres', 'Diego Godín', 'Paulo Futre', 'Koke', 'Diego Forlán'],
-  'F.C. Bavyera Münih': ['Franz Beckenbauer', 'Gerd Müller', 'Lothar Matthäus', 'Philipp Lahm', 'Oliver Kahn', 'Bastian Schweinsteiger'],
-  'BVB Yellow Wall': ['Marco Reus', 'Michael Zorc', 'Matthias Sammer', 'Jürgen Kohler', 'Roman Weidenfeller', 'Lars Ricken'],
-  'Lombardia Milano': ['Javier Zanetti', 'Giuseppe Meazza', 'Giacinto Facchetti', 'Diego Milito', 'Sandro Mazzola', 'Esteban Cambiasso'],
-  'Milano F.C.': ['Paolo Maldini', 'Franco Baresi', 'Marco van Basten', 'Kaká', 'Andriy Shevchenko', 'Andrea Pirlo'],
-  'Piemonte Calcio': ['Alessandro Del Piero', 'Gianluigi Buffon', 'Michel Platini', 'Pavel Nedvěd', 'Gaetano Scirea', 'Giorgio Chiellini'],
-  'SSC Blue Napoli': ['Diego Maradona', 'Marek Hamšík', 'Dries Mertens', 'Ciro Ferrara', 'Lorenzo Insigne', 'Careca'],
-  '1927 Roma F.C.': ['Francesco Totti', 'Daniele De Rossi', 'Bruno Conti', 'Falcão', 'Gabriel Batistuta'],
-  'Paris Rouge Bleu': ['Zlatan Ibrahimović', 'Pauleta', 'Raí', 'Safet Sušić', 'Thiago Silva', 'Marco Verratti'],
-  'Marseille Phoceens FC': ['Jean-Pierre Papin', 'Chris Waddle', 'Didier Drogba', 'Steve Mandanda', 'Basile Boli'],
-  'Porto Dragões F.C.': ['Vítor Baía', 'Deco', 'Jorge Costa', 'Paulo Futre', 'Hulk', 'Ricardo Quaresma'],
-  'Lisboa Águias 1904': ['Eusébio', 'Rui Costa', 'Luisão', 'Nuno Gomes', 'Mário Coluna', 'Jonas'],
-  'Lisboa Leões 1906': ['Luís Figo', 'Fernando Peyroteo', 'Manuel Fernandes', 'Cristiano Ronaldo', 'Liedson'],
-  'Amsterdam Goden': ['Johan Cruyff', 'Marco van Basten', 'Frank Rijkaard', 'Jari Litmanen', 'Dennis Bergkamp', 'Clarence Seedorf'],
-  'Eindhoven Boeren': ['Romário', 'Ruud van Nistelrooy', 'Phillip Cocu', 'Willy van der Kuijlen', 'Arjen Robben'],
-  'Celtic Bhoys FC': ['Henrik Larsson', 'Jimmy Johnstone', 'Billy McNeill', 'Callum McGregor', 'Scott Brown'],
-  'Rangers Gers FC': ['Ally McCoist', 'Brian Laudrup', 'Richard Gough', 'James Tavernier', 'Jermain Defoe'],
-};
-
-const COUNTRY_FALLBACK_LEGENDS: Record<string, string[]> = {
-  'Türkiye': ['Cemil Turan', 'Tuncay Şanlı', 'Tugay Kerimoğlu', 'Nihat Kahveci', 'Rüştü Reçber', 'Burak Yılmaz'],
-  'İngiltere': ['Alan Shearer', 'Gary Lineker', 'Paul Gascoigne', 'Michael Owen', 'Rio Ferdinand', 'David Beckham'],
-  'İspanya': ['Fernando Hierro', 'David Silva', 'Xabi Alonso', 'Emilio Butragueño', 'Cesc Fàbregas', 'David Villa'],
-  'Almanya': ['Bastian Schweinsteiger', 'Miroslav Klose', 'Michael Ballack', 'Rudi Völler', 'Jürgen Klinsmann', 'Toni Kroos'],
-  'İtalya': ['Roberto Baggio', 'Andrea Pirlo', 'Fabio Cannavaro', 'Alessandro Nesta', 'Filippo Inzaghi', 'Christian Vieri'],
-  'Fransa': ['Zinedine Zidane', 'Patrick Vieira', 'Robert Pirès', 'Laurent Blanc', 'Claude Makélélé', 'Michel Platini'],
-  'Portekiz': ['Luís Figo', 'Rui Costa', 'Deco', 'Ricardo Carvalho', 'Simão Sabrosa', 'Pepe'],
-  'Hollanda': ['Clarence Seedorf', 'Wesley Sneijder', 'Ruud Gullit', 'Jaap Stam', 'Edwin van der Sar', 'Robin van Persie'],
-  'Belçika': ['Enzo Scifo', 'Jan Ceulemans', 'Jean-Marie Pfaff', 'Marc Wilmots', 'Mousa Dembélé', 'Vincent Kompany'],
-  'İskoçya': ['Kenny Dalglish', 'Graeme Souness', 'Denis Law', 'Gordon Strachan', 'Darren Fletcher'],
-};
-
-function pickClubLegends(teamName: string, country: string, seedNum: number): [string, string] {
-  const pool = CLUB_LEGENDS[teamName] || COUNTRY_FALLBACK_LEGENDS[country] || COUNTRY_FALLBACK_LEGENDS['İngiltere'];
-  const idx1 = Math.abs(seedNum + hashStr(teamName) + rnd(0, pool.length - 1)) % pool.length;
-  const idx2 = (idx1 + 1 + rnd(0, Math.max(0, pool.length - 2))) % pool.length;
-  return [pool[idx1], pool[idx2 === idx1 ? (idx1 + 1) % pool.length : idx2]];
-}
-
-function buildCareerOpeningNewspaper(opts: {
-  lang: LangCode;
-  country: string;
-  season: number;
-  teamName: string;
-  teamRating: number;
-  leagueName: string;
-  managerName: string;
-  managerStars: number;
-  trust: number;
-}): NewspaperIssue {
-  const { lang, country, season, teamName, teamRating, leagueName, managerName, managerStars, trust } = opts;
-  const isTr = lang === 'tr';
-  const [legend1, legend2] = pickClubLegends(teamName, country, 11);
-  const tierLabel = getClubPowerTierLabel(teamRating, lang);
-  const isStrongerClub = teamRating >= 80 || managerStars < ratingToStars(teamRating) - 0.5;
-  const mgrDisplay = managerName.trim() || (isTr ? 'Genç Menajer' : 'New Manager');
-
-  const headline = isTr
-    ? `${teamName.toUpperCase()} ${mgrDisplay.toUpperCase()} İLE ANLAŞTI!`
-    : `${teamName.toUpperCase()} APPOINT ${mgrDisplay.toUpperCase()}!`;
-
-  const subhead = isTr
-    ? isStrongerClub
-      ? `${tierLabel} ${teamName}, ${managerStars.toFixed(1)} yıldızlı tecrübesiz ${mgrDisplay} ile anlaştı; kulüp efsaneleri ve taraftarlar yönetimi ve tecrübesiz teknik direktörü eleştiriyor.`
-      : `${teamName}, yeni dönem için ${mgrDisplay} ile el sıkıştı. Camia ve taraftarlar yeni projeyi merakla takip ediyor.`
-    : isStrongerClub
-      ? `${tierLabel} ${teamName} have appointed inexperienced ${mgrDisplay} (${managerStars.toFixed(1)}★); club legends and supporters criticize the board and rookie boss.`
-      : `${teamName} have appointed ${mgrDisplay} for the new chapter as fans watch closely.`;
-
-  const legendQuote = isTr
-    ? isStrongerClub
-      ? `"${teamName} gibi bir devde bu kadar az tecrübeyle yola çıkmak büyük risk. Yönetim ve ${mgrDisplay} bu kararın ağırlığını sahada göstermeli."`
-      : `"Yeni bir başlangıç yapılıyor. ${mgrDisplay} disiplinli çalışır ve takım ruhunu oturtursa camia yanında durur."`
-    : isStrongerClub
-      ? `"Handing a club of ${teamName}'s stature to an unproven manager carries huge risk. The board and ${mgrDisplay} must deliver fast."`
-      : `"A fresh start is underway. If ${mgrDisplay} builds discipline and unity, the club will back the project."`;
-
-  const secondLegendQuote = isTr
-    ? isStrongerClub
-      ? `"Bu seviyede her puan ve her tur büyük önem taşıyor. ${mgrDisplay} ilk haftalardan itibaren şüpheleri dağıtmak zorunda."`
-      : `"Genç ve dinamik bir profil; doğru kadro planlamasıyla ligde ve kupada sürprizler çıkarabilir."`
-    : isStrongerClub
-      ? `"Every point and knockout tie matters at this level. ${mgrDisplay} must silence doubts right from the opening weeks."`
-      : `"An ambitious appointment; smart squad management can bring strong results in league and cup."`;
-
-  const fanQuote = isTr
-    ? isStrongerClub
-      ? `"Yönetim bu kararı nasıl aldı anlamıyoruz! ${teamName} için tecrübesiz bir hoca yerine hazır bir isim bekliyorduk; sabır sınırda!"`
-      : `"Hoş geldin ${mgrDisplay}! Sahada yüreğini ortaya koyan bir takım görmek istiyoruz, tribün arkanda!"`
-    : isStrongerClub
-      ? `"Hard to believe the board went this route! ${teamName} supporters expected proven pedigree; patience is thin!"`
-      : `"Welcome ${mgrDisplay}! Show passion on the pitch and the stands will get behind you!"`;
-
-  return {
-    id: `np-open-${season}-${hashStr(teamName)}`,
-    phase: 'pre',
-    reason: isStrongerClub ? 'title_race' : 'derby',
-    reasonLabel: isTr ? 'ÖZEL BASKI • YENİ DÖNEM' : 'SPECIAL EDITION • NEW ERA',
-    tone: isStrongerClub ? 'crisis' : 'preview',
-    editionMeta: isTr ? `SEZON ${season} • ÖZEL SAYI • ${leagueName}` : `SEASON ${season} • SPECIAL • ${leagueName}`,
-    matchLine: `${teamName} • ${mgrDisplay} (${managerStars.toFixed(1)}★)`,
-    headline,
-    subhead,
-    legendName: legend1,
-    legendRole: isTr ? `${teamName} Efsanesi` : `${teamName} Legend`,
-    legendQuote,
-    secondLegendName: legend2,
-    secondLegendQuote,
-    fanQuote,
-    trustSnapshot: Math.round(trust),
-  };
-}
-const DERBY_PAIRS: [string, string][] = [
-  ['Galata 1905 F.C.', 'Fener 1907 F.C.'], ['Galata 1905 F.C.', 'Beşiktaş 1903 F.C.'], ['Fener 1907 F.C.', 'Beşiktaş 1903 F.C.'],
-  ['Trabzon 1967', 'Fener 1907 F.C.'], ['Trabzon 1967', 'Galata 1905 F.C.'], ['Trabzon 1967', 'Beşiktaş 1903 F.C.'],
-  ['Dadaşlar 1968 F.C.', ERZURUM_GENCLER_TEAM],
-  ['Celtic Bhoys FC', 'Rangers Gers FC'],
-  ['Blue Manchester', 'Red Devils FC'], ['North London Gunners', 'North London Spurs'], ['Merseyside Reds', 'Merseyside Blues'],
-  ['Merseyside Reds', 'Red Devils FC'], ['North London Gunners', 'West London Blues'], ['Royal Madrid CF', 'Barça F.C.'],
-  ['Royal Madrid CF', 'Atleti Colchoneros Madrid'], ['Los Beticos', 'F.C Nervion'], ['Basque Lions FC', 'La Real Txuri-Urdin'],
-  ['F.C. Bavyera Münih', 'BVB Yellow Wall'], ['F.C. Bavyera Münih', 'Bayer Werkself 04'], ['HSV Dino 1887', 'SV Werderaner'],
-  ['Lombardia Milano', 'Milano F.C.'], ['Lombardia Milano', 'Piemonte Calcio'], ['1927 Roma F.C.', 'Latium F.C.'],
-  ['Piemonte Calcio', 'Torino Granata'], ['Piemonte Calcio', 'SSC Blue Napoli'], ['Paris Rouge Bleu', 'Marseille Phoceens FC'],
-  ['Lyon Gones F.C.', 'Marseille Phoceens FC'], ['Lille Nord Dogues', 'Lens Sang et Or'], ['Porto Dragões F.C.', 'Lisboa Águias 1904'],
-  ['Lisboa Águias 1904', 'Lisboa Leões 1906'], ['Porto Dragões F.C.', 'Lisboa Leões 1906'], ['Amsterdam Goden', 'Rotterdam Noord Kameraden'],
-  ['Amsterdam Goden', 'Eindhoven Boeren'], ['Brugge Blauw 1891', 'Anderlecht Paars-Wit'], ['Olympiacos Thrylos FC', 'Panathinaikos Trifilli FC'],
-  ['AEK Enosi FC', 'PAOK Dikefalos FC'], ['Red Star Delije FC', 'Partizan Grobari FC'], ['Slavia Sešívaní', 'Sparta Rudí'],
-  ['Zagreb Modri FC', 'Split Bili FC'], ['Copenhagen Lions FC', 'Brøndby Yellow-Blues'], ['Donetsk Miners FC', 'Kyiv Dynamo FC'],
-];
-
-function isDerbyMatch(a: string, b: string): boolean {
-  return DERBY_PAIRS.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
-}
-
-function detectCriticalReason(ctx: {
-  kind: 'league' | 'euro' | 'cup';
-  stage?: string;
-  round?: number;
-  myTeamName: string;
-  oppTeamName: string;
-  week: number;
-  totalWeeks: number;
-  myRank: number;
-  oppRank: number;
-  tableLength: number;
-  relCount: number;
-  pointsGapToFirst: number;
-}): CriticalReason | null {
-  if (isDerbyMatch(ctx.myTeamName, ctx.oppTeamName)) return 'derby';
-  if (ctx.kind === 'euro') {
-    const isKnockout = !!ctx.stage && ctx.stage !== 'Lig';
-    const isDecisiveLeague = ctx.stage === 'Lig' && (ctx.round ?? 0) >= 6;
-    if (isKnockout || isDecisiveLeague) return 'euro_critical';
-    return null;
-  }
-  if (ctx.kind === 'cup') {
-    if (ctx.stage === 'Final' || ctx.stage === 'Yarı Final') return 'cup_final';
-    return null;
-  }
-  const secondHalf = ctx.week >= Math.floor(ctx.totalWeeks * 0.5);
-  const lateThird = ctx.week >= Math.floor(ctx.totalWeeks * 0.6);
-  const finalFive = ctx.week >= ctx.totalWeeks - 5;
-  const isTitleRace = (secondHalf && ctx.myRank <= 3 && ctx.oppRank <= 3) || (finalFive && (ctx.myRank <= 2 || ctx.pointsGapToFirst <= 4));
-  const relStart = ctx.tableLength - ctx.relCount;
-  const isRelegation = (lateThird && ctx.myRank >= relStart - 1 && ctx.oppRank >= relStart - 2) || (finalFive && ctx.myRank >= relStart - 1);
-  if (isTitleRace) return 'title_race';
-  if (isRelegation) return 'relegation';
-  return null;
-}
-
-function evaluateCriticalMatchNewspaper(ctx: {
-  phase: 'pre' | 'post';
-  lang: LangCode;
-  country: string;
-  season: number;
-  kind: 'league' | 'euro' | 'cup';
-  stage?: string;
-  round?: number;
-  myTeamName: string;
-  oppTeamName: string;
-  myGoals?: number;
-  oppGoals?: number;
-  wonOnPens?: boolean;
-  lostOnPens?: boolean;
-  week: number;
-  totalWeeks: number;
-  myRank: number;
-  oppRank: number;
-  tableLength: number;
-  relCount: number;
-  pointsGapToFirst: number;
-  trust: number;
-  motmName?: string;
-}): NewspaperIssue | null {
-  const reason = detectCriticalReason(ctx);
-  if (!reason) return null;
-
-  const isTr = ctx.lang === 'tr';
-  const myU = ctx.myTeamName.toUpperCase();
-  const opp = ctx.oppTeamName;
-  const reasonLabel =
-    reason === 'derby' ? (isTr ? 'EZELİ DERBİ' : 'FIERCE DERBY')
-    : reason === 'euro_critical' ? (isTr ? 'AVRUPA KRİTİK ELEME' : 'EUROPEAN DECIDER')
-    : reason === 'title_race' ? (isTr ? 'ŞAMPİYONLUK YARIŞI' : 'TITLE RACE CLASH')
-    : reason === 'relegation' ? (isTr ? 'KÜME DÜŞME HATTI' : 'RELEGATION CLASH')
-    : (isTr ? 'KUPA FİNAL / YARI FİNAL' : 'CUP DECIDER');
-
-  const [legend1, legend2] = pickClubLegends(ctx.myTeamName, ctx.country, ctx.week * 5 + (ctx.phase === 'post' ? 2 : 0));
-  const editionMeta = isTr
-    ? `SEZON ${ctx.season} • HAFTA ${ctx.week + 1} • SAYI #${ctx.season * 100 + ctx.week + 1}`
-    : `SEASON ${ctx.season} • WEEK ${ctx.week + 1} • ISSUE #${ctx.season * 100 + ctx.week + 1}`;
-  const legendRole = isTr ? `${ctx.myTeamName} Efsanesi` : `${ctx.myTeamName} Legend`;
-
-  if (ctx.phase === 'pre') {
-    const preHeadlinesTr: Record<CriticalReason, string[]> = {
-      derby: [
-        `NEFESLER TUTULDU! DEV DERBİDE ${myU} SAHNEYE ÇIKIYOR!`,
-        `ŞEHİR İKİYE BÖLÜNDÜ! ${myU} EZELİ RAKİBİNİ BEKLİYOR!`,
-        `DERBİ ATEŞİ YANDI! ${myU} TARAFTARI STADYUMA AKIN EDİYOR!`,
-        `TARİHİ RANDEVU! ${myU} VE ${opp.toUpperCase()} KOZLARINI PAYLAŞIYOR!`,
-      ],
-      euro_critical: [
-        `AVRUPA GECESİ! ${myU} TARİH YAZMAYA ÇIKIYOR!`,
-        `KITA SAHNESİNDE DEV SINAV: ${myU} TUR PEŞİNDE!`,
-        `IŞIKLAR YANDI! ${myU} AVRUPA'DA TAMAM MI DEVAM MI MAÇINDA!`,
-      ],
-      title_race: [
-        `ZİRVE ALEV ALDI! ${myU} ŞAMPİYONLUK VİRAJINDA!`,
-        `ALTIN PUANLAR! ${myU} KUPAYA YÜRÜMEK İÇİN SAHADA!`,
-        `LİDERLİK SAVAŞI! ${myU} - ${opp.toUpperCase()} FİNAL GİBİ MAÇ!`,
-      ],
-      relegation: [
-        `HAYAT MEMAT MAÇI! ${myU} LİGDE KALMA SAVAŞINDA!`,
-        `SON ÇIKIŞ! ${myU} ALT SIRALARDAN KURTULMAK İÇİN SAHADA!`,
-        `STADYUMDA ALARM ZİLLERİ: ${myU} BU MAÇI KAZANMAK ZORUNDA!`,
-      ],
-      cup_final: [
-        `KUPA HEYECANI DORUKTA! ${myU} ZAFERE BİR ADIM UZAKTA!`,
-        `KUPA GÜNÜ! ${myU} MÜZEYE YENİ ZAFER GETİRMEK İSTİYOR!`,
-      ],
-    };
-
-    const preHeadlinesEn = [
-      `BIG MATCH FEVER! ${myU} BRACE FOR DECISIVE CLASH!`,
-      `ALL EYES ON THE PITCH: ${myU} TAKE ON ${opp.toUpperCase()}!`,
-      `STAKES AT MAXIMUM! ${myU} READY FOR BLOCKBUSTER SHOWDOWN!`,
-      `D-DAY ARRIVES! ${myU} LOOK TO MAKE A STATEMENT!`,
-    ];
-
-    const preLegend1Tr = [
-      `"Bu formayı giydiğinizde böyle geceler için yaşarsınız. ${opp} karşısında ilk düdükten itibaren cesur oynayıp tribünü arkamıza almalıyız."`,
-      `"Büyük maçlar ayaklarla değil, soğukkanlılık ve yürekle kazanılır. İlk 15 dakikada rakibe nefes aldırmazsak maç bizim elimize geçer."`,
-      `"Benim dönemimde böyle maçlardan önce soyunma odasında tek bir kelime konuşulmazdı; herkes gözünden ne yapması gerektiğini anlardı. Bugün de aynı ruhu bekliyorum."`,
-      `"${opp} kaliteli bir ekip ama bizim stadımızda kimse favori olamaz. Kanatları hızlı kullanıp ikinci topları toplarsak rakibi çözeriz."`,
-      `"Taraftarın sesi 90 dakika susmayacak. Oyuncularımız tek bir ikili mücadeleden bile kaçmazsa bu akşam tarihi bir galibiyet alırız."`,
-      `"Böyle kritik sınavlarda ilk golü bulan taraf maçın psikolojisini tamamen ele geçirir. Duran toplarda maksimum dikkat şart."`,
-    ];
-
-    const preLegend2Tr = [
-      `"Kritik maçlarda hata payı yoktur. Orta sahada sakin kalıp savunmada disiplinli durursak kazanırız."`,
-      `"Hocanın kulübeden yapacağı hamleler kadar sahadaki liderlerin oyunu yönlendirmesi de maçın kilidini açacak."`,
-      `"Rakibin geçiş hücumlarına karşı stoperlerin mesafesini iyi koruması gerekiyor. Sabırlı oynarsak gol mutlaka gelir."`,
-      `"Genç oyuncuların enerjisiyle tecrübeli isimlerin soğukkanlılığı birleşirse ${opp} karşısında üstünlük kurarız."`,
-    ];
-
-    const preFansTr = [
-      `"Stadyum saatler öncesinden doldu! Bugün son düdüğe kadar savaşan bir takım görmek istiyoruz!"`,
-      `"Atkılar havada, tezahüratlar sokakları inletiyor! Bu akşam ${opp} buradan puan alamaz!"`,
-      `"Bütün hafta bu 90 dakikayı bekledik! Formanın hakkını verin, gerisini tribüne bırakın!"`,
-      `"Koreografi hazır, sesimiz kısılana kadar destekleyeceğiz! Haydi ${ctx.myTeamName}!"`,
-    ];
-
-    const preLegend1En = [
-      `"Nights like this are why you wear the badge. Start bravely against ${opp} and feed off the crowd."`,
-      `"Big matches are won with composure as much as passion. Win the midfield duels early and dictate the tempo."`,
-      `"In my playing days, we lived for fixtures of this magnitude. Be ruthless in both boxes and the night is ours."`,
-      `"${opp} will try to frustrate us, so patience and sharp transitions will be decisive today."`,
-    ];
-    const preLegend2En = [
-      `"Fine margins decide big games—stay compact defensively and take our chances."`,
-      `"Set pieces and second-half substitutions could easily swing this tie."`,
-      `"Keep cool heads in the opening 20 minutes; if we score first, the stadium will carry us home."`,
-    ];
-    const preFansEn = [
-      `"The atmosphere outside the ground is electric already! Give us 90 minutes of pure passion!"`,
-      `"Scarves up and voices ready—let’s make this stadium a fortress tonight!"`,
-      `"We’ve waited all week for kick-off. Fight for every ball!"`,
-    ];
-
-    const subhead = isTr
-      ? pick([
-          `${ctx.myTeamName}, ${opp} karşısında sezonun kaderini çizecek 90 dakikaya çıkıyor. Kulüp efsaneleri maç öncesi konuştu.`,
-          `Dev karşılaşma öncesi tüm gözler ${ctx.myTeamName} kampında. Camianın unutulmaz isimleri kritik sınavı değerlendirdi.`,
-          `${opp} randevusu öncesi şehirde heyecan zirvede; ${legend1} ve ${legend2} galibiyetin şifrelerini paylaştı.`,
-        ])
-      : pick([
-          `Club icons share their thoughts ahead of the crucial clash against ${opp}.`,
-          `Anticipation reaches fever pitch as ${ctx.myTeamName} prepare to face ${opp}.`,
-        ]);
-
-    return {
-      id: `np-pre-${ctx.season}-${ctx.week}-${ctx.kind}`, phase: 'pre', reason, reasonLabel, tone: 'preview',
-      editionMeta, matchLine: `${ctx.myTeamName} vs ${opp}`,
-      headline: isTr ? pick(preHeadlinesTr[reason]) : pick(preHeadlinesEn),
-      subhead,
-      legendName: legend1, legendRole,
-      legendQuote: isTr ? pick(preLegend1Tr) : pick(preLegend1En),
-      secondLegendName: legend2,
-      secondLegendQuote: isTr ? pick(preLegend2Tr) : pick(preLegend2En),
-      fanQuote: isTr ? pick(preFansTr) : pick(preFansEn),
-      trustSnapshot: Math.round(ctx.trust),
-    };
-  }
-
-  const myG = ctx.myGoals ?? 0;
-  const opG = ctx.oppGoals ?? 0;
-  const margin = myG - opG;
-  const won = myG > opG || !!ctx.wonOnPens;
-  const lost = myG < opG || !!ctx.lostOnPens;
-  const isBigWin = won && margin >= 3;
-  const isCrisis = lost && (ctx.trust < 42 || reason === 'relegation' || opG - myG >= 3);
-  const tone: NewspaperTone = won ? 'win' : isCrisis ? 'crisis' : lost ? 'loss' : 'draw';
-  const star = ctx.motmName || ctx.myTeamName;
-
-  const postHeadlinesTr: Record<NewspaperTone, string[]> = {
-    win: isBigWin
-      ? [
-          `GÖVDE GÖSTERİSİ! ${myU} RAKİBİNİ SAHADAN SİLDİ!`,
-          `FARKLI ZAFER! ${myU}, ${opp.toUpperCase()} ENGELİNİ EZDİ GEÇTİ!`,
-          `RESİTAL GECESİ! ${myU} TRİBÜNLERİ COŞTURDU!`,
-        ]
-      : [
-          `TARİHİ ZAFER! ${myU} SAHAYI DAR ETTİ!`,
-          `KRİTİK 3 PUAN! ${myU} BÜYÜK MAÇI SÖKTÜ ALDI!`,
-          `ZAFER ÇIĞLIĞI! ${myU}, ${opp.toUpperCase()} KARŞISINDA GÜLDÜ!`,
-        ],
-    crisis: [
-      `KRİZ DERİNLEŞİYOR! TRİBÜNLERDEN "İSTİFA" SESLERİ YÜKSELİYOR!`,
-      `KABUS GECESİ! ${myU} TARAFTARI SABRINI KAYBETTİ!`,
-      `ALARM ZİLLERİ ÇALIYOR! ${myU} AĞIR YARA ALDI!`,
-    ],
-    loss: [
-      `ACI KAYIP! ${myU} KRİTİK VİRAJDA YARA ALDI`,
-      `SOĞUK DUŞ! ${myU}, ${opp.toUpperCase()} KARŞISINDA TUTUNAMADI`,
-      `BÜYÜK FIRSAT KAÇTI! ${myU} SAHADAN BOYNU BÜKÜK AYRILDI`,
-    ],
-    draw: [
-      `NEFES KESEN MÜCADELEDE EŞİTLİK BOZULMADI`,
-      `KAZANAN ÇIKMADI! ${myU} VE ${opp.toUpperCase()} PUANLARI PAYLAŞTI`,
-      `SATRANÇ GİBİ 90 DAKİKA: FİLELERDE DENGE BOZULMADI`,
-    ],
-  };
-
-  const postHeadlinesEn: Record<NewspaperTone, string[]> = {
-    win: [`EPIC VICTORY! ${myU} RULE THE NIGHT!`, `STATEMENT WIN! ${myU} OVERPOWER ${opp.toUpperCase()}!`, `GLORY NIGHT! ${myU} CELEBRATE CRUCIAL TRIUMPH!`],
-    crisis: [`CRISIS POINT! PRESSURE MOUNTS AFTER HEAVY DEFEAT!`, `ALARM BELLS RINGING AT ${myU}!`],
-    loss: [`COSTLY SETBACK! ${myU} FALL SHORT`, `FRUSTRATING NIGHT FOR ${myU} AGAINST ${opp.toUpperCase()}`],
-    draw: [`HONOURS EVEN IN TENSE SHOWDOWN`, `NOTHING TO SEPARATE ${myU} AND ${opp.toUpperCase()}`],
-  };
-
-  const postLegend1Tr: Record<NewspaperTone, string[]> = {
-    win: [
-      `"Helal olsun! Hocamız taktik tahtasında rakibi kilitledi, oyuncularımız armaya yakışan bir yürekle savaştı."`,
-      `"İşte benim bildiğim ${ctx.myTeamName} budur! ${star} başta olmak üzere sahadaki herkes formasını terletti."`,
-      `"Bu galibiyet sadece tabelada değil, zihinlerde de büyük bir kırılma yarattı. Rakibe top göstermeden kazandık."`,
-    ],
-    crisis: [
-      `"Bu forma bu kadar teslimiyetçi bir oyunu kaldırmaz! Yönetim güveni %${Math.round(ctx.trust)} iken acil çözüm şart."`,
-      `"Sahada ne bir oyun planı ne de reaksiyon vardı. Taraftarın öfkesi sonuna kadar haklı; radikal kararlar kapıda."`,
-    ],
-    loss: [
-      `"Böyle kritik maçlarda detaylar belirleyici oluyor; yakaladığımız fırsatları değerlendiremeyince bedelini ödedik."`,
-      `"İyi mücadele ettik ama savunmadaki basit anlık kopukluklar ${opp} gibi bir rakibe karşı affedilmiyor."`,
-      `"Kaybetmek üzücü ama kafayı öne eğme lüksümüz yok. Hafta içinde hataları analiz edip güçlü bir dönüş yapmalıyız."`,
-    ],
-    draw: [
-      `"İki takım da kaybetmemek için çok kontrollü oynadı. Galibiyeti kaçırdığımız anlar olsa da beraberlik değerli."`,
-      `"Yüksek tempolu, sert bir satranç izledik. ${star} elinden geleni yaptı ama son vuruşlarda şans yanımızda değildi."`,
-    ],
-  };
-
-  const postLegend2Tr: Record<NewspaperTone, string[]> = {
-    win: [`"Bu galibiyet tüm rakiplere net bir mesaj oldu; artık herkes bizden çekiniyor."`, `"Kulübeden gelen hamleler maçın ritmini tamamen lehimize çevirdi, teknik ekibi tebrik ederim."`],
-    crisis: [`"Oyuncu tercihleri ve taktik ısrar ciddi şekilde sorgulanıyor; bu gidişat acilen durdurulmalı."`, `"Yönetim kurulu bu skordan sonra teknik heyetten kapsamlı bir rapor isteyecektir."`],
-    loss: [`"Oyuncu değişiklikleri ve oyun planı hafta içinde mutlaka masaya yatırılmalı."`, `"Bireysel hataları azaltmadığımız sürece büyük maçlarda istediğimiz sonuçları almak zorlaşır."`],
-    draw: [`"Duran topları biraz daha etkili kullansaydık 3 puanı cebimize koyardık."`, `"Defansif organizasyon umut verici ama hücumda daha üretken olmamız gerekiyor."`],
-  };
-
-  const postFansTr: Record<NewspaperTone, string[]> = {
-    win: [`"Stadyum yıkıldı! Bu futbolla önümüzde kimse duramaz!"`, `"Sabaha kadar kutlayacağız! ${star} helal olsun sana, bu taraftar sizinle gurur duyuyor!"`],
-    crisis: [`"Sabır taştı! Tribünlerden yükselen istifa sesleri artık susmaz!"`, `"Bu arma bunu hak etmiyor! Ya toparlanın ya da görevi bırakın!"`],
-    loss: [`"Canımız yandı ama küsme zamanı değil; sıradaki maçta telafi bekliyoruz!"`, `"Bazı oyuncular bu maçın ağırlığını kaldıramadı, hoca gerekeni yapmalı."`],
-    draw: [`"Zor maçtı, galibiyet kıl payı kaçtı. Haftaya 3 puan şart!"`, `"Mücadele güzeldi ama son paslarda biraz daha sakin olsaydık kazanırdık."`],
-  };
-
-  const subhead = isTr
-    ? pick([
-        `${opp} karşısında gelen ${myG}-${opG}'lık skorun ardından camiada büyük yankı oluştu; ${star} maça damga vurdu.`,
-        `90 dakika sonunda tabelada ${myG}-${opG} yazarken spor kamuoyu ${ctx.myTeamName}'in performansını ve ${star}'ın oyununu konuşuyor.`,
-        `Nefeslerin tutulduğu mücadele ${myG}-${opG} sonuçlandı. Kulübün unutulmaz isimleri ${legend1} ve ${legend2} maçı yorumladı.`,
-      ])
-    : `A ${myG}-${opG} result against ${opp} sparks intense reaction; ${star} stood out.`;
-
-  const postLegend1En: Record<NewspaperTone, string[]> = {
-    win: [`"Outstanding tactical display—the players fought for every blade of grass."`, `"${star} led by example tonight. Performances like this define seasons."`],
-    crisis: [`"Unacceptable collapse when it mattered most. Urgent answers are needed from the dugout."`, `"Trust is down to ${Math.round(ctx.trust)}%—something has to change immediately."`],
-    loss: [`"Fine margins decided the night—the squad must respond immediately next week."`, `"We lacked ruthlessness in front of goal and paid the price against ${opp}."`],
-    draw: [`"A fiercely contested point. Both defenses stood firm under immense pressure."`, `"Frustrating not to take all three points, yet staying unbeaten keeps momentum alive."`],
-  };
-
-  const postLegend2En: Record<NewspaperTone, string[]> = {
-    win: [`"Statements like this win trophies."`, `"The bench impact in the second half completely turned the tide."`],
-    crisis: [`"The board and supporters will rightly demand accountability after this."`],
-    loss: [`"The tactical choices will rightly be scrutinized this week."`, `"Individual lapses cost us dearly at crucial moments."`],
-    draw: [`"Better finishing on set pieces would have sealed the win."`],
-  };
-
-  const postFansEn: Record<NewspaperTone, string[]> = {
-    win: [`"Pure joy in the stands! Keep this fire going!"`, `"What a night! ${star} was unstoppable!"`],
-    crisis: [`"Enough is enough! This cannot go on!"`],
-    loss: [`"Tough one to swallow, we demand a reaction next matchday."`],
-    draw: [`"Hard-fought battle, we go again next week."`],
-  };
-
-  return {
-    id: `np-post-${ctx.season}-${ctx.week}-${ctx.kind}`, phase: 'post', reason, reasonLabel, tone,
-    editionMeta, matchLine: `${ctx.myTeamName} ${myG} - ${opG} ${opp}`, scoreBadge: `${myG} - ${opG}`,
-    headline: isTr ? pick(postHeadlinesTr[tone]) : pick(postHeadlinesEn[tone]),
-    subhead,
-    legendName: legend1, legendRole,
-    legendQuote: isTr ? pick(postLegend1Tr[tone]) : pick(postLegend1En[tone]),
-    secondLegendName: legend2,
-    secondLegendQuote: isTr ? pick(postLegend2Tr[tone]) : pick(postLegend2En[tone]),
-    fanQuote: isTr ? pick(postFansTr[tone]) : pick(postFansEn[tone]),
-    trustSnapshot: Math.round(ctx.trust),
-  };
-}
-
-function NewspaperModal({ issue, lang, onClose }: { issue: NewspaperIssue | null; lang: LangCode; onClose: () => void }) {
-  if (!issue) return null;
-  const ink = '#18181B';
-  const mutedInk = '#44403C';
-  const paperBg = '#F4EFE6';
-  const paperBox = '#EAE2D3';
-  const accent =
-    issue.tone === 'win' ? '#14532D'
-    : issue.tone === 'crisis' ? '#991B1B'
-    : issue.tone === 'loss' ? '#9A3412'
-    : issue.tone === 'preview' ? '#1E3A8A'
-    : '#334155';
-
-  return (
-    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
-      <View style={s.modalBg}>
-        <View style={{ backgroundColor: paperBg, borderRadius: 6, borderWidth: 2, borderColor: '#292524', maxHeight: '90%', overflow: 'hidden', width: '92%' }}>
-          <ScrollView contentContainerStyle={{ padding: 16 }}>
-            <View style={{ borderTopWidth: 3, borderBottomWidth: 1, borderColor: ink, paddingVertical: 4, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-              <Text style={{ color: mutedInk, fontSize: 10, fontWeight: '800', letterSpacing: 0.6 }}>{issue.editionMeta}</Text>
-              <Text style={{ color: accent, fontSize: 10, fontWeight: '900', letterSpacing: 0.6 }}>
-                {issue.phase === 'pre' ? trText(lang, 'newsPreEd') : trText(lang, 'newsPostEd')}
-              </Text>
-            </View>
-            <View style={{ alignItems: 'center', paddingVertical: 10, borderBottomWidth: 3, borderColor: ink }}>
-              <Text style={{ color: ink, fontSize: 26, fontWeight: '900', letterSpacing: 2.2, fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif' }}>
-                {trText(lang, 'newsPaperBrand')}
-              </Text>
-              <View style={{ marginTop: 5, backgroundColor: accent, paddingHorizontal: 10, paddingVertical: 2 }}>
-                <Text style={{ color: '#FAF8F5', fontSize: 10, fontWeight: '900', letterSpacing: 1.2 }}>★ {issue.reasonLabel} ★</Text>
-              </View>
-            </View>
-            <View style={{ borderBottomWidth: 1, borderColor: '#78716C', paddingVertical: 8, alignItems: 'center', backgroundColor: paperBox, marginTop: 8 }}>
-              <Text style={{ color: ink, fontSize: 14, fontWeight: '900', textAlign: 'center' }}>{issue.matchLine}</Text>
-            </View>
-            <Text style={{ color: accent, fontSize: 20, fontWeight: '900', lineHeight: 25, marginTop: 12, textAlign: 'center', fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif' }}>
-              {issue.headline}
-            </Text>
-            <Text style={{ color: ink, fontSize: 13.5, lineHeight: 20, marginTop: 8, paddingBottom: 10, borderBottomWidth: 1, borderColor: '#A8A29E', fontWeight: '600' }}>
-              {issue.subhead}
-            </Text>
-            <View style={{ marginTop: 10, padding: 10, backgroundColor: paperBox, borderLeftWidth: 4, borderLeftColor: accent }}>
-              <Text style={{ color: accent, fontSize: 10, fontWeight: '900', letterSpacing: 0.8 }}>{trText(lang, 'newsLegendCol')}</Text>
-              <Text style={{ color: ink, fontSize: 14, fontWeight: '900', marginTop: 2 }}>
-                {issue.legendName} <Text style={{ color: mutedInk, fontSize: 11, fontWeight: '600' }}>({issue.legendRole})</Text>
-              </Text>
-              <Text style={{ color: '#292524', fontSize: 13, lineHeight: 19, marginTop: 4, fontStyle: 'italic' }}>{issue.legendQuote}</Text>
-            </View>
-            {issue.secondLegendName && issue.secondLegendQuote ? (
-              <View style={{ marginTop: 8, padding: 10, backgroundColor: '#EFE8DA', borderLeftWidth: 3, borderLeftColor: '#57534E' }}>
-                <Text style={{ color: '#57534E', fontSize: 10, fontWeight: '900' }}>
-                  {trText(lang, 'newsSecondCol')} • {issue.secondLegendName.toUpperCase()}
-                </Text>
-                <Text style={{ color: '#292524', fontSize: 12.5, lineHeight: 18, marginTop: 3, fontStyle: 'italic' }}>{issue.secondLegendQuote}</Text>
-              </View>
-            ) : null}
-            <View style={{ marginTop: 8, padding: 10, borderWidth: 1, borderColor: '#78716C', borderStyle: 'dashed', backgroundColor: '#FAF7F0' }}>
-              <Text style={{ color: ink, fontSize: 10, fontWeight: '900' }}>{trText(lang, 'newsFanPulse')}</Text>
-              <Text style={{ color: '#292524', fontSize: 12.5, lineHeight: 18, marginTop: 4 }}>{issue.fanQuote}</Text>
-            </View>
-            <Pressable onPress={onClose} style={{ marginTop: 14, backgroundColor: ink, paddingVertical: 12, borderRadius: 4, alignItems: 'center' }}>
-              <Text style={{ color: paperBg, fontWeight: '900', fontSize: 14 }}>
-                {issue.phase === 'pre' ? trText(lang, 'newsKickoffBtn') : trText(lang, 'newsCloseBtn')}
-              </Text>
-            </Pressable>
-          </ScrollView>
-        </View>
-      </View>
-    </Modal>
-  );
-}
-
-function LanguageSelectScreen({ currentLang, onSelect }: { currentLang: LangCode; onSelect: (code: LangCode) => void }) {
-  return (
-    <SafeAreaView style={s.root}>
-      <View style={{ padding: 18, paddingBottom: 10, alignItems: 'center' }}>
-        <Image source={FTL_SPLASH_LOGO} style={{ width: 96, height: 96, resizeMode: 'contain', marginBottom: 8 }} />
-        <Text style={{ color: C.accent, fontSize: 12, fontWeight: '800', letterSpacing: 1.2 }}>FOOTBALL TEAM LEADER</Text>
-        <Text style={{ color: C.text, fontSize: 24, fontWeight: '800', marginTop: 4 }}>{trText(currentLang, 'selectLangTitle')}</Text>
-        <Text style={[s.dim, { marginTop: 4, textAlign: 'center' }]}>{trText(currentLang, 'selectLangSub')}</Text>
-      </View>
-      <ScrollView contentContainerStyle={{ padding: 14, gap: 10, paddingBottom: 40 }}>
-        {LANGUAGES.map((item) => {
-          const active = item.code === currentLang;
-          return (
-            <Pressable
-              key={item.code}
-              onPress={() => onSelect(item.code)}
-              style={[s.card, { marginHorizontal: 0, flexDirection: 'row', alignItems: 'center', gap: 12 }, active && { borderColor: C.accent, backgroundColor: C.card }]}
-            >
-              <Text style={{ fontSize: 24 }}>{item.flag}</Text>
-              <View style={{ flex: 1 }}>
-                <Text style={[s.title, { fontSize: 16 }]} numberOfLines={1}>{item.native}</Text>
-                <Text style={s.dim} numberOfLines={1}>{item.region}</Text>
-              </View>
-              {active && <Text style={{ color: C.accent, fontWeight: '800', fontSize: 12 }}>✓</Text>}
-            </Pressable>
-          );
-        })}
-      </ScrollView>
-    </SafeAreaView>
-  );
-}
-
-function ThemeSelectScreen({
-  lang,
-  currentTheme,
-  onBack,
-  onSelectTheme,
-}: {
-  lang: LangCode;
-  currentTheme: ThemeMode;
-  onBack: () => void;
-  onSelectTheme: (mode: ThemeMode) => void;
-}) {
-  return (
-    <SafeAreaView style={s.root}>
-      <View style={{ padding: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: C.line }}>
-        <Pressable onPress={onBack} style={s.miniGhost}>
-          <Text style={[s.text, { fontSize: 13, fontWeight: '700' }]}>← {trText(lang, 'changeLang')}</Text>
-        </Pressable>
-        <Text style={[s.title, { fontSize: 17 }]}>{trText(lang, 'themeSelectTitle')}</Text>
-        <View style={{ width: 64 }} />
-      </View>
-
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 36 }}>
-        <View style={{ alignItems: 'center', marginBottom: 4 }}>
-          <Image source={FTL_SPLASH_LOGO} style={{ width: 78, height: 78, resizeMode: 'contain', marginBottom: 8 }} />
-          <Text style={s.dim}>{trText(lang, 'themeSelectSub')}</Text>
-        </View>
-
-        <Pressable
-          onPress={() => onSelectTheme('dark')}
-          style={[
-            s.card,
-            { marginHorizontal: 0, backgroundColor: DARK_C.card, borderColor: currentTheme === 'dark' ? C.accent : DARK_C.line, gap: 6 },
-          ]}
-        >
-          <Text style={{ color: DARK_C.text, fontSize: 18, fontWeight: '800' }}>🌙 {trText(lang, 'darkTheme')}</Text>
-          <Text style={{ color: DARK_C.dim, fontSize: 13 }}>#0B1120 • #111827</Text>
-        </Pressable>
-
-        <Pressable
-          onPress={() => onSelectTheme('light')}
-          style={[
-            s.card,
-            { marginHorizontal: 0, backgroundColor: LIGHT_C.card, borderColor: currentTheme === 'light' ? C.accent : LIGHT_C.line, gap: 6 },
-          ]}
-        >
-          <Text style={{ color: LIGHT_C.text, fontSize: 18, fontWeight: '800' }}>☀️ {trText(lang, 'lightTheme')}</Text>
-          <Text style={{ color: LIGHT_C.dim, fontSize: 13 }}>#FFFFFF • #F1F5F9</Text>
-        </Pressable>
-      </ScrollView>
-    </SafeAreaView>
-  );
-}
-
-function CareerProfileScreen({
-  lang,
-  identity,
-  onChangeIdentity,
-  onBackToTheme,
-  onContinue,
-}: {
-  lang: LangCode;
-  identity: CareerProfileIdentity;
-  onChangeIdentity: (next: CareerProfileIdentity) => void;
-  onBackToTheme: () => void;
-  onContinue: () => void;
-}) {
-  const leagueCountries = Array.from(new Set(LEAGUES.map((l) => l.country)));
-  const extraCountries = ['Brezilya', 'Arjantin', 'Uruguay', 'Fas'];
-  const nations = Array.from(new Set([...leagueCountries, ...extraCountries]));
-
-  const isValid =
-    identity.firstName.trim().length > 0 &&
-    identity.lastName.trim().length > 0 &&
-    identity.age >= 18 &&
-    identity.age <= 75 &&
-    identity.nationality.trim().length > 0;
-
-  return (
-    <SafeAreaView style={s.root}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <View style={{ padding: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: C.line }}>
-          <Pressable onPress={onBackToTheme} style={s.miniGhost}>
-            <Text style={[s.text, { fontSize: 13, fontWeight: '700' }]}>← {trText(lang, 'themeSelectTitle')}</Text>
-          </Pressable>
-          <Text style={[s.title, { fontSize: 17 }]}>{trText(lang, 'profileTitle')}</Text>
-          <View style={{ width: 64 }} />
-        </View>
-
-        <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 36 }} keyboardShouldPersistTaps="handled">
-          <Text style={s.dim}>{trText(lang, 'profileSub')}</Text>
-
-          <View style={[s.card, { marginHorizontal: 0, gap: 10 }]}>
-            <Text style={[s.dim, { fontWeight: '700' }]}>{trText(lang, 'firstNameLbl')}</Text>
-            <TextInput
-              value={identity.firstName}
-              onChangeText={(firstName) => onChangeIdentity({ ...identity, firstName })}
-              placeholder={trText(lang, 'firstNameLbl')}
-              placeholderTextColor={C.dim}
-              style={s.searchInputBox}
-            />
-
-            <Text style={[s.dim, { fontWeight: '700' }]}>{trText(lang, 'lastNameLbl')}</Text>
-            <TextInput
-              value={identity.lastName}
-              onChangeText={(lastName) => onChangeIdentity({ ...identity, lastName })}
-              placeholder={trText(lang, 'lastNameLbl')}
-              placeholderTextColor={C.dim}
-              style={s.searchInputBox}
-            />
-
-            <Text style={[s.dim, { fontWeight: '700' }]}>{trText(lang, 'ageLbl')}</Text>
-            <TextInput
-              value={identity.age ? String(identity.age) : ''}
-              onChangeText={(txt) => {
-                const digits = txt.replace(/[^0-9]/g, '');
-                const parsed = parseInt(digits, 10);
-                onChangeIdentity({ ...identity, age: Number.isNaN(parsed) ? 0 : parsed });
-              }}
-              keyboardType="number-pad"
-              maxLength={2}
-              placeholder="35"
-              placeholderTextColor={C.dim}
-              style={s.searchInputBox}
-            />
-
-            <Text style={[s.dim, { fontWeight: '700' }]}>{trText(lang, 'nationalityLbl')}</Text>
-            <View style={s.chipWrap}>
-              {nations.map((nat) => (
-                <Chip
-                  key={nat}
-                  label={`${COUNTRY_FLAGS[nat] || ''} ${tCountryName(lang, nat)}`}
-                  on={identity.nationality === nat}
-                  onPress={() => onChangeIdentity({ ...identity, nationality: nat })}
-                />
-              ))}
-            </View>
-          </View>
-
-          <Pressable disabled={!isValid} onPress={onContinue} style={[s.btn, !isValid && { opacity: 0.4 }]}>
-            <Text style={s.btnText}>{trText(lang, 'continueBtn')}</Text>
-          </Pressable>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
-  );
-}
   const updateMe = (patch: Partial<Team>) =>
     setG((prev) => ({
       ...prev,
@@ -9525,7 +8145,7 @@ function CareerProfileScreen({
   if (!loaded) {
     return (
       <SafeAreaView style={[s.root, { justifyContent: 'center', alignItems: 'center', padding: 24 }]}>
-        <Image source={FTL_SPLASH_LOGO} style={{ width: 150, height: 150, resizeMode: 'contain' }} />
+        <Image source={require('./ftl-logo.png')} style={{ width: 160, height: 160, resizeMode: 'contain' }} />
         <ActivityIndicator size="small" color={C.accent} style={{ marginTop: 12 }} />
         <Text style={[s.dim, { marginTop: 8 }]}>{trText(lang, 'loading')}</Text>
       </SafeAreaView>
@@ -9575,8 +8195,8 @@ function CareerProfileScreen({
           <View style={s.hero}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
-                <Image source={FTL_SPLASH_LOGO} style={{ width: 42, height: 42, resizeMode: 'contain' }} />
-                <Text style={[s.heroTitle, { marginBottom: 0, flex: 1 }]} numberOfLines={2}>FOOTBALL TEAM LEADER</Text>
+                <Image source={require('./ftl-logo.png')} style={{ width: 44, height: 44, resizeMode: 'contain' }} />
+                <Text style={[s.heroTitle, { marginBottom: 0, flex: 1 }]}>FOOTBALL TEAM LEADER</Text>
               </View>
               <View style={{ alignItems: 'flex-end', gap: 6 }}>
                 <Pressable onPress={() => setScreen('lang')} style={s.miniGhost}>
@@ -9694,7 +8314,6 @@ function CareerProfileScreen({
   if (loadingNewCareerSquads) {
     return (
       <SafeAreaView style={[s.root, { justifyContent: 'center', alignItems: 'center', padding: 24 }]}>
-        <Image source={FTL_SPLASH_LOGO} style={{ width: 92, height: 92, resizeMode: 'contain', marginBottom: 10 }} />
         <ActivityIndicator size="large" color={C.accent} />
         <Text style={[s.title, { marginTop: 14, textAlign: 'center' }]}>{trText(lang, 'loadingSquadsMsg')}</Text>
       </SafeAreaView>
@@ -9744,8 +8363,13 @@ function CareerProfileScreen({
     const pendingSquadSeeds = pendingSelect ? getCustomSquadSeeds(pendingSelect.name) || [] : [];
     const leagueQuotasMap = season1LeagueQuotas();
     const activeLeagueQuota = leagueQuotasMap[league.id] || { ucl: league.ucl, uel: league.uel, uecl: league.uecl };
-    const expectationsList = pendingExpectationsTeam
-      ? buildDetailedBoardExpectations(league, { name: pendingExpectationsTeam.name, rating: pendingExpectationsTeam.rating }, activeLeagueQuota, lang)
+    const expectationsRows = pendingExpectationsTeam
+      ? buildDetailedBoardExpectations(
+          league,
+          { name: pendingExpectationsTeam.name, rating: pendingExpectationsTeam.rating },
+          activeLeagueQuota,
+          lang
+        )
       : [];
 
     return (
@@ -9784,7 +8408,7 @@ function CareerProfileScreen({
         <Modal visible={!!pendingSelect} transparent animationType="fade" onRequestClose={() => { setPendingSelect(null); setShowPendingSquad(false); }}>
           <Pressable style={s.modalBg} onPress={() => { setPendingSelect(null); setShowPendingSquad(false); }}>
             {pendingSelect && (
-              <Pressable style={[s.modalCard, { maxHeight: '86%', width: '92%' }]} onPress={() => {}}>
+              <Pressable style={[s.modalCard, { maxHeight: '86%' }]} onPress={() => {}}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 10 }}>
                   <TeamShield teamName={pendingSelect.name} size={50} leagueId={league.id} />
                   <View style={{ flex: 1 }}>
@@ -9839,7 +8463,7 @@ function CareerProfileScreen({
         <Modal visible={!!pendingExpectationsTeam} transparent animationType="fade" onRequestClose={() => setPendingExpectationsTeam(null)}>
           <Pressable style={s.modalBg} onPress={() => setPendingExpectationsTeam(null)}>
             {pendingExpectationsTeam && (
-              <Pressable style={[s.modalCard, { maxHeight: '88%', width: '92%' }]} onPress={() => {}}>
+              <Pressable style={[s.modalCard, { maxHeight: '88%' }]} onPress={() => {}}>
                 <ScrollView>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 10 }}>
                     <TeamShield teamName={pendingExpectationsTeam.name} size={46} leagueId={league.id} />
@@ -9850,8 +8474,15 @@ function CareerProfileScreen({
                   </View>
 
                   <View style={[s.card, { marginHorizontal: 0, backgroundColor: C.bg, gap: 10 }]}>
-                    {expectationsList.map((expItem, i) => (
-                      <View key={i} style={{ borderBottomWidth: i < expectationsList.length - 1 ? 1 : 0, borderBottomColor: C.line, paddingBottom: i < expectationsList.length - 1 ? 8 : 0 }}>
+                    {expectationsRows.map((expItem, i) => (
+                      <View
+                        key={i}
+                        style={{
+                          borderBottomWidth: i < expectationsRows.length - 1 ? 1 : 0,
+                          borderBottomColor: C.line,
+                          paddingBottom: i < expectationsRows.length - 1 ? 8 : 0,
+                        }}
+                      >
                         <Text style={{ color: C.accent, fontWeight: '800', fontSize: 12 }}>{expItem.label}</Text>
                         <Text style={[s.text, { fontSize: 13.5, marginTop: 2 }]}>{expItem.detail}</Text>
                       </View>
@@ -10512,7 +9143,7 @@ function CareerProfileScreen({
         <Modal visible={!!detailPlayer} transparent animationType="fade" onRequestClose={() => setDetailId(null)}>
           <Pressable style={s.modalBg} onPress={() => setDetailId(null)}>
             {detailPlayer && detailNat && (
-              <Pressable style={[s.modalCard, { maxHeight: '88%', width: '92%' }]} onPress={() => {}}>
+              <Pressable style={[s.modalCard, { maxHeight: '88%' }]} onPress={() => {}}>
                 <ScrollView keyboardShouldPersistTaps="handled">
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                     <View style={{ flex: 1 }}>
@@ -10634,7 +9265,7 @@ function CareerProfileScreen({
         <Modal visible={!!inspectedFixtureMatch} transparent animationType="fade" onRequestClose={() => setInspectedFixtureMatch(null)}>
           <Pressable style={s.modalBg} onPress={() => setInspectedFixtureMatch(null)}>
             {inspectedFixtureMatch && (
-              <Pressable style={[s.modalCard, { maxHeight: '88%', width: '92%' }]} onPress={() => {}}>
+              <Pressable style={[s.modalCard, { maxHeight: '88%' }]} onPress={() => {}}>
                 <ScrollView>
                   <Text style={[s.dim, { color: inspectedFixtureMatch.compColor, fontWeight: '800', textAlign: 'center' }]}>
                     {inspectedFixtureMatch.compLabel} • {trText(lang, 'fixWeekShort')}{inspectedFixtureMatch.week + 1}
@@ -10704,7 +9335,7 @@ function CareerProfileScreen({
         <Modal visible={!!inspectedTeam} transparent animationType="fade" onRequestClose={() => setInspectTeamId(null)}>
           <Pressable style={s.modalBg} onPress={() => setInspectTeamId(null)}>
             {inspectedTeam && (
-              <Pressable style={[s.modalCard, { maxHeight: '86%', width: '92%' }]} onPress={() => {}}>
+              <Pressable style={[s.modalCard, { maxHeight: '86%' }]} onPress={() => {}}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 }}>
                   <TeamShield teamName={inspectedTeam.name} size={42} leagueId={league.id} />
                   <View style={{ flex: 1 }}>
@@ -10757,7 +9388,7 @@ function CareerProfileScreen({
         <Modal visible={!!analysisTeam} transparent animationType="fade" onRequestClose={() => setAnalysisTeamId(null)}>
           <Pressable style={s.modalBg} onPress={() => setAnalysisTeamId(null)}>
             {analysisTeam && (
-              <Pressable style={[s.modalCard, { maxHeight: '88%', width: '92%' }]} onPress={() => {}}>
+              <Pressable style={[s.modalCard, { maxHeight: '88%' }]} onPress={() => {}}>
                 <ScrollView>
                   <Text style={[s.dim, { color: C.accent, fontWeight: '800' }]}>{trText(lang, 'oppAnalysis').toUpperCase()}</Text>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 4, marginBottom: 10 }}>
@@ -10783,7 +9414,7 @@ function CareerProfileScreen({
         <Modal visible={!!offerModal} transparent animationType="fade" onRequestClose={() => setOfferModal(null)}>
           <Pressable style={s.modalBg} onPress={() => setOfferModal(null)}>
             {offerModal && (
-              <Pressable style={[s.modalCard, { maxHeight: '90%', width: '92%' }]} onPress={() => {}}>
+              <Pressable style={[s.modalCard, { maxHeight: '90%' }]} onPress={() => {}}>
                 <ScrollView keyboardShouldPersistTaps="handled">
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
                     <View style={{ flex: 1 }}>
@@ -11125,29 +9756,21 @@ function CareerProfileScreen({
                     <Chip label={trText(lang, 'secAssists')} on={euroSection === 'asist'} onPress={() => setEuroSection('asist')} />
                   </View>
                 </ScrollView>
-                {euroSection === 'kupa' && (() => {
-                  const activeEuro = g.euro || createEuro(
-                    fixedSeason1CupForTeam(me.name) || 'UCL',
-                    league.id,
-                    me.id,
-                    g.season === 1,
-                    me.name
-                  );
-                  const activeStandings = euroLeagueTable(activeEuro, [me, ...g.teams, ...(g.worldTeams || [])]);
-                  return (
+                {euroSection === 'kupa' && (
+                  g.euro ? (
                     <>
-                      <View style={[s.card, { marginHorizontal: 0, marginBottom: 12, borderColor: CUP_META[activeEuro.cup].color }]}>
-                        <Text style={[s.title, { color: CUP_META[activeEuro.cup].color }]}>{tCupName(lang, activeEuro.cup)}</Text>
+                      <View style={[s.card, { marginHorizontal: 0, marginBottom: 12, borderColor: CUP_META[g.euro.cup].color }]}>
+                        <Text style={[s.title, { color: CUP_META[g.euro.cup].color }]}>{tCupName(lang, g.euro.cup)}</Text>
                       </View>
                       <StandingsTable
-                        rows={activeStandings}
+                        rows={euroLeagueStandings}
                         highlightTeamId={me.id}
-                        ptsColor={CUP_META[activeEuro.cup].color}
-                        getZoneColor={(rank) => (rank <= 8 ? CUP_META[activeEuro.cup].color : rank <= 24 ? C.sec : undefined)}
+                        ptsColor={CUP_META[g.euro.cup].color}
+                        getZoneColor={(rank) => (rank <= 8 ? CUP_META[g.euro!.cup].color : rank <= 24 ? C.sec : undefined)}
                       />
                     </>
-                  );
-                })()}
+                  ) : <Text style={s.dim}>-</Text>
+                )}
                 {euroSection === 'gol' && euroScorers.map((p, idx) => (
                   <View key={p.id} style={s.row}><Text style={[s.cellN, s.dim]}>{idx + 1}</Text><Text style={[s.cellName, s.text]}>{p.name} ({p.team})</Text><Text style={[s.cell, { color: C.accent, fontWeight: '800' }]}>{p.euGoals}</Text></View>
                 ))}
