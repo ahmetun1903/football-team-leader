@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
+  Image,
   Pressable,
   FlatList,
   ScrollView,
@@ -103,7 +104,7 @@ function fanStarsForName(teamName: string, rating: number): number {
 
 function StarBoxRating({
   stars,
-  size = 13,
+  size = 14,
   color = '#FACC15',
   showValue = true,
   textColor,
@@ -115,53 +116,94 @@ function StarBoxRating({
   textColor?: string;
 }) {
   const val = clamp(Math.round((Number.isFinite(stars) ? stars : 2.5) * 2) / 2, 0.5, 5.0);
-  const boxSz = Math.max(14, Math.round(size * 1.15));
-  const halfW = Math.round(boxSz / 2);
+  const starGlyphSize = Math.max(15, Math.round(size * 1.15));
+  const starBoxH = Math.round(starGlyphSize * 1.15);
+  const halfWidth = Math.round(starGlyphSize / 2);
 
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
         {[1, 2, 3, 4, 5].map((idx) => {
           const isFull = val >= idx;
           const isHalf = !isFull && val >= idx - 0.5;
-          return (
-            <View
-              key={idx}
-              style={{
-                width: boxSz,
-                height: boxSz,
-                borderRadius: 4,
-                backgroundColor: isFull ? color : 'rgba(255,255,255,0.06)',
-                borderWidth: 1,
-                borderColor: isFull || isHalf ? color : C.line,
-                alignItems: 'center',
-                justifyContent: 'center',
-                overflow: 'hidden',
-              }}
-            >
-              {isHalf && (
+
+          if (isFull) {
+            return (
+              <Text
+                key={idx}
+                style={{
+                  color,
+                  fontSize: starGlyphSize,
+                  lineHeight: starBoxH,
+                  fontWeight: '900',
+                }}
+              >
+                ★
+              </Text>
+            );
+          }
+
+          if (isHalf) {
+            return (
+              <View
+                key={idx}
+                style={{
+                  width: starGlyphSize,
+                  height: starBoxH,
+                  justifyContent: 'center',
+                  alignItems: 'center',
+                  position: 'relative',
+                }}
+              >
+                <Text
+                  style={{
+                    color: C.dim,
+                    fontSize: starGlyphSize,
+                    lineHeight: starBoxH,
+                    fontWeight: '900',
+                  }}
+                >
+                  ☆
+                </Text>
                 <View
                   style={{
                     position: 'absolute',
                     top: 0,
                     bottom: 0,
                     left: 0,
-                    width: halfW,
-                    backgroundColor: color,
+                    width: halfWidth,
+                    overflow: 'hidden',
+                    justifyContent: 'center',
                   }}
-                />
-              )}
-              <Text
-                style={{
-                  color: isFull ? '#0B1120' : isHalf ? '#0B1120' : C.dim,
-                  fontSize: Math.max(9, Math.round(size * 0.78)),
-                  lineHeight: Math.max(11, Math.round(size * 0.9)),
-                  fontWeight: '900',
-                }}
-              >
-                ★
-              </Text>
-            </View>
+                >
+                  <Text
+                    style={{
+                      color,
+                      fontSize: starGlyphSize,
+                      lineHeight: starBoxH,
+                      fontWeight: '900',
+                      width: starGlyphSize,
+                    }}
+                  >
+                    ★
+                  </Text>
+                </View>
+              </View>
+            );
+          }
+
+          return (
+            <Text
+              key={idx}
+              style={{
+                color: C.dim,
+                fontSize: starGlyphSize,
+                lineHeight: starBoxH,
+                fontWeight: '900',
+              }}
+            >
+              ☆
+            </Text>
           );
         })}
       </View>
@@ -191,7 +233,9 @@ function getClubTierLabel(rating: number, lang: LangCode): string {
   return isTr ? 'Gelişim ve denge kulübü' : 'Developing club';
 }
 
-// ---------- AÇILIŞ LOGOSU (45878.png) ----------
+// ---------- AÇILIŞ LOGOSU (ASSETS/FTL-LOGO.PNG) ----------
+const SPLASH_LOGO_SOURCE = require('./assets/ftl-logo.png');
+
 function OpeningSplashScreen({ lang, onFinish }: { lang: LangCode; onFinish: () => void }) {
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -203,77 +247,16 @@ function OpeningSplashScreen({ lang, onFinish }: { lang: LangCode; onFinish: () 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: '#070D14', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
       <Pressable onPress={onFinish} style={{ alignItems: 'center', justifyContent: 'center', width: '100%' }}>
-        <View
+        <Image
+          source={SPLASH_LOGO_SOURCE}
+          resizeMode="contain"
           style={{
-            width: 224,
-            height: 224,
-            borderRadius: 42,
-            backgroundColor: '#0B1622',
-            borderWidth: 3,
-            borderColor: '#22C55E',
-            alignItems: 'center',
-            justifyContent: 'center',
-            shadowColor: '#22C55E',
-            shadowOffset: { width: 0, height: 0 },
-            shadowOpacity: 0.55,
-            shadowRadius: 18,
-            elevation: 10,
-            overflow: 'hidden',
+            width: 240,
+            height: 240,
+            borderRadius: 44,
           }}
-        >
-          <View style={{ position: 'absolute', top: 14, alignItems: 'center' }}>
-            <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6 }}>
-              <View style={{ width: 12, height: 14, backgroundColor: '#22C55E', transform: [{ rotate: '-20deg' }] }} />
-              <View style={{ width: 14, height: 20, backgroundColor: '#4ADE80' }} />
-              <View style={{ width: 12, height: 14, backgroundColor: '#22C55E', transform: [{ rotate: '20deg' }] }} />
-            </View>
-            <View style={{ backgroundColor: '#0F172A', borderWidth: 1.5, borderColor: '#CBD5E1', borderRadius: 6, paddingHorizontal: 10, paddingVertical: 2, marginTop: -2 }}>
-              <Text style={{ color: '#F8FAFC', fontSize: 13, fontWeight: '900', letterSpacing: 1.5 }}>FTL</Text>
-            </View>
-          </View>
-
-          <View
-            style={{
-              width: 112,
-              height: 124,
-              marginTop: 18,
-              borderTopLeftRadius: 18,
-              borderTopRightRadius: 18,
-              borderBottomLeftRadius: 56,
-              borderBottomRightRadius: 56,
-              borderWidth: 3,
-              borderColor: '#4ADE80',
-              backgroundColor: 'rgba(34, 197, 94, 0.08)',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <View
-              style={{
-                width: 66,
-                height: 66,
-                borderRadius: 33,
-                backgroundColor: '#F8FAFC',
-                borderWidth: 3,
-                borderColor: '#0F172A',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <View style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: '#0F172A' }} />
-            </View>
-          </View>
-        </View>
-
-        <Text style={{ color: '#F8FAFC', fontSize: 24, fontWeight: '900', letterSpacing: 2, marginTop: 22, textAlign: 'center' }}>
-          FOOTBALL
-        </Text>
-        <View style={{ backgroundColor: '#14532D', borderWidth: 1.5, borderColor: '#4ADE80', borderRadius: 8, paddingHorizontal: 14, paddingVertical: 4, marginTop: 6 }}>
-          <Text style={{ color: '#DCFCE7', fontSize: 14, fontWeight: '900', letterSpacing: 2.2 }}>
-            TEAM LEADER
-          </Text>
-        </View>
-        <Text style={{ color: '#94A3B8', fontSize: 12, marginTop: 14 }}>
+        />
+        <Text style={{ color: '#94A3B8', fontSize: 12, marginTop: 16 }}>
           {trText(lang, 'loading')}
         </Text>
       </Pressable>
@@ -2226,7 +2209,7 @@ const TARGET_TEMPLATES_20: Record<LangCode, Record<TargetVariantKey, string>> = 
     title: 'Walczyć o mistrzostwo i zajść daleko w Pucharze',
     euro: 'Walczyć o europejskie puchary (Top {n})',
     top_half: 'Zakończyć stabilny sezon w Top {n}',
-    survival: 'Uniknąć spadku i utrzymać się w lidze',
+    survival: 'Uniknąć spadku i utrzymać się w ligi',
   },
   el: {
     direct_promo: 'Τερματισμός στην πρώτη {n}-άδα για απευθείας άνοδο',
@@ -2576,7 +2559,7 @@ const PARTIAL_UI: Record<LangCode, Partial<UiDict>> = {
     boardRuleImpact: 'Impacto: Resultados, troféus e transferências alteram a confiança; instalações dão +2/+3.',
     boardAcadCard: 'Melhorar Academia', boardAcadDesc: 'Melhora a captação e o teto de potencial. Aprovação: +2 confiança.',
     boardTrainCard: 'Melhorar Treino', boardTrainDesc: 'Aumenta a evolução semanal em +6% por nível. Aprovação: +2 confiança.',
-    boardStadCard: 'Ampliar Estádio', boardStadDesc: 'Adiciona +0.35 M€/sem por nível (Nv 3+ exige 58+ reputação). Aprovação: +3 confiança.',
+    boardStadCard: 'Ampliar Estádio', boardStadDesc: 'Adiciona +0.35 M€/sem por nível (Nv 3+ exige 58+ reputação). Aprobación: +3 confiança.',
     boardBudgetCard: 'Pedir Orçamento', boardBudgetDesc: 'Injeta +6.0 M€ (ou +12.0 M€ com alta rep/confiança). Aprovação custa -2 confiança.',
     boardUsed: 'Usado Nesta Janela', boardMax: 'Máximo (5/5)', boardBudgetBtn: 'Pedir Orçamento',
     boardApprovedLvl: 'Pedido aprovado! Novo nível: {lvl}', boardBudgetAdded: 'Orçamento aprovado! +{amt} adicionados.',
@@ -3199,7 +3182,7 @@ function defaultSetPiecesForSquad(players: Player[]): SetPieceAssignments {
     .filter((p) => p.pos !== 'KL')
     .sort((a, b) => {
       const aPen = a.pos === 'ST' || a.pos === 'OO' || a.pos === 'SĞK' || a.pos === 'SLK' ? 6 : 0;
-      const bPen = b.pos === 'ST' || b.pos === 'OO' || a.pos === 'SĞK' || a.pos === 'SLK' ? 6 : 0;
+      const bPen = b.pos === 'ST' || b.pos === 'OO' || b.pos === 'SĞK' || b.pos === 'SLK' ? 6 : 0;
       return (b.rating + bPen) - (a.rating + aPen);
     });
   const tallSetPiece = [...players]
@@ -3790,7 +3773,7 @@ const REAL_CLUB_CRESTS: Record<string, RealCrestSpec> = {
   'Oviedo Carbayones FC': rc('shield', 'solid', 'cross', '#004B93', RC_W, RC_G, { top: 'crown', ec: RC_G, cc: RC_G }),
   'Sporting Rojiblancos FC': rc('shield', 'stripes_v', 'none', '#E30613', RC_W, RC_G, { top: 'crown', cc: '#E30613' }),
   'Eibar Armeros FC': rc('shield', 'stripes_v', 'saltire', '#A90432', '#004D98', RC_W, { ec: RC_G, cc: RC_W }),
-  'Tenerife Blanquiazules FC': rc('round', 'solid', 'none', RC_W, '#005CA9', '#005CA9', { ring: true, top: 'star', cc: '#005CA9' }),
+  'Tenerife Blanquiazules FC': rc('round', 'solid', 'none', '#005CA9', RC_W, '#005CA9', { ring: true, top: 'star', cc: '#005CA9' }),
   'Los Pucelanos': rc('shield', 'stripes_v', 'none', '#5E278A', RC_W, RC_G, { top: 'crown', cc: '#5E278A' }),
   'El Lega': rc('shield', 'stripes_v', 'none', RC_W, '#005CA9', '#16A34A', { ring: true, cc: '#005CA9' }),
   'Burgos Blanquinegros FC': rc('shield', 'split_v', 'none', RC_W, RC_K, RC_K, { top: 'crown', cc: '#E30613' }),
@@ -8205,6 +8188,7 @@ function CareerProfileScreen({
     </SafeAreaView>
   );
 }
+
 function StandingsTable({
   rows,
   highlightTeamId,
@@ -10648,8 +10632,18 @@ function Home() {
     try {
       await AsyncStorage.setItem(SLOT_KEYS[slot], JSON.stringify(data));
       const summary = summarizeGame(slot, data);
+      setActiveSlot(slot);
       setSlots((prev) => prev.map((x, i) => (i === slot ? summary : x)));
     } catch (e) {}
+  };
+
+  const persistGameImmediate = async (gameData: Game, preferredSlot?: number | null) => {
+    if (!gameData.teamId || !gameData.teams.length) return;
+    const targetSlot =
+      typeof preferredSlot === 'number' && preferredSlot >= 0 && preferredSlot < SLOT_COUNT
+        ? preferredSlot
+        : 0;
+    await saveToSlot(targetSlot, gameData);
   };
 
   const refreshAllSlotSummaries = async () => {
@@ -11074,6 +11068,8 @@ function Home() {
       setLeagueSection('tablo');
       setPlanSection('formasyon');
       setHint('');
+      setScreen('play');
+      void persistGameImmediate(freshGame, activeSlot);
       if (showOpeningNewspaper) {
         const apptIssue = buildManagerAppointmentNewspaper({
           lang,
@@ -11087,13 +11083,11 @@ function Home() {
         });
         setNewspaper(apptIssue);
       }
-      if (activeSlot !== null) {
-        void saveToSlot(activeSlot, freshGame);
-      }
     } catch (err: any) {
       setMsg(`${err?.message || String(err)}`);
     }
   };
+
   const updateMe = (patch: Partial<Team>) =>
     setG((prev) => ({
       ...prev,
