@@ -676,8 +676,7 @@ const QUOTA_TIERS_23: QuotaEntry[] = [
   { ucl: 0, uel: 1, uecl: 2 }, { ucl: 0, uel: 1, uecl: 2 }, { ucl: 1, uel: 1, uecl: 1 },
   { ucl: 0, uel: 2, uecl: 0 }, { ucl: 0, uel: 1, uecl: 1 }, { ucl: 0, uel: 1, uecl: 1 },
   { ucl: 0, uel: 1, uecl: 1 }, { ucl: 0, uel: 0, uecl: 2 },
-];
-// ---------- 20 DİL DESTEĞİ ----------
+];// ---------- 20 DİL DESTEĞİ ----------
 const LANGUAGES: LangMeta[] = [
   { code: 'tr', flag: '🇹🇷', native: 'Türkçe', region: 'Türkiye' },
   { code: 'en', flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', native: 'English', region: 'UK • Global' },
@@ -6357,8 +6356,7 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
       </View>
     </View>
   );
-    }
-        // ---------- GELİŞİM VE TEKNİK EKİP ETKİSİ ----------
+  }// ---------- GELİŞİM VE TEKNİK EKİP ETKİSİ ----------
 function getTrainingMeta(focus?: TrainingFocus) {
   return TRAINING_PROGRAMS.find((t) => t.focus === (focus || 'Dengeli')) || TRAINING_PROGRAMS[0];
 }
@@ -6638,9 +6636,8 @@ const getCustomSquadSeeds = (teamName: string): RealPlayerSeed[] | undefined => 
 // Drive'daki kadrolar dosyasının (ya da .txt dosyalarını içeren klasörün) paylaşım linki.
 // Dosya/klasör "Bağlantıya sahip olan herkes görüntüleyebilir" olarak paylaşılmalıdır.
 // Link boşsa veya internet yoksa son indirilen kadrolar (önbellek) kullanılır.
-// Ahmet'in Drive hesabındaki "Kadrolar" klasörü (Kadro_01 ... Kadro_25 .txt dosyaları)
-const SQUADS_DRIVE_LINK = 'https://drive.google.com/drive/folders/1_IW9yqt0G66iB-Sv9UI94CgghKIWTWta';
-const SQUADS_CACHE_KEY = 'futbol-menajer-squads-cache-v2';
+const SQUADS_DRIVE_LINK = '';
+const SQUADS_CACHE_KEY = 'futbol-menajer-squads-cache-v1';
 
 function driveIdFromLink(link: string): { id: string; folder: boolean } | null {
   const l = (link || '').trim();
@@ -6745,8 +6742,9 @@ async function fetchDriveText(id: string): Promise<string | null> {
     } catch (e) {}
   }
   return null;
-        }
-        async function fetchDriveSquads(link: string): Promise<Record<string, RealPlayerSeed[]>> {
+}
+
+async function fetchDriveSquads(link: string): Promise<Record<string, RealPlayerSeed[]>> {
   const ref = driveIdFromLink(link);
   if (!ref) return {};
   const merged: Record<string, RealPlayerSeed[]> = {};
@@ -6769,8 +6767,8 @@ async function fetchDriveText(id: string): Promise<string | null> {
 }
 
 let REMOTE_SQUADS_READY = false;
-async function ensureRemoteSquads(): Promise<number> {
-  if (REMOTE_SQUADS_READY) return Object.keys(REAL_SQUADS).length;
+async function ensureRemoteSquads(forceRefresh = false): Promise<number> {
+  if (REMOTE_SQUADS_READY && !forceRefresh) return Object.keys(REAL_SQUADS).length;
   let squads: Record<string, RealPlayerSeed[]> = {};
   if (SQUADS_DRIVE_LINK) {
     try {
@@ -7038,8 +7036,9 @@ function generateTeam(id: string, seed: TeamSeed, leagueObj?: League, quotaObj?:
         )
       );
     }
-    }
-    const formation = pick(FORMATION_NAMES);
+  }
+
+  const formation = pick(FORMATION_NAMES);
   const style = (['Dengeli', 'Dengeli', 'Hücum', 'Savunma'] as Style[])[rnd(0, 3)];
   const budget = Math.max(3, Math.round(Math.pow(Math.max(1, seed.rating - 55), 2) / 6));
   const xi = buildXI(players, formation);
@@ -7597,8 +7596,9 @@ function simulateSeasonCpuEuroPoints(
     seasonPts[myLeagueId] = +((seasonPts[myLeagueId] || 0) + myClubCurrentPts).toFixed(2);
   }
   return seasonPts;
-    }
-    function redistributeQuotasFromPoints(
+}
+
+function redistributeQuotasFromPoints(
   seasonPoints: Record<string, number>,
   prevQuotas: Record<string, QuotaEntry>
 ): { nextQuotas: Record<string, QuotaEntry>; ranking: { league: League; pts: number; quota: QuotaEntry }[] } {
@@ -7937,8 +7937,9 @@ function advanceWorldLeaguesWeek(
   });
 
   return next;
-              }          
-     // ---------- GERÇEK FORMATTA DÜNYA KUPASI (48 TAKIM) & AVRUPA ŞAMPİYONASI (24 TAKIM) ----------
+}
+
+// ---------- GERÇEK FORMATTA DÜNYA KUPASI (48 TAKIM) & AVRUPA ŞAMPİYONASI (24 TAKIM) ----------
 const NATIONS_POOL: NationTeam[] = [
   { id: 'nat-esp', countryKey: 'İspanya', flag: '🇪🇸', rating: 89, confed: 'UEFA' },
   { id: 'nat-fra', countryKey: 'Fransa', flag: '🇫🇷', rating: 88, confed: 'UEFA' },
@@ -8009,7 +8010,6 @@ const NATIONS_POOL: NationTeam[] = [
   { id: 'nat-ple', countryKey: 'Filistin', flag: '🇵🇸', rating: 75, confed: 'AFC' },
   { id: 'nat-nzl', countryKey: 'Yeni Zelanda', flag: '🇳🇿', rating: 73, confed: 'OFC' },
 ];
-
 const NATION_BY_ID = new Map<string, NationTeam>(NATIONS_POOL.map((n) => [n.id, n]));
 const ALPHA_GROUPS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P'];
 
@@ -8581,7 +8581,7 @@ const CLUB_LEGENDS: Record<string, string[]> = {
   "La Coruña 1906": ["Mauro Silva", "Fran", "Bebeto", "Roy Makaay", "Juan Carlos Valerón", "Djalminha"],
   "F.C. Malaga 1904": ["Isco", "Joaquín", "Roque Santa Cruz", "Weligton", "Júlio Baptista", "Santi Cazorla"],
   "Girona Blanquivermells FC": ["Cristhian Stuani", "Borja García", "Pere Pons", "Juanpe", "Migue"],
-      "Mallorca Bermellones FC": ["Samuel Eto'o", "Miguel Ángel Nadal", "Dani Güiza", "Pierre Webó", "Aritz Aduriz"],
+  "Mallorca Bermellones FC": ["Samuel Eto'o", "Miguel Ángel Nadal", "Dani Güiza", "Pierre Webó", "Aritz Aduriz"],
   "Las Palmas Amarillos FC": ["Pepín", "Juan Guedes", "Tonono", "Manolo Montes", "Jesé", "Kevin-Prince Boateng"],
   "Granada Nazaríes FC": ["César Rodríguez", "Guillermo Ochoa", "Myrto Uzuni", "Ramón Carranza", "Antonio Bombillar"],
   "Almería Indálicos FC": ["Álvaro Negredo", "Pablo Piatti", "Óscar Ustari", "Diego Alves"],
@@ -8827,8 +8827,9 @@ function pickClubLegends(teamName: string, country: string, seedNum: number): [s
   const idx1 = Math.abs(seedNum + hashStr(teamName) + rnd(0, pool.length - 1)) % pool.length;
   const idx2 = (idx1 + 1 + rnd(0, Math.max(0, pool.length - 2))) % pool.length;
   return [pool[idx1], pool[idx2 === idx1 ? (idx1 + 1) % pool.length : idx2]];
-        }
-    const DERBY_PAIRS: [string, string][] = [
+}
+
+const DERBY_PAIRS: [string, string][] = [
   ['Galata 1905 F.C.', 'Fener 1907 F.C.'], ['Galata 1905 F.C.', 'Beşiktaş 1903 F.C.'], ['Fener 1907 F.C.', 'Beşiktaş 1903 F.C.'],
   ['Trabzon 1967', 'Fener 1907 F.C.'], ['Trabzon 1967', 'Galata 1905 F.C.'], ['Trabzon 1967', 'Beşiktaş 1903 F.C.'],
   ['Dadaşlar 1968 F.C.', ERZURUM_GENCLER_TEAM],
@@ -9260,6 +9261,7 @@ function LanguageSelectScreen({ currentLang, onSelect }: { currentLang: LangCode
     </SafeAreaView>
   );
 }
+
 // ---------- DİL SEÇİMİ SONRASI TEMA SEÇİM EKRANI ----------
 function ThemeSelectScreen({
   lang,
@@ -10026,7 +10028,8 @@ function DataBankView({
                 );
               })
             )}
- {euroSub === 'gol' && (
+
+            {euroSub === 'gol' && (
               activeEuroCupData.scorers.length === 0 ? <Text style={s.dim}>{trText(lang, 'dbNoPlayersYet')}</Text> :
               activeEuroCupData.scorers.map((p, idx) => (
                 <View key={p.id} style={s.row}>
@@ -11010,6 +11013,8 @@ type SimState = {
   attackBarHome: number;
   activeAttackSide: 'home' | 'away' | null;
 };
+
+
 // ---------- MAÇ GÜNÜ: HAVA, SEYİRCİ, HAKEM, SAVUNMA SERTLİĞİ, VAR ----------
 type DefenseHardness = 'Yumuşak' | 'Orta' | 'Sert';
 const DEFENSE_LEVELS: DefenseHardness[] = ['Yumuşak', 'Orta', 'Sert'];
@@ -11591,6 +11596,7 @@ function Pitch({ team, lang = 'tr' }: { team: Team; lang?: LangCode }) {
     </View>
   );
 }
+
 // ---------- CANLI MAÇ EKRANI ----------
 function Live({ session, lang = 'tr', onComplete }: { session: LiveSession; lang?: LangCode; onComplete: (res: LiveResult) => void }) {
   const { myTeam, oppTeam, iAmHome, neutral, knockout, aggBaseHome = 0, aggBaseAway = 0, subtitle, badgeColor } = session;
@@ -11986,6 +11992,8 @@ type Tab =
   | 'kariyer'
   | 'haber';
 
+const ONBOARDING_DONE_KEY = 'futbol-menajer-onboarding-done-v1';
+
 // ---------- ANA UYGULAMA ----------
 function Home() {
   const [lang, setLang] = useState<LangCode>('tr');
@@ -12116,6 +12124,11 @@ function Home() {
         }
       }
       setSlots(next);
+
+      const onboardingDone = await AsyncStorage.getItem(ONBOARDING_DONE_KEY);
+      if (onboardingDone === '1') {
+        setScreen('menu');
+      }
     } catch (e) {}
   };
 
@@ -12149,6 +12162,7 @@ function Home() {
     setCareerIdentity(cleaned);
     try {
       await AsyncStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(cleaned));
+      await AsyncStorage.setItem(ONBOARDING_DONE_KEY, '1');
     } catch (e) {}
     setScreen('menu');
   };
@@ -12174,7 +12188,7 @@ function Home() {
   const openNewInSlot = async (slot: number) => {
     setSquadSync(true);
     try {
-      await ensureRemoteSquads();
+      await ensureRemoteSquads(true);
     } catch (e) {}
     setSquadSync(false);
     setConfirmDel(null);
@@ -12941,7 +12955,7 @@ function Home() {
                 : nextStage === 'Çeyrek Final' ? prizeCfg.quarterFinal
                 : nextStage === 'Yarı Final' ? prizeCfg.semiFinal
                 : prizeCfg.final;
-              const usedNames = [myTeam.name, ...nextRivals.map((x) => x.name)];
+              const usedNames = [myTeam.name, ...nextRivals.map((r) => r.name)];
               const nxtTeam = generateTeam(`eu-ko-${uid()}`, pickEuroRivalSeeds(eu.cup, g.leagueId, usedNames, 1)[0]);
               nextRivals = [...nextRivals, nxtTeam];
               const iHostFirst = Math.random() < 0.5;
@@ -13026,7 +13040,6 @@ function Home() {
       void saveToSlot(activeSlot, nextGameState);
     }
   };
-
   const commitCup = (session: LiveSession, res: LiveResult) => {
     if (!g.cup || !g.teamId || !g.leagueId) return;
     const cup = g.cup;
