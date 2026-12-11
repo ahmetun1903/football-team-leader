@@ -6638,7 +6638,7 @@ const getCustomSquadSeeds = (teamName: string): RealPlayerSeed[] | undefined => 
 // Drive'daki kadrolar dosyasının (ya da .txt dosyalarını içeren klasörün) paylaşım linki.
 // Dosya/klasör "Bağlantıya sahip olan herkes görüntüleyebilir" olarak paylaşılmalıdır.
 // Link boşsa veya internet yoksa son indirilen kadrolar (önbellek) kullanılır.
-const SQUADS_DRIVE_LINK = 'https://drive.google.com/drive/folders/1_IW9yqt0G66iB-Sv9UI94CgghKIWTWta';
+const SQUADS_DRIVE_LINK = 'https://drive.google.com/drive/folders/1_IW9yqt0G66iB-Sv9UI94CgghKIWTWta' ;
 const SQUADS_CACHE_KEY = 'futbol-menajer-squads-cache-v1';
 
 function driveIdFromLink(link: string): { id: string; folder: boolean } | null {
