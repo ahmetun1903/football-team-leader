@@ -6356,7 +6356,7 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
       </View>
     </View>
   );
-    }// ---------- GELİŞİM VE TEKNİK EKİP ETKİSİ ----------
+  }// ---------- GELİŞİM VE TEKNİK EKİP ETKİSİ ----------
 function getTrainingMeta(focus?: TrainingFocus) {
   return TRAINING_PROGRAMS.find((t) => t.focus === (focus || 'Dengeli')) || TRAINING_PROGRAMS[0];
 }
@@ -10460,6 +10460,22 @@ function hydrateGame(raw: any): Game {
   return merged;
 }
 
+// Kayıt küçültme: oyuncuda varsayılan (0 / false / 'none') değerler kaydedilmez; yüklerken hydratePlayer bunları geri koyar.
+function compactPlayerForSave(p: Player): any {
+  const o: any = { ...p };
+  const zeroKeys = ['goals', 'assists', 'apps', 'euGoals', 'euAssists', 'euApps', 'cupGoals', 'cupAssists', 'cupApps',
+    'intlApps', 'intlGoals', 'intlAssists', 'intlMins', 'yellows', 'reds', 'susp'];
+  for (const k of zeroKeys) if (o[k] === 0) delete o[k];
+  // cGoals/cAssists/cApps yüklenirken yoksa goals/assists/apps değerinden türetilir; yalnızca eşitse atlanabilir.
+  if (o.cGoals === (p.goals ?? 0)) delete o.cGoals;
+  if (o.cAssists === (p.assists ?? 0)) delete o.cAssists;
+  if (o.cApps === (p.apps ?? 0)) delete o.cApps;
+  if (o.forSale === false) delete o.forSale;
+  if (o.forLoan === false) delete o.forLoan;
+  if (o.loanStatus === 'none') delete o.loanStatus;
+  return o;
+}
+
 function slimGame(g: Game): Game {
   const strip = (m: Match) =>
     m.events && m.week < g.week - 1
@@ -10470,15 +10486,263 @@ function slimGame(g: Game): Game {
             .map((e) => ({ minute: e.minute, team: e.team, player: e.player, pid: e.pid, kind: e.kind, detail: e.detail })),
         }
       : m;
+  const compactTeam = (t: Team) => ({ ...t, players: (t.players || []).map(compactPlayerForSave) });
   return {
     ...g,
     savedAt: Date.now(),
+    teams: g.teams.map(compactTeam),
+    worldTeams: (g.worldTeams || []).map(compactTeam),
     matches: g.matches.map(strip),
     euro: g.euro
       ? { ...g.euro, leagueMatches: g.euro.leagueMatches.map(strip), knockout: g.euro.knockout.map(strip) }
       : null,
     cup: g.cup ? { ...g.cup, matches: g.cup.matches.map(strip) } : null,
+  } as any;
+}
+
+// ---------- KAYIT SIKIŞTIRMA (LZW, bağımlılıksız; arayüzü dondurmamak için dilimler halinde çalışır) ----------
+const LZW_LIMIT = 1 << 20;
+const LZW_B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+const lzwTick = () => new Promise<void>((resolve) => setTimeout(() => resolve(), 0));
+
+function lzwWidth(k: number): number {
+  const need = Math.min(256 + k - 1, LZW_LIMIT);
+  let w = 9;
+  while ((1 << w) < need) w++;
+  return w;
+}
+
+function lzwUtf8Encode(str: string): Uint8Array {
+  const out = new Uint8Array(str.length * 3);
+  let n = 0;
+  for (let i = 0; i < str.length; i++) {
+    let c = str.charCodeAt(i);
+    if (c >= 0xd800 && c <= 0xdbff && i + 1 < str.length) {
+      const d = str.charCodeAt(i + 1);
+      if (d >= 0xdc00 && d <= 0xdfff) { c = 0x10000 + ((c - 0xd800) << 10) + (d - 0xdc00); i++; }
+    }
+    if (c < 0x80) out[n++] = c;
+    else if (c < 0x800) { out[n++] = 0xc0 | (c >> 6); out[n++] = 0x80 | (c & 63); }
+    else if (c < 0x10000) { out[n++] = 0xe0 | (c >> 12); out[n++] = 0x80 | ((c >> 6) & 63); out[n++] = 0x80 | (c & 63); }
+    else { out[n++] = 0xf0 | (c >> 18); out[n++] = 0x80 | ((c >> 12) & 63); out[n++] = 0x80 | ((c >> 6) & 63); out[n++] = 0x80 | (c & 63); }
+  }
+  return out.subarray(0, n);
+}
+
+function lzwUtf8Decode(bytes: Uint8Array): string[] {
+  const parts: string[] = [];
+  let buf: number[] = [];
+  let i = 0;
+  const n = bytes.length;
+  while (i < n) {
+    const b = bytes[i];
+    let c: number;
+    if (b < 0x80) { c = b; i += 1; }
+    else if (b < 0xe0) { c = ((b & 31) << 6) | (bytes[i + 1] & 63); i += 2; }
+    else if (b < 0xf0) { c = ((b & 15) << 12) | ((bytes[i + 1] & 63) << 6) | (bytes[i + 2] & 63); i += 3; }
+    else { c = ((b & 7) << 18) | ((bytes[i + 1] & 63) << 12) | ((bytes[i + 2] & 63) << 6) | (bytes[i + 3] & 63); i += 4; }
+    if (c >= 0x10000) { c -= 0x10000; buf.push(0xd800 + (c >> 10), 0xdc00 + (c & 1023)); }
+    else buf.push(c);
+    if (buf.length >= 8000) { parts.push(String.fromCharCode.apply(null, buf as any)); buf = []; }
+  }
+  if (buf.length) parts.push(String.fromCharCode.apply(null, buf as any));
+  return parts;
+}
+
+async function lzwCompress(str: string): Promise<string> {
+  const bytes = lzwUtf8Encode(str);
+  const n = bytes.length;
+  if (n === 0) return '';
+  const dict = new Map<number, number>();
+  let next = 256;
+  let k = 0;
+  let acc = 0, accBits = 0;
+  const out: string[] = [];
+  let chunk = '';
+  const emit = (code: number) => {
+    k++;
+    const w = lzwWidth(k);
+    acc = (acc << w) | code;
+    accBits += w;
+    while (accBits >= 6) {
+      accBits -= 6;
+      chunk += LZW_B64[(acc >> accBits) & 63];
+      acc &= (1 << accBits) - 1;
+    }
+    if (chunk.length >= 60000) { out.push(chunk); chunk = ''; }
   };
+  let w = bytes[0];
+  for (let i = 1; i < n; i++) {
+    const c = bytes[i];
+    const key = w * 256 + c;
+    const v = dict.get(key);
+    if (v !== undefined) {
+      w = v;
+    } else {
+      emit(w);
+      if (next < LZW_LIMIT) { dict.set(key, next); next++; }
+      w = c;
+    }
+    if ((i & 262143) === 0) await lzwTick();
+  }
+  emit(w);
+  if (accBits > 0) chunk += LZW_B64[(acc << (6 - accBits)) & 63];
+  out.push(chunk);
+  return out.join('');
+}
+
+async function lzwDecompress(data: string): Promise<string> {
+  const n = data.length;
+  if (n === 0) return '';
+  const rev: Record<string, number> = {};
+  for (let i = 0; i < 64; i++) rev[LZW_B64[i]] = i;
+  const totalBits = n * 6;
+  let pos = 0;           // sonraki okunacak karakter
+  let acc = 0, accBits = 0, consumed = 0;
+  const readCode = (w: number): number => {
+    while (accBits < w) { acc = (acc << 6) | rev[data[pos++]]; accBits += 6; }
+    accBits -= w;
+    const code = (acc >> accBits) & ((1 << w) - 1);
+    acc &= (1 << accBits) - 1;
+    consumed += w;
+    return code;
+  };
+  const prefix = new Int32Array(LZW_LIMIT);
+  const suffix = new Uint8Array(LZW_LIMIT);
+  let next = 256;
+  let out = new Uint8Array(Math.max(1024, n * 6));
+  let outLen = 0;
+  const ensure = (extra: number) => {
+    if (outLen + extra > out.length) {
+      const bigger = new Uint8Array(Math.max(out.length * 2, outLen + extra));
+      bigger.set(out.subarray(0, outLen));
+      out = bigger;
+    }
+  };
+  const tmp = new Uint8Array(LZW_LIMIT + 8);
+  // bir kodun baytlarını (ters sırada zincirden) out'a yazar; ilk baytı döndürür
+  const writeCode = (code: number): number => {
+    let len = 0;
+    let c = code;
+    while (c >= 256) { tmp[len++] = suffix[c]; c = prefix[c]; }
+    tmp[len++] = c;
+    ensure(len);
+    for (let j = len - 1; j >= 0; j--) out[outLen++] = tmp[j];
+    return c; // ilk bayt
+  };
+  let k = 1;
+  let prev = readCode(lzwWidth(k));
+  outLen = 0;
+  ensure(1);
+  out[outLen++] = prev;
+  let prevFirst = prev;
+  let iter = 0;
+  for (;;) {
+    k++;
+    const w = lzwWidth(k);
+    if (totalBits - consumed < w) break;
+    const code = readCode(w);
+    let first: number;
+    if (code < next) {
+      first = writeCode(code);
+    } else {
+      // KwKwK durumu: önceki dizi + önceki dizinin ilk baytı
+      first = writeCode(prev);
+      ensure(1);
+      out[outLen++] = prevFirst;
+    }
+    if (next < LZW_LIMIT) { prefix[next] = prev; suffix[next] = first; next++; }
+    prev = code;
+    prevFirst = first;
+    if ((++iter & 131071) === 0) await lzwTick();
+  }
+  return lzwUtf8Decode(out.subarray(0, outLen)).join('');
+}
+
+// ---------- KAYIT SLOTU DEPOLAMA (sıkıştırılmış + parçalı) ----------
+// Android AsyncStorage tek kayıtta ~2 MB ve toplamda ~6 MB sınırına sahiptir. Drive kadroları kayıt boyutunu
+// büyüttüğü için kayıt önce sıkıştırılır (LZW), sonra ~350 KB'lık parçalara bölünür. Slot menüsü için ayrıca
+// küçük bir özet anahtarı tutulur. Sıkıştırma başarısız olursa kayıt sıkıştırmasız (yine parçalı) yazılır.
+const SLOT_CHUNK_SIZE = 350000;
+let SLOT_WRITE_QUEUE: Promise<any> = Promise.resolve();
+
+function slotChunkKeys(key: string, meta: string | null): string[] {
+  if (!meta || !meta.startsWith('CHUNKED|')) return [];
+  const parts = meta.split('|');
+  const n = parseInt(parts[1], 10) || 0;
+  const ver = parts[2] || '';
+  const keys: string[] = [];
+  for (let i = 0; i < n; i++) keys.push(`${key}-c${ver}-${i}`);
+  return keys;
+}
+
+async function slotWriteInner(slot: number, json: string, summary: SlotSummary | null): Promise<void> {
+  const key = SLOT_KEYS[slot];
+  let oldMeta: string | null = null;
+  try {
+    const cur = await AsyncStorage.getItem(key);
+    if (cur && cur.startsWith('CHUNKED|')) oldMeta = cur;
+  } catch (e) {}
+  let payload = json;
+  let flag = '';
+  try {
+    const z = await lzwCompress(json);
+    const back = await lzwDecompress(z);
+    if (back === json) { payload = z; flag = '|Z'; } // yalnızca geri açılınca birebir aynıysa sıkıştırılmış yazılır
+  } catch (e) {}
+  const ver = Date.now().toString(36);
+  const n = Math.max(1, Math.ceil(payload.length / SLOT_CHUNK_SIZE));
+  const pairs: [string, string][] = [];
+  for (let i = 0; i < n; i++) pairs.push([`${key}-c${ver}-${i}`, payload.slice(i * SLOT_CHUNK_SIZE, (i + 1) * SLOT_CHUNK_SIZE)]);
+  try {
+    await AsyncStorage.multiSet(pairs);
+    await AsyncStorage.setItem(key, `CHUNKED|${n}|${ver}${flag}`);
+  } catch (e) {
+    try { await AsyncStorage.multiRemove(pairs.map((x) => x[0])); } catch (e2) {}
+    throw e;
+  }
+  if (summary) {
+    try { await AsyncStorage.setItem(`${key}-sum`, JSON.stringify(summary)); } catch (e) {}
+  }
+  const oldKeys = slotChunkKeys(key, oldMeta);
+  if (oldKeys.length) {
+    try { await AsyncStorage.multiRemove(oldKeys); } catch (e) {}
+  }
+}
+
+// Yazmalar sırayla çalıştırılır (otomatik kayıt ile manuel kayıt çakışmasın).
+function slotWrite(slot: number, json: string, summary: SlotSummary | null): Promise<void> {
+  const run = SLOT_WRITE_QUEUE.then(() => slotWriteInner(slot, json, summary));
+  SLOT_WRITE_QUEUE = run.catch(() => {});
+  return run;
+}
+
+async function slotRead(slot: number): Promise<string | null> {
+  const key = SLOT_KEYS[slot];
+  const meta = await AsyncStorage.getItem(key);
+  if (!meta) return null;
+  if (!meta.startsWith('CHUNKED|')) return meta; // eski (tek parça) kayıt formatı
+  const keys = slotChunkKeys(key, meta);
+  const got = await AsyncStorage.multiGet(keys);
+  let data = '';
+  for (const [, v] of got) {
+    if (v == null) return null;
+    data += v;
+  }
+  return meta.split('|')[3] === 'Z' ? await lzwDecompress(data) : data;
+}
+
+async function slotRemove(slot: number): Promise<void> {
+  const key = SLOT_KEYS[slot];
+  let meta: string | null = null;
+  try {
+    const cur = await AsyncStorage.getItem(key);
+    if (cur && cur.startsWith('CHUNKED|')) meta = cur;
+  } catch (e) {}
+  const keys = slotChunkKeys(key, meta);
+  try { if (keys.length) await AsyncStorage.multiRemove(keys); } catch (e) {}
+  await AsyncStorage.removeItem(key);
+  try { await AsyncStorage.removeItem(`${key}-sum`); } catch (e) {}
 }
 
 function summarizeGame(slot: number, g: Game): SlotSummary | null {
@@ -12020,7 +12284,7 @@ function Live({ session, lang = 'tr', onComplete }: { session: LiveSession; lang
       </View>
     </SafeAreaView>
   );
-              }type Tab =
+                                                                                               }type Tab =
   | 'ana'
   | 'lig'
   | 'avrupa'
@@ -12141,15 +12405,32 @@ function Home() {
         } catch (e) {}
       }
 
-      const pairs = await AsyncStorage.multiGet(SLOT_KEYS);
       const next: (SlotSummary | null)[] = Array<SlotSummary | null>(SLOT_COUNT).fill(null);
-      pairs.forEach(([, val], idx) => {
+      // Önce küçük özet anahtarlarından okunur (tüm kaydı yükleyip çözmek yavaş ve büyük kayıtlarda hataya açık).
+      let sumPairs: readonly [string, string | null][] = [];
+      try {
+        sumPairs = await AsyncStorage.multiGet(SLOT_KEYS.map((k) => `${k}-sum`));
+      } catch (e) {}
+      sumPairs.forEach(([, val], idx) => {
         if (!val) return;
         try {
-          const parsed = hydrateGame(JSON.parse(val));
-          next[idx] = summarizeGame(idx, parsed);
+          const parsed = JSON.parse(val);
+          if (parsed && typeof parsed.teamName === 'string') next[idx] = parsed as SlotSummary;
         } catch (e) {}
       });
+      // Özeti olmayan (eski sürümden kalma) kayıtlar tam okunup özetlenir ve özet anahtarı yazılır.
+      for (let idx = 0; idx < SLOT_COUNT; idx++) {
+        if (next[idx]) continue;
+        try {
+          const raw = await slotRead(idx);
+          if (!raw) continue;
+          const summary = summarizeGame(idx, hydrateGame(JSON.parse(raw)));
+          if (summary) {
+            next[idx] = summary;
+            try { await AsyncStorage.setItem(`${SLOT_KEYS[idx]}-sum`, JSON.stringify(summary)); } catch (e) {}
+          }
+        } catch (e) {}
+      }
 
       if (next.every((x) => !x)) {
         const legacy = await AsyncStorage.getItem(LEGACY_KEY);
@@ -12205,27 +12486,28 @@ function Home() {
 
   const saveToSlot = async (slot: number, gameData: Game) => {
     if (!gameData.teamId) return;
-    const data = slimGame(gameData);
     let json = '';
+    let summary: SlotSummary | null = null;
     try {
+      const data = slimGame(gameData);
       json = JSON.stringify(data);
+      summary = summarizeGame(slot, gameData);
     } catch (e) {
       return;
     }
     let saved = false;
     try {
-      await AsyncStorage.setItem(SLOT_KEYS[slot], json);
+      await slotWrite(slot, json, summary);
       saved = true;
     } catch (e) {
-      // Depolama dolduysa (Android AsyncStorage sınırı) kadro önbelleğini silip kaydı tekrar dene.
+      // Depolama dolduysa kadro önbelleğini silip kaydı tekrar dene.
       try {
         await AsyncStorage.removeItem(SQUADS_CACHE_KEY);
-        await AsyncStorage.setItem(SLOT_KEYS[slot], json);
+        await slotWrite(slot, json, summary);
         saved = true;
       } catch (e2) {}
     }
     if (saved) {
-      const summary = summarizeGame(slot, data);
       setSlots((prev) => prev.map((x, i) => (i === slot ? summary : x)));
     } else {
       setSaveToast(lang === 'tr' ? '⚠ Kayıt başarısız (depolama dolu)' : '⚠ Save failed (storage full)');
@@ -12237,7 +12519,7 @@ function Home() {
     if (!loaded || screen !== 'play' || activeSlot === null || !g.teamId) return;
     const id = setTimeout(() => {
       saveToSlot(activeSlot, g);
-    }, 500);
+    }, 2000);
     return () => clearTimeout(id);
   }, [g, loaded, screen, activeSlot]);
 
@@ -12276,7 +12558,7 @@ function Home() {
     setPendingSelect(null);
     setShowPendingSquad(false);
     try {
-      const raw = await AsyncStorage.getItem(SLOT_KEYS[slot]);
+      const raw = await slotRead(slot);
       if (!raw) return;
       const restored = hydrateGame(JSON.parse(raw));
       if (restored.profile?.identity) {
@@ -12306,7 +12588,7 @@ function Home() {
 
   const deleteSlot = async (slot: number) => {
     try {
-      await AsyncStorage.removeItem(SLOT_KEYS[slot]);
+      await slotRemove(slot);
       setSlots((prev) => prev.map((x, i) => (i === slot ? null : x)));
       setConfirmDel(null);
     } catch (e) {}
