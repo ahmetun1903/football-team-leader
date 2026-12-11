@@ -6356,7 +6356,7 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
       </View>
     </View>
   );
-  }// ---------- GELİŞİM VE TEKNİK EKİP ETKİSİ ----------
+    }// ---------- GELİŞİM VE TEKNİK EKİP ETKİSİ ----------
 function getTrainingMeta(focus?: TrainingFocus) {
   return TRAINING_PROGRAMS.find((t) => t.focus === (focus || 'Dengeli')) || TRAINING_PROGRAMS[0];
 }
@@ -6729,86 +6729,111 @@ function parseSquadText(text: string): Record<string, RealPlayerSeed[]> {
   return out;
 }
 
+async function fetchTextWithTimeout(url: string, ms = 8000): Promise<{ ok: boolean; text: string } | null> {
+  const ctrl: any = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = setTimeout(() => { try { ctrl?.abort(); } catch (e) {} }, ms);
+  try {
+    const res = await fetch(url, ctrl ? { signal: ctrl.signal } : undefined);
+    const text = await res.text();
+    return { ok: !!res.ok, text };
+  } catch (e) {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function fetchDriveText(id: string): Promise<string | null> {
   const urls = [
     `https://drive.usercontent.google.com/download?id=${id}&export=download&confirm=t`,
     `https://drive.google.com/uc?export=download&id=${id}`,
   ];
   for (const u of urls) {
-    try {
-      const res = await fetch(u);
-      if (!res.ok) continue;
-      const txt = await res.text();
-      if (txt && !/^\s*<(!doctype|html)/i.test(txt)) return txt;
-    } catch (e) {}
+    const r = await fetchTextWithTimeout(u, 8000);
+    if (r && r.ok && r.text && !/^\s*<(!doctype|html)/i.test(r.text)) return r.text;
   }
   return null;
 }
 
 async function fetchDriveSquads(
   link: string,
-  sink?: Record<string, RealPlayerSeed[]>
-): Promise<Record<string, RealPlayerSeed[]>> {
-  const merged: Record<string, RealPlayerSeed[]> = sink || {};
+  sink: Record<string, RealPlayerSeed[]>,
+  onProgress?: () => void
+): Promise<void> {
   const ref = driveIdFromLink(link);
-  if (!ref) return merged;
+  if (!ref) return;
   let fileIds: string[] = [ref.id];
   if (ref.folder) {
     fileIds = [];
     for (let attempt = 0; attempt < 2 && fileIds.length === 0; attempt++) {
-      try {
-        const res = await fetch(`https://drive.google.com/embeddedfolderview?id=${ref.id}`);
-        const html = await res.text();
+      const r = await fetchTextWithTimeout(`https://drive.google.com/embeddedfolderview?id=${ref.id}`, 8000);
+      if (r && r.text) {
         const ids: string[] = [];
-        for (const m of Array.from(html.matchAll(/\/file\/d\/([a-zA-Z0-9_-]{10,})/g))) ids.push(m[1]);
-        for (const m of Array.from(html.matchAll(/id="entry-([a-zA-Z0-9_-]{10,})"/g))) ids.push(m[1]);
+        for (const m of Array.from(r.text.matchAll(/\/file\/d\/([a-zA-Z0-9_-]{10,})/g))) ids.push(m[1]);
+        for (const m of Array.from(r.text.matchAll(/id="entry-([a-zA-Z0-9_-]{10,})"/g))) ids.push(m[1]);
         fileIds = Array.from(new Set(ids));
-      } catch (e) {
-        fileIds = [];
       }
     }
   }
-  // Dosyalar 6'şar 6'şar paralel indirilir (25 dosyayı sırayla indirmek mobil bağlantıda çok yavaş kalıyordu).
+  // Dosyalar 6'şar 6'şar paralel indirilir; her parça bitince oyundaki kadrolara hemen eklenir.
   const CHUNK = 6;
   for (let k = 0; k < fileIds.length; k += CHUNK) {
     const batch = fileIds.slice(k, k + CHUNK);
     const texts = await Promise.all(batch.map((fid) => fetchDriveText(fid)));
     for (const txt of texts) {
       if (txt) {
-        try { Object.assign(merged, parseSquadText(txt)); } catch (e) {}
+        try { Object.assign(sink, parseSquadText(txt)); } catch (e) {}
       }
     }
+    if (onProgress) onProgress();
   }
-  return merged;
 }
 
 let REMOTE_SQUADS_READY = false;
-async function ensureRemoteSquads(): Promise<number> {
-  if (REMOTE_SQUADS_READY) return Object.keys(REAL_SQUADS).length;
-  // Önce önbellekteki (önceden indirilmiş) kadrolar okunur; Drive'dan gelenler bunların üzerine yazılır.
-  let squads: Record<string, RealPlayerSeed[]> = {};
+let SQUADS_SYNC_PROMISE: Promise<number> | null = null;
+
+async function runSquadSync(): Promise<number> {
+  // 1) Önbellekteki kadrolar anında oyuna alınır (internet yoksa da oyun çalışsın).
+  let cache: Record<string, RealPlayerSeed[]> = {};
   try {
     const cached = await AsyncStorage.getItem(SQUADS_CACHE_KEY);
-    if (cached) squads = JSON.parse(cached) || {};
+    if (cached) cache = JSON.parse(cached) || {};
   } catch (e) {}
-  let freshCount = 0;
+  Object.assign(REAL_SQUADS, cache);
+
+  // 2) Drive'dan güncel kadrolar çekilir; her parça geldikçe oyundaki kadrolara eklenir.
+  const fresh: Record<string, RealPlayerSeed[]> = {};
   if (SQUADS_DRIVE_LINK) {
-    const fresh: Record<string, RealPlayerSeed[]> = {};
     try {
-      await Promise.race([
-        fetchDriveSquads(SQUADS_DRIVE_LINK, fresh),
-        new Promise<void>((resolve) => setTimeout(() => resolve(), 45000)),
-      ]);
+      await fetchDriveSquads(SQUADS_DRIVE_LINK, fresh, () => { Object.assign(REAL_SQUADS, fresh); });
     } catch (e) {}
-    freshCount = Object.keys(fresh).length;
-    if (freshCount > 0) {
-      Object.assign(squads, fresh);
-      try { await AsyncStorage.setItem(SQUADS_CACHE_KEY, JSON.stringify(squads)); } catch (e) {}
-    }
   }
-  Object.assign(REAL_SQUADS, squads);
-  REMOTE_SQUADS_READY = freshCount > 0;
-  return Object.keys(squads).length;
+  const freshCount = Object.keys(fresh).length;
+  if (freshCount > 0) {
+    Object.assign(REAL_SQUADS, fresh);
+    // 3) Önbellek yalnızca makul boyuttaysa yazılır (Android AsyncStorage toplam sınırı kayıt slotlarını etkilemesin).
+    try {
+      const merged = { ...cache, ...fresh };
+      const json = JSON.stringify(merged);
+      if (json.length < 1500000) await AsyncStorage.setItem(SQUADS_CACHE_KEY, json);
+    } catch (e) {}
+    REMOTE_SQUADS_READY = true;
+  }
+  return Object.keys(REAL_SQUADS).length;
+}
+
+// Yeni kariyerde çağrılır: en fazla maxWaitMs bekler; süre dolarsa indirme arka planda sürer,
+// takım seçilene kadar gelen kadrolar oyuna eklenmeye devam eder.
+async function ensureRemoteSquads(maxWaitMs = 20000): Promise<number> {
+  if (REMOTE_SQUADS_READY) return Object.keys(REAL_SQUADS).length;
+  if (!SQUADS_SYNC_PROMISE) {
+    SQUADS_SYNC_PROMISE = runSquadSync().finally(() => { SQUADS_SYNC_PROMISE = null; });
+  }
+  await Promise.race([
+    SQUADS_SYNC_PROMISE,
+    new Promise<void>((resolve) => setTimeout(() => resolve(), maxWaitMs)),
+  ]);
+  return Object.keys(REAL_SQUADS).length;
 }
 
 // ---------- GERÇEKÇİ TAKIM SEZON HEDEFİ & KOVULMA DEĞERLENDİRME MOTORU ----------
@@ -11995,7 +12020,7 @@ function Live({ session, lang = 'tr', onComplete }: { session: LiveSession; lang
       </View>
     </SafeAreaView>
   );
-  }type Tab =
+              }type Tab =
   | 'ana'
   | 'lig'
   | 'avrupa'
@@ -12010,8 +12035,6 @@ function Live({ session, lang = 'tr', onComplete }: { session: LiveSession; lang
   | 'veribankasi'
   | 'kariyer'
   | 'haber';
-
-const ONBOARDING_DONE_KEY = 'futbol-menajer-onboarding-done-v1';
 
 // ---------- ANA UYGULAMA ----------
 function Home() {
@@ -12143,11 +12166,6 @@ function Home() {
         }
       }
       setSlots(next);
-
-      const onboardingDone = await AsyncStorage.getItem(ONBOARDING_DONE_KEY);
-      if (onboardingDone === '1') {
-        setScreen('menu');
-      }
     } catch (e) {}
   };
 
@@ -12181,7 +12199,6 @@ function Home() {
     setCareerIdentity(cleaned);
     try {
       await AsyncStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(cleaned));
-      await AsyncStorage.setItem(ONBOARDING_DONE_KEY, '1');
     } catch (e) {}
     setScreen('menu');
   };
@@ -12189,11 +12206,31 @@ function Home() {
   const saveToSlot = async (slot: number, gameData: Game) => {
     if (!gameData.teamId) return;
     const data = slimGame(gameData);
+    let json = '';
     try {
-      await AsyncStorage.setItem(SLOT_KEYS[slot], JSON.stringify(data));
+      json = JSON.stringify(data);
+    } catch (e) {
+      return;
+    }
+    let saved = false;
+    try {
+      await AsyncStorage.setItem(SLOT_KEYS[slot], json);
+      saved = true;
+    } catch (e) {
+      // Depolama dolduysa (Android AsyncStorage sınırı) kadro önbelleğini silip kaydı tekrar dene.
+      try {
+        await AsyncStorage.removeItem(SQUADS_CACHE_KEY);
+        await AsyncStorage.setItem(SLOT_KEYS[slot], json);
+        saved = true;
+      } catch (e2) {}
+    }
+    if (saved) {
       const summary = summarizeGame(slot, data);
       setSlots((prev) => prev.map((x, i) => (i === slot ? summary : x)));
-    } catch (e) {}
+    } else {
+      setSaveToast(lang === 'tr' ? '⚠ Kayıt başarısız (depolama dolu)' : '⚠ Save failed (storage full)');
+      setTimeout(() => setSaveToast(''), 3500);
+    }
   };
 
   useEffect(() => {
@@ -12207,7 +12244,7 @@ function Home() {
   const openNewInSlot = async (slot: number) => {
     setSquadSync(true);
     try {
-      await ensureRemoteSquads(true);
+      await ensureRemoteSquads(20000);
     } catch (e) {}
     setSquadSync(false);
     setConfirmDel(null);
@@ -12974,7 +13011,7 @@ function Home() {
                 : nextStage === 'Çeyrek Final' ? prizeCfg.quarterFinal
                 : nextStage === 'Yarı Final' ? prizeCfg.semiFinal
                 : prizeCfg.final;
-              const usedNames = [myTeam.name, ...nextRivals.map((r) => r.name)];
+              const usedNames = [myTeam.name, ...nextRivals.map((x) => x.name)];
               const nxtTeam = generateTeam(`eu-ko-${uid()}`, pickEuroRivalSeeds(eu.cup, g.leagueId, usedNames, 1)[0]);
               nextRivals = [...nextRivals, nxtTeam];
               const iHostFirst = Math.random() < 0.5;
@@ -13059,6 +13096,7 @@ function Home() {
       void saveToSlot(activeSlot, nextGameState);
     }
   };
+
   const commitCup = (session: LiveSession, res: LiveResult) => {
     if (!g.cup || !g.teamId || !g.leagueId) return;
     const cup = g.cup;
