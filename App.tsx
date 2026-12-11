@@ -6745,24 +6745,39 @@ async function fetchDriveText(id: string): Promise<string | null> {
   return null;
 }
 
-async function fetchDriveSquads(link: string): Promise<Record<string, RealPlayerSeed[]>> {
+async function fetchDriveSquads(
+  link: string,
+  sink?: Record<string, RealPlayerSeed[]>
+): Promise<Record<string, RealPlayerSeed[]>> {
+  const merged: Record<string, RealPlayerSeed[]> = sink || {};
   const ref = driveIdFromLink(link);
-  if (!ref) return {};
-  const merged: Record<string, RealPlayerSeed[]> = {};
+  if (!ref) return merged;
   let fileIds: string[] = [ref.id];
   if (ref.folder) {
-    try {
-      const res = await fetch(`https://drive.google.com/embeddedfolderview?id=${ref.id}`);
-      const html = await res.text();
-      const ids = Array.from(html.matchAll(/\/file\/d\/([a-zA-Z0-9_-]{10,})/g)).map((m) => m[1]);
-      fileIds = Array.from(new Set(ids));
-    } catch (e) {
-      fileIds = [];
+    fileIds = [];
+    for (let attempt = 0; attempt < 2 && fileIds.length === 0; attempt++) {
+      try {
+        const res = await fetch(`https://drive.google.com/embeddedfolderview?id=${ref.id}`);
+        const html = await res.text();
+        const ids: string[] = [];
+        for (const m of Array.from(html.matchAll(/\/file\/d\/([a-zA-Z0-9_-]{10,})/g))) ids.push(m[1]);
+        for (const m of Array.from(html.matchAll(/id="entry-([a-zA-Z0-9_-]{10,})"/g))) ids.push(m[1]);
+        fileIds = Array.from(new Set(ids));
+      } catch (e) {
+        fileIds = [];
+      }
     }
   }
-  for (const fid of fileIds) {
-    const txt = await fetchDriveText(fid);
-    if (txt) Object.assign(merged, parseSquadText(txt));
+  // Dosyalar 6'şar 6'şar paralel indirilir (25 dosyayı sırayla indirmek mobil bağlantıda çok yavaş kalıyordu).
+  const CHUNK = 6;
+  for (let k = 0; k < fileIds.length; k += CHUNK) {
+    const batch = fileIds.slice(k, k + CHUNK);
+    const texts = await Promise.all(batch.map((fid) => fetchDriveText(fid)));
+    for (const txt of texts) {
+      if (txt) {
+        try { Object.assign(merged, parseSquadText(txt)); } catch (e) {}
+      }
+    }
   }
   return merged;
 }
@@ -6770,25 +6785,29 @@ async function fetchDriveSquads(link: string): Promise<Record<string, RealPlayer
 let REMOTE_SQUADS_READY = false;
 async function ensureRemoteSquads(): Promise<number> {
   if (REMOTE_SQUADS_READY) return Object.keys(REAL_SQUADS).length;
+  // Önce önbellekteki (önceden indirilmiş) kadrolar okunur; Drive'dan gelenler bunların üzerine yazılır.
   let squads: Record<string, RealPlayerSeed[]> = {};
+  try {
+    const cached = await AsyncStorage.getItem(SQUADS_CACHE_KEY);
+    if (cached) squads = JSON.parse(cached) || {};
+  } catch (e) {}
+  let freshCount = 0;
   if (SQUADS_DRIVE_LINK) {
+    const fresh: Record<string, RealPlayerSeed[]> = {};
     try {
-      squads = await Promise.race([
-        fetchDriveSquads(SQUADS_DRIVE_LINK),
-        new Promise<Record<string, RealPlayerSeed[]>>((resolve) => setTimeout(() => resolve({}), 20000)),
+      await Promise.race([
+        fetchDriveSquads(SQUADS_DRIVE_LINK, fresh),
+        new Promise<void>((resolve) => setTimeout(() => resolve(), 45000)),
       ]);
     } catch (e) {}
-  }
-  if (Object.keys(squads).length > 0) {
-    try { await AsyncStorage.setItem(SQUADS_CACHE_KEY, JSON.stringify(squads)); } catch (e) {}
-  } else {
-    try {
-      const cached = await AsyncStorage.getItem(SQUADS_CACHE_KEY);
-      if (cached) squads = JSON.parse(cached) || {};
-    } catch (e) {}
+    freshCount = Object.keys(fresh).length;
+    if (freshCount > 0) {
+      Object.assign(squads, fresh);
+      try { await AsyncStorage.setItem(SQUADS_CACHE_KEY, JSON.stringify(squads)); } catch (e) {}
+    }
   }
   Object.assign(REAL_SQUADS, squads);
-  REMOTE_SQUADS_READY = Object.keys(squads).length > 0;
+  REMOTE_SQUADS_READY = freshCount > 0;
   return Object.keys(squads).length;
 }
 
@@ -11976,7 +11995,7 @@ function Live({ session, lang = 'tr', onComplete }: { session: LiveSession; lang
       </View>
     </SafeAreaView>
   );
-    }type Tab =
+  }type Tab =
   | 'ana'
   | 'lig'
   | 'avrupa'
