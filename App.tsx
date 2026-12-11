@@ -6738,6 +6738,173 @@ async function fetchDriveText(id: string): Promise<string | null> {
       const res = await fetch(u);
       if (!res.ok) continue;
       const txt = await res.text();
+// ---------- KADRO LİSTELERİ ----------
+const EXTRA_SQUADS: Record<string, RealPlayerSeed[]> = {};
+const REAL_SQUADS: Record<string, RealPlayerSeed[]> = {};
+const REAL_SQUADS_NORM: Record<string, RealPlayerSeed[]> = {};
+
+function normSquadKey(name: string): string {
+  return (name || '')
+    .toLocaleLowerCase('tr-TR')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]/g, '');
+}
+
+function registerSquadsMap(map: Record<string, RealPlayerSeed[]>) {
+  Object.entries(map).forEach(([k, v]) => {
+    if (!Array.isArray(v) || v.length === 0) return;
+    REAL_SQUADS[k] = v;
+    const nk = normSquadKey(k);
+    if (nk) REAL_SQUADS_NORM[nk] = v;
+  });
+}
+
+const getCustomSquadSeeds = (teamName: string): RealPlayerSeed[] | undefined => {
+  const extra = EXTRA_SQUADS?.[teamName];
+  if (extra && extra.length > 0) return extra;
+  const real = REAL_SQUADS?.[teamName];
+  if (real && real.length > 0) return real;
+  const nk = normSquadKey(teamName);
+  const normMatch = nk ? REAL_SQUADS_NORM[nk] : undefined;
+  if (normMatch && normMatch.length > 0) return normMatch;
+  return undefined;
+};
+
+// ---------- GOOGLE DRIVE'DAN KADRO ÇEKME ----------
+// Klasör linki: https://drive.google.com/drive/folders/1_IW9yqt0G66iB-Sv9UI94CgghKIWTWta
+const SQUADS_DRIVE_LINK = 'https://drive.google.com/drive/folders/1_IW9yqt0G66iB-Sv9UI94CgghKIWTWta';
+const SQUADS_CACHE_KEY = 'futbol-menajer-squads-cache-v2';
+
+// Klasördeki tüm lig .txt dosyalarının doğrudan indirme kimlikleri (Kadro_01 -> Kadro_25)
+const DRIVE_SQUAD_FILE_IDS: string[] = [
+  '1T5VQpwY7Iqn-m4wjB3vsezbeeYW6eGym', // Kadro_01_Fransa_Ust_Ligi.txt
+  '1ZiyOA7i9TFowu7dy_1iac0D2cTSpfayS', // Kadro_02_Turkiye_Super_Lig.txt
+  '10NGjPhPgStoYXPAp24NGaCQuMYzhJ6wL', // Kadro_03_Ingiltere_Ust_Ligi.txt
+  '1B2jm-F0Eg6aNCxpIjUtm7cQFdU0F4qPI', // Kadro_04_Ingiltere_2_Lig.txt
+  '1eII-EwOveCJQ98OnhQ2pnH9tjXsvL1J0', // Kadro_05_Ispanya_Ust_Ligi.txt
+  '1GmDUdtFbfh34BMqQBh9RyCK-60sofq-A', // Kadro_06_Ispanya_2_Ligi.txt
+  '14n_CriZTr8noeX2nHNWVJZ3wnMGKSJD8', // Kadro_07_Almanya_Ust_Ligi.txt
+  '1OhgTUAkmJ4LdjuKeG7Eehu9vbFiohBwq', // Kadro_08_Almanya_2_Ligi.txt
+  '1YzTEEK45aTLI-Ps2lxheLzQ4LREBbkJf', // Kadro_09_Italya_Ust_Ligi.txt
+  '1rM971kTfxJLsrg53zdR-UVe9u2CvE1Vf', // Kadro_10_Italya_2_Ligi.txt
+  '1tBfawXQotl6SBAD-lEZiHNKL-YGRfKLf', // Kadro_11_Fransa_2_Ligi.txt
+  '1wrmNj5Bse4qASi2ESdut4Eze4f1QRNqK', // Kadro_12_Portekiz_Ust_Ligi.txt
+  '1aWsOolwo6mO7RJF-gfyP2ZONmUqfPUzN', // Kadro_13_Hollanda_Ust_Ligi.txt
+  '1A2ei2bfJL7gqDmn_s3VA6yLMglTlRRug', // Kadro_14_Belcika_Ust_Ligi.txt
+  '1pp4a0O1bvfOpROCKRhmIpR4au2Dg3WN2', // Kadro_15_Iskocya_Ust_Ligi.txt
+  '1F9JxQg06LZaOuMT9ienTYRtRcsARJyRC', // Kadro_16_Isvicre_Ust_Ligi.txt
+  '12Qs7nnPKvfykeDt0N6EFZ10kP-67H3lq', // Kadro_17_Danimarka_Ust_Ligi.txt
+  '1dfs41CpOkbJ-Qsqae4DKsxo3AHu2-cn5', // Kadro_18_Norvec_Ust_Ligi.txt
+  '11lLadr7A-U0QrcGDC-SbgK1T6SHUkDUc', // Kadro_19_Avusturya_Ust_Ligi.txt
+  '193zAqBLjIEiFZDbDvbaIRkVw1nv2ObKx', // Kadro_20_Isvec_Ust_Ligi.txt
+  '1cFad1Y7nGGUoAkwGZxgb0R1lu9WVkibm', // Kadro_21_Rusya_Ust_Ligi.txt
+  '1kVJfVFl7zRASXNWNeyLW_-_1_QboNTpM', // Kadro_22_Yunanistan_Ust_Ligi.txt
+  '1BgK73Ew7L9uppAvZEebYQkaXDJr35PdI', // Kadro_23_Dogu_Avrupa_Kulupleri.txt
+  '1pjmKAwsqTFJ1xYAhWOAMkUu_IQiAjv7u', // Kadro_24_Hirvatistan_Kismi.txt
+  '1xJRwFAQzIrmT_bKNhwX3TTVP5Ugt-ci-', // Kadro_25_Polonya_Cekya_Sirbistan_Kismi.txt
+];
+
+function driveIdFromLink(link: string): { id: string; folder: boolean } | null {
+  const l = (link || '').trim();
+  if (!l) return null;
+  const folder = /\/folders\//.test(l);
+  const m = l.match(/\/(?:file\/d|folders)\/([a-zA-Z0-9_-]{10,})/) || l.match(/[?&]id=([a-zA-Z0-9_-]{10,})/);
+  if (m) return { id: m[1], folder };
+  if (/^[a-zA-Z0-9_-]{20,}$/.test(l)) return { id: l, folder: false };
+  return null;
+}
+
+// Kadro dosyası formatı: 'Takım Adı': [ ['Oyuncu', 'MO', 80, 25, 180, 75, 'OO', 84, 'Sol', 'Türkiye'], ... ],
+// JSON formatı da desteklenir: { "Takım Adı": [[...], ...] }
+function parseSquadText(text: string): Record<string, RealPlayerSeed[]> {
+  const out: Record<string, RealPlayerSeed[]> = {};
+  let i = 0;
+  const n = text.length;
+  const skip = () => {
+    while (i < n) {
+      const ch = text[i];
+      if (ch === '/' && text[i + 1] === '/') { while (i < n && text[i] !== '\n') i++; continue; }
+      if (ch === '/' && text[i + 1] === '*') { const e = text.indexOf('*/', i + 2); i = e < 0 ? n : e + 2; continue; }
+      if (ch === ' ' || ch === '\n' || ch === '\r' || ch === '\t' || ch === ',' || ch === ';') { i++; continue; }
+      break;
+    }
+  };
+  const readStr = (): string => {
+    const q = text[i++];
+    let r = '';
+    while (i < n && text[i] !== q) {
+      if (text[i] === '\\' && i + 1 < n) { r += text[i + 1]; i += 2; continue; }
+      r += text[i++];
+    }
+    i++;
+    return r;
+  };
+  const readVal = (): any => {
+    skip();
+    const ch = text[i];
+    if (ch === "'" || ch === '"') return readStr();
+    if (ch === '[') {
+      i++;
+      const arr: any[] = [];
+      for (;;) {
+        skip();
+        if (i >= n) break;
+        if (text[i] === ']') { i++; break; }
+        arr.push(readVal());
+      }
+      return arr;
+    }
+    const m = text.slice(i, i + 40).match(/^(-?\d+(?:\.\d+)?|null|undefined|true|false)/);
+    if (m) {
+      i += m[1].length;
+      if (m[1] === 'null') return null;
+      if (m[1] === 'undefined') return undefined;
+      if (m[1] === 'true') return true;
+      if (m[1] === 'false') return false;
+      return Number(m[1]);
+    }
+    i++;
+    return undefined;
+  };
+  while (i < n) {
+    skip();
+    if (i >= n) break;
+    const ch = text[i];
+    if (ch === "'" || ch === '"') {
+      const key = readStr();
+      skip();
+      if (text[i] === ':') {
+        i++;
+        skip();
+        if (text[i] === '[') {
+          const val = readVal();
+          if (Array.isArray(val)) {
+            const rows = val.filter(
+              (r: any) => Array.isArray(r) && typeof r[0] === 'string' && typeof r[1] === 'string' && typeof r[2] === 'number' && typeof r[3] === 'number'
+            ) as RealPlayerSeed[];
+            if (rows.length >= 1) out[key] = rows;
+          }
+        }
+      }
+      continue;
+    }
+    i++;
+  }
+  return out;
+}
+
+async function fetchDriveText(id: string): Promise<string | null> {
+  const urls = [
+    `https://drive.usercontent.google.com/download?id=${id}&export=download&confirm=t`,
+    `https://drive.google.com/uc?export=download&id=${id}`,
+    `https://lh3.googleusercontent.com/d/${id}`,
+  ];
+  for (const u of urls) {
+    try {
+      const res = await fetch(u, { cache: 'no-store' });
+      if (!res.ok) continue;
+      const txt = await res.text();
       if (txt && !/^\s*<(!doctype|html)/i.test(txt)) return txt;
     } catch (e) {}
   }
@@ -6748,20 +6915,27 @@ async function fetchDriveSquads(link: string): Promise<Record<string, RealPlayer
   const ref = driveIdFromLink(link);
   if (!ref) return {};
   const merged: Record<string, RealPlayerSeed[]> = {};
-  let fileIds: string[] = [ref.id];
+  let fileIds: string[] = ref.folder ? [...DRIVE_SQUAD_FILE_IDS] : [ref.id];
+
   if (ref.folder) {
     try {
-      const res = await fetch(`https://drive.google.com/embeddedfolderview?id=${ref.id}`);
+      const res = await fetch(`https://drive.google.com/embeddedfolderview?id=${ref.id}`, { cache: 'no-store' });
       const html = await res.text();
-      const ids = Array.from(html.matchAll(/\/file\/d\/([a-zA-Z0-9_-]{10,})/g)).map((m) => m[1]);
-      fileIds = Array.from(new Set(ids));
-    } catch (e) {
-      fileIds = [];
-    }
+      const extraIds = Array.from(html.matchAll(/\/file\/d\/([a-zA-Z0-9_-]{10,})/g)).map((m) => m[1]);
+      if (extraIds.length > 0) {
+        fileIds = Array.from(new Set([...fileIds, ...extraIds]));
+      }
+    } catch (e) {}
   }
-  for (const fid of fileIds) {
-    const txt = await fetchDriveText(fid);
-    if (txt) Object.assign(merged, parseSquadText(txt));
+
+  const results = await Promise.all(
+    fileIds.map(async (fid) => {
+      const txt = await fetchDriveText(fid);
+      return txt ? parseSquadText(txt) : {};
+    })
+  );
+  for (const part of results) {
+    Object.assign(merged, part);
   }
   return merged;
 }
@@ -6774,7 +6948,7 @@ async function ensureRemoteSquads(forceRefresh = false): Promise<number> {
     try {
       squads = await Promise.race([
         fetchDriveSquads(SQUADS_DRIVE_LINK),
-        new Promise<Record<string, RealPlayerSeed[]>>((resolve) => setTimeout(() => resolve({}), 20000)),
+        new Promise<Record<string, RealPlayerSeed[]>>((resolve) => setTimeout(() => resolve({}), 25000)),
       ]);
     } catch (e) {}
   }
@@ -6786,11 +6960,10 @@ async function ensureRemoteSquads(forceRefresh = false): Promise<number> {
       if (cached) squads = JSON.parse(cached) || {};
     } catch (e) {}
   }
-  Object.assign(REAL_SQUADS, squads);
-  REMOTE_SQUADS_READY = Object.keys(squads).length > 0;
-  return Object.keys(squads).length;
+  registerSquadsMap(squads);
+  REMOTE_SQUADS_READY = Object.keys(REAL_SQUADS).length > 0;
+  return Object.keys(REAL_SQUADS).length;
 }
-
 // ---------- GERÇEKÇİ TAKIM SEZON HEDEFİ & KOVULMA DEĞERLENDİRME MOTORU ----------
 function computeTeamSeasonTarget(league: League, seed: TeamSeed, quota: QuotaEntry): SeasonTargetSpec {
   const sortedByRating = [...league.teams].sort((a, b) => b.rating - a.rating);
