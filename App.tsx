@@ -1,8 +1,7 @@
-import { useState, useEffect, useRef, useMemo } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
-  Image,
   Pressable,
   FlatList,
   ScrollView,
@@ -12,277 +11,76 @@ import {
   TextInput,
   KeyboardAvoidingView,
   Platform,
-  ActivityIndicator,
-  AppState,
-  AppStateStatus,
+  Image,
+  Animated,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-// ---------- TEMA & RENK SABİTLERİ ----------
+// ---------- RENK SABİTLERİ ----------
+// ---------- TEMA (KOYU / AÇIK) ----------
 type ThemeMode = 'dark' | 'light';
-
-type Palette = {
-  bg: string;
-  card: string;
-  line: string;
-  text: string;
-  dim: string;
-  accent: string;
-  warn: string;
-  red: string;
-  pitch: string;
-  good: string;
-  sec: string;
-  highlightRow: string;
-  modalBackdrop: string;
-  statusBarStyle: 'light-content' | 'dark-content';
+const DARK_C = {
+  bg: '#0B1120', card: '#111827', line: '#1F2937', text: '#F8FAFC',
+  dim: '#94A3B8', accent: '#38BDF8', warn: '#F87171', red: '#EF4444',
+  pitch: '#132A24', good: '#22C55E', sec: '#F59E0B',
+  activeBg: '#172554', currentBg: '#132238', chipBg: 'rgba(255,255,255,0.06)',
 };
-
-const DARK_PALETTE: Palette = {
-  bg: '#0B1120',
-  card: '#111827',
-  line: '#1F2937',
-  text: '#F8FAFC',
-  dim: '#94A3B8',
-  accent: '#38BDF8',
-  warn: '#F87171',
-  red: '#EF4444',
-  pitch: '#132A24',
-  good: '#22C55E',
-  sec: '#F59E0B',
-  highlightRow: '#172554',
-  modalBackdrop: 'rgba(0,0,0,0.7)',
-  statusBarStyle: 'light-content',
+const LIGHT_C: typeof DARK_C = {
+  bg: '#F1F5F9', card: '#FFFFFF', line: '#D9E2EC', text: '#0F172A',
+  dim: '#5B6B80', accent: '#0EA5E9', warn: '#DC2626', red: '#DC2626',
+  pitch: '#DCF5E7', good: '#16A34A', sec: '#D97706',
+  activeBg: '#E0F2FE', currentBg: '#DCFCE7', chipBg: 'rgba(15,23,42,0.05)',
 };
-
-const LIGHT_PALETTE: Palette = {
-  bg: '#F1F5F9',
-  card: '#FFFFFF',
-  line: '#CBD5E1',
-  text: '#0F172A',
-  dim: '#334155',
-  accent: '#0284C7',
-  warn: '#DC2626',
-  red: '#B91C1C',
-  pitch: '#DCFCE7',
-  good: '#15803D',
-  sec: '#B45309',
-  highlightRow: '#E0F2FE',
-  modalBackdrop: 'rgba(15,23,42,0.55)',
-  statusBarStyle: 'dark-content',
-};
-
-let C: Palette = { ...DARK_PALETTE };
-
-function applyThemePalette(mode: ThemeMode): Palette {
-  const next = mode === 'light' ? { ...LIGHT_PALETTE } : { ...DARK_PALETTE };
-  C = next;
-  return next;
+const C = { ...DARK_C };
+let CURRENT_THEME: ThemeMode = 'dark';
+const THEME_STORAGE_KEY = 'futbol-menajer-theme-v1';
+function applyTheme(mode: ThemeMode) {
+  CURRENT_THEME = mode;
+  Object.assign(C, mode === 'light' ? LIGHT_C : DARK_C);
+  Object.assign(s, makeStyles());
+  try {
+    StatusBar.setBarStyle(mode === 'light' ? 'dark-content' : 'light-content');
+    if (Platform.OS === 'android') StatusBar.setBackgroundColor(C.bg);
+  } catch (e) {}
 }
 
-// ---------- YILDIZ SKALASI YARDIMCILARI (85+ = 5, 80-85 = 4.5, 75-80 = 4, MENAJER BAŞLANGIÇ = 2.5) ----------
-function ratingToStars(rating: number): number {
-  const r = Number(rating);
-  if (!Number.isFinite(r)) return 2.5;
-  if (r >= 85) return 5.0;
-  if (r >= 80) return 4.5;
-  if (r >= 75) return 4.0;
-  if (r >= 71) return 3.5;
-  if (r >= 67) return 3.0;
-  if (r >= 63) return 2.5;
-  if (r >= 59) return 2.0;
-  if (r >= 55) return 1.5;
-  return 1.0;
-}
+// ---------- OYUN LOGOSU (GitHub: assets/ftl-logo.png) ----------
+const FTL_LOGO = require('./assets/ftl-logo.png');
 
-function fanStarsForName(teamName: string, rating: number): number {
-  const base = ratingToStars(rating);
-  const delta = ((hashStr(`fan-${teamName}`) % 3) - 1) * 0.5;
-  return clamp(Math.round((base + delta) * 2) / 2, 1.0, 5.0);
-}
-
-function StarBoxRating({
-  stars,
-  size = 14,
-  color = '#FACC15',
-  showValue = true,
-  textColor,
-}: {
-  stars: number;
-  size?: number;
-  color?: string;
-  showValue?: boolean;
-  textColor?: string;
-}) {
-  const val = clamp(Math.round((Number.isFinite(stars) ? stars : 2.5) * 2) / 2, 0.5, 5.0);
-  const starGlyphSize = Math.max(15, Math.round(size * 1.15));
-  const starBoxH = Math.round(starGlyphSize * 1.15);
-  const halfWidth = Math.round(starGlyphSize / 2);
-
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
-        {[1, 2, 3, 4, 5].map((idx) => {
-          const isFull = val >= idx;
-          const isHalf = !isFull && val >= idx - 0.5;
-
-          if (isFull) {
-            return (
-              <View
-                key={idx}
-                style={{
-                  width: starGlyphSize,
-                  height: starBoxH,
-                  justifyContent: 'center',
-                  alignItems: 'center',
-                }}
-              >
-                <Text
-                  style={{
-                    color,
-                    fontSize: starGlyphSize,
-                    lineHeight: starBoxH,
-                    fontWeight: '900',
-                    textAlign: 'center',
-                  }}
-                >
-                  ★
-                </Text>
-              </View>
-            );
-          }
-
-          if (isHalf) {
-            return (
-              <View
-                key={idx}
-                style={{
-                  width: starGlyphSize,
-                  height: starBoxH,
-                  justifyContent: 'center',
-                  alignItems: 'center',
-                  position: 'relative',
-                }}
-              >
-                <Text
-                  style={{
-                    color: C.dim,
-                    fontSize: starGlyphSize,
-                    lineHeight: starBoxH,
-                    fontWeight: '900',
-                    textAlign: 'center',
-                  }}
-                >
-                  ☆
-                </Text>
-                <View
-                  style={{
-                    position: 'absolute',
-                    top: 0,
-                    bottom: 0,
-                    left: 0,
-                    width: halfWidth,
-                    overflow: 'hidden',
-                    alignItems: 'flex-start',
-                    justifyContent: 'center',
-                  }}
-                >
-                  <Text
-                    style={{
-                      color,
-                      fontSize: starGlyphSize,
-                      lineHeight: starBoxH,
-                      fontWeight: '900',
-                      width: starGlyphSize,
-                      textAlign: 'center',
-                    }}
-                  >
-                    ★
-                  </Text>
-                </View>
-              </View>
-            );
-          }
-
-          return (
-            <View
-              key={idx}
-              style={{
-                width: starGlyphSize,
-                height: starBoxH,
-                justifyContent: 'center',
-                alignItems: 'center',
-              }}
-            >
-              <Text
-                style={{
-                  color: C.dim,
-                  fontSize: starGlyphSize,
-                  lineHeight: starBoxH,
-                  fontWeight: '900',
-                  textAlign: 'center',
-                }}
-              >
-                ☆
-              </Text>
-            </View>
-          );
-        })}
-      </View>
-      {showValue && (
-        <Text style={{ color: textColor || C.text, fontSize: Math.max(11, size - 1), fontWeight: '800' }}>
-          {val.toFixed(1)}
-        </Text>
-      )}
-    </View>
-  );
-}
-
-function formatStarDisplay(stars: number): string {
-  const val = clamp(Math.round((Number.isFinite(stars) ? stars : 2.5) * 2) / 2, 0.5, 5.0);
-  const full = Math.floor(val);
-  const hasHalf = val - full >= 0.5;
-  const empty = Math.max(0, 5 - full - (hasHalf ? 1 : 0));
-  return `${'★'.repeat(full)}${hasHalf ? '◐' : ''}${'☆'.repeat(empty)} ${val.toFixed(1)}`;
-}
-
-function getClubTierLabel(rating: number, lang: LangCode): string {
-  const isTr = lang === 'tr';
-  if (rating >= 85) return isTr ? 'Dünya devi' : 'Global superpower';
-  if (rating >= 80) return isTr ? 'Üst düzey elit kulüp' : 'Top-tier European club';
-  if (rating >= 75) return isTr ? 'Avrupa iddialısı kulüp' : 'European contender';
-  if (rating >= 70) return isTr ? 'Orta-üst sıra kulübü' : 'Upper-mid table club';
-  return isTr ? 'Gelişim ve denge kulübü' : 'Developing club';
-}
-
-// ---------- AÇILIŞ LOGOSU (ASSETS/FTL-LOGO.PNG) ----------
-const SPLASH_LOGO_SOURCE = require('./assets/ftl-logo.png');
-
-function OpeningSplashScreen({ lang, onFinish }: { lang: LangCode; onFinish: () => void }) {
+// ---------- AÇILIŞ EKRANI (LOGO) ----------
+const INTRO_MIN_MS = 1800;
+const FTL_GREEN = '#2EE59D';
+function IntroSplashScreen() {
+  const fade = useRef(new Animated.Value(0)).current;
+  const scale = useRef(new Animated.Value(0.86)).current;
+  const bar = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    const timer = setTimeout(() => {
-      onFinish();
-    }, 1500);
-    return () => clearTimeout(timer);
-  }, [onFinish]);
-
+    Animated.parallel([
+      Animated.timing(fade, { toValue: 1, duration: 650, useNativeDriver: true }),
+      Animated.spring(scale, { toValue: 1, friction: 6, tension: 60, useNativeDriver: true }),
+      Animated.timing(bar, { toValue: 1, duration: INTRO_MIN_MS, useNativeDriver: false }),
+    ]).start();
+  }, []);
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center', padding: 24 }}>
-      <Pressable onPress={onFinish} style={{ alignItems: 'center', justifyContent: 'center', width: '100%' }}>
+    <SafeAreaView style={[s.root, { alignItems: 'center', justifyContent: 'center' }]}>
+      <Animated.View style={{ opacity: fade, transform: [{ scale }], alignItems: 'center' }}>
         <Image
-          source={SPLASH_LOGO_SOURCE}
-          resizeMode="contain"
+          source={FTL_LOGO}
+          style={{ width: 250, height: 250, borderRadius: 36, borderWidth: 1, borderColor: '#1E3A34' }}
+          resizeMode="cover"
+        />
+      </Animated.View>
+      <View style={{ width: 160, height: 4, borderRadius: 2, backgroundColor: C.line, marginTop: 28, overflow: 'hidden' }}>
+        <Animated.View
           style={{
-            width: 240,
-            height: 240,
-            borderRadius: 44,
+            height: 4,
+            borderRadius: 2,
+            backgroundColor: FTL_GREEN,
+            width: bar.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }),
           }}
         />
-        <Text style={{ color: C.dim, fontSize: 12, marginTop: 16 }}>
-          {trText(lang, 'loading')}
-        </Text>
-      </Pressable>
+      </View>
     </SafeAreaView>
   );
 }
@@ -307,8 +105,6 @@ type DomStage = 'Son 16' | 'Çeyrek Final' | 'Yarı Final' | 'Final';
 type Phase = 'summer' | 'winter' | 'season' | 'intl_break';
 type LoanStatus = 'none' | 'loaned_out' | 'loaned_in';
 type PressLevel = 'Düşük' | 'Dengeli' | 'Yüksek';
-type DefenseAggression = 'Yumuşak' | 'Orta' | 'Sert';
-type SeasonGrade = 'A' | 'B' | 'C' | 'D' | 'F';
 type MatchTempoCmd = 'normal' | 'all_out_attack' | 'time_waste';
 type SetPieceRole = 'captain' | 'penalty' | 'rightCorner' | 'leftCorner' | 'shortFreeKick' | 'longFreeKick';
 type GamePlanSection = 'formasyon' | 'taktikler' | 'takimrolu';
@@ -442,6 +238,8 @@ type NewspaperIssue = {
   secondLegendQuote?: string;
   fanQuote: string;
   trustSnapshot: number;
+  editionTag?: string;
+  ctaLabel?: string;
 };
 
 type RetiredRegenEntry = {
@@ -552,6 +350,7 @@ type WorldLeagueSnapshot = {
   rows: Row[];
   topStats: WorldLeaguePlayerStat[];
   weekSimulated: number;
+  results?: { week: number; home: string; away: string; hg: number; ag: number }[];
 };
 
 type SetPieceAssignments = {
@@ -616,7 +415,6 @@ type Team = {
   players: Player[];
   formation: string;
   style: Style;
-  defenseAggression?: DefenseAggression;
   xi: string[];
   budget: number;
   setPieces: SetPieceAssignments;
@@ -625,13 +423,14 @@ type Team = {
   trainingFocus?: TrainingFocus;
   trainingFacilityLevel?: number;
   stadiumLevel?: number;
+  defHard?: DefenseHardness;
 };
 
 type MatchEvent = {
   minute: number; team: 'home' | 'away'; player: string; pid: string;
-  kind: 'goal' | 'own_goal' | 'var_cancel' | 'yellow' | 'red' | 'miss' | 'sub' | 'attack';
+  kind: 'goal' | 'yellow' | 'red' | 'miss' | 'sub' | 'attack' | 'note';
   assist?: string; assistId?: string;
-  detail?: 'direct' | 'second_yellow' | 'header' | 'set_piece' | 'cut_inside' | 'penalty' | 'var_goal' | 'var_penalty' | 'var_no_penalty';
+  detail?: 'direct' | 'second_yellow' | 'header' | 'set_piece' | 'cut_inside' | 'penalty' | 'own_goal';
   commentary?: string;
 };
 type Match = {
@@ -679,9 +478,6 @@ type Trophy = {
 type ManagerProfile = {
   identity?: CareerProfileIdentity;
   rep: number;
-  stars?: number;
-  lastSeasonGrade?: SeasonGrade;
-  campUsedSeason?: number;
   played: number;
   w: number;
   d: number;
@@ -690,11 +486,17 @@ type ManagerProfile = {
   ga: number;
   trophies: Trophy[];
   clubs: string[];
+  stars?: number;
+  lastGrade?: SeasonGrade;
+  campSeason?: number;
+  campGain?: number;
 };
+type SeasonGrade = 'A' | 'B' | 'C' | 'D' | 'F';
 type IncomingOffer = {
   id: string;
   playerId: string;
   club: string;
+  clubId?: string;
   intent: 'buy' | 'loan';
   amount: number;
   maxAmount: number;
@@ -810,6 +612,7 @@ type LiveSession = {
   aggBaseAway?: number;
   subtitle: string;
   badgeColor?: string;
+  matchDay?: MatchDayInfo;
 };
 
 type RealPlayerSeed = [
@@ -828,40 +631,8 @@ type RealPlayerSeed = [
 const ERZURUM_GENCLER_TEAM = 'Erzurum Üniversiteli Gençler SK';
 const ACADEMY_CAPACITY = 15;
 const LANG_STORAGE_KEY = 'futbol-menajer-lang-v1';
-const THEME_STORAGE_KEY = 'futbol-menajer-theme-v1';
-const ONBOARDING_DONE_KEY = 'futbol-menajer-onboarding-done-v1';
 const PROFILE_STORAGE_KEY = 'futbol-menajer-career-profile-v1';
-const DRIVE_SQUADS_CACHE_KEY = 'futbol-menajer-drive-squads-txt-v1';
 const INTL_BREAK_WEEKS = [5, 11, 19, 27];
-
-// GOOGLE DRIVE "KADROLAR" KLASÖRÜNDEKİ LİG .TXT DOSYALARI
-const DRIVE_SQUAD_FILES: { title: string; fileId: string }[] = [
-  { title: 'Kadro_01_Fransa_Ust_Ligi.txt', fileId: '1T5VQpwY7Iqn-m4wjB3vsezbeeYW6eGym' },
-  { title: 'Kadro_02_Turkiye_Super_Lig.txt', fileId: '1ZiyOA7i9TFowu7dy_1iac0D2cTSpfayS' },
-  { title: 'Kadro_03_Ingiltere_Ust_Ligi.txt', fileId: '10NGjPhPgStoYXPAp24NGaCQuMYzhJ6wL' },
-  { title: 'Kadro_04_Ingiltere_2_Lig.txt', fileId: '1B2jm-F0Eg6aNCxpIjUtm7cQFdU0F4qPI' },
-  { title: 'Kadro_05_Ispanya_Ust_Ligi.txt', fileId: '1eII-EwOveCJQ98OnhQ2pnH9tjXsvL1J0' },
-  { title: 'Kadro_06_Ispanya_2_Ligi.txt', fileId: '1GmDUdtFbfh34BMqQBh9RyCK-60sofq-A' },
-  { title: 'Kadro_07_Almanya_Ust_Ligi.txt', fileId: '14n_CriZTr8noeX2nHNWVJZ3wnMGKSJD8' },
-  { title: 'Kadro_08_Almanya_2_Lig.txt', fileId: '1OhgTUAkmJ4LdjuKeG7Eehu9vbFiohBwq' },
-  { title: 'Kadro_09_Italya_Ust_Ligi.txt', fileId: '1YzTEEK45aTLI-Ps2lxheLzQ4LREBbkJf' },
-  { title: 'Kadro_10_Italya_2_Lig.txt', fileId: '1rM971kTfxJLsrg53zdR-UVe9u2CvE1Vf' },
-  { title: 'Kadro_11_Fransa_2_Lig.txt', fileId: '1tBfawXQotl6SBAD-lEZiHNKL-YGRfKLf' },
-  { title: 'Kadro_12_Portekiz_Ust_Ligi.txt', fileId: '1wrmNj5Bse4qASi2ESdut4Eze4f1QRNqK' },
-  { title: 'Kadro_13_Hollanda_Ust_Ligi.txt', fileId: '1aWsOolwo6mO7RJF-gfyP2ZONmUqfPUzN' },
-  { title: 'Kadro_14_Belcika_Ust_Ligi.txt', fileId: '1A2ei2bfJL7gqDmn_s3VA6yLMglTlRRug' },
-  { title: 'Kadro_15_Iskocya_Ust_Ligi.txt', fileId: '1pp4a0O1bvfOpROCKRhmIpR4au2Dg3WN2' },
-  { title: 'Kadro_16_Isvicre_Ust_Ligi.txt', fileId: '1F9JxQg06LZaOuMT9ienTYRtRcsARJyRC' },
-  { title: 'Kadro_17_Danimarka_Ust_Ligi.txt', fileId: '12Qs7nnPKvfykeDt0N6EFZ10kP-67H3lq' },
-  { title: 'Kadro_18_Norvec_Ust_Ligi.txt', fileId: '1dfs41CpOkbJ-Qsqae4DKsxo3AHu2-cn5' },
-  { title: 'Kadro_19_Avusturya_Ust_Ligi.txt', fileId: '11lLadr7A-U0QrcGDC-SbgK1T6SHUkDUc' },
-  { title: 'Kadro_20_Isvec_Ust_Ligi.txt', fileId: '193zAqBLjIEiFZDbDvbaIRkVw1nv2ObKx' },
-  { title: 'Kadro_21_Rusya_Ust_Ligi.txt', fileId: '1cFad1Y7nGGUoAkwGZxgb0R1lu9WVkibm' },
-  { title: 'Kadro_22_Yunanistan_Ust_Ligi.txt', fileId: '1kVJfVFl7zRASXNWNeyLW_-_1_QboNTpM' },
-  { title: 'Kadro_23_Dogu_Avrupa_Kulupleri.txt', fileId: '1BgK73Ew7L9uppAvZEebYQkaXDJr35PdI' },
-  { title: 'Kadro_24_Hirvatistan_Kismi.txt', fileId: '1pjmKAwsqTFJ1xYAhWOAMkUu_IQiAjv7u' },
-  { title: 'Kadro_25_Polonya_Cekya_Sirbistan_Kismi.txt', fileId: '1xJRwFAQzIrmT_bKNhwX3TTVP5Ugt-ci-' },
-];
 
 const DEFAULT_CAREER_IDENTITY: CareerProfileIdentity = {
   firstName: '',
@@ -1090,7 +861,7 @@ const TRAINING_DESC_ALL: Record<LangCode, Record<TrainingFocus, string>> = {
     Dengeli: 'Balansert utvikling i alle ledd med normal skaderisiko.',
     Hücum: 'Øker utvikling og målform for spisser, vinger og offensive midtbanespillere.',
     Savunma: 'Styrker utvikling og defensiv trygghet hos forsvarere og defensive midtbanespillere.',
-    Taktik: 'Forbedrer taktisk samspill og dødballer.',
+    Taktik: 'Forbedrer taktisk samhandling og dødballer.',
     Kondisyon: 'Senker skaderisiko og gir raskere restitusjon.',
   },
   da: {
@@ -1138,7 +909,7 @@ const TRAINING_DESC_ALL: Record<LangCode, Record<TrainingFocus, string>> = {
   sr: {
     Dengeli: 'Uravnotežen razvoj svih linija uz standardan rizik od povreda.',
     Hücum: 'Podstiče napredak i realizaciju napadača, krila i ofanzivnih veznih.',
-    Savunma: 'Jača napredak i čvrstoću defanzivaca i zadnjih veznih.',
+    Savunma: 'Jača napredak i čvrstinu defanzivaca i zadnjih veznih.',
     Taktik: 'Unapređuje taktičku uigranost i prekide.',
     Kondisyon: 'Smanjuje rizik od povreda i ubrzava oporavak.',
   },
@@ -1211,29 +982,6 @@ const PRESS_LABELS: Record<LangCode, Record<PressLevel, string>> = {
   ar_ma: { Düşük: 'منخفض', Dengeli: 'متوازن', Yüksek: 'عالي' },
 };
 
-const DEFENSE_AGGRESSION_LABELS: Record<LangCode, Record<DefenseAggression, string>> = {
-  tr: { Yumuşak: 'Yumuşak', Orta: 'Orta', Sert: 'Sert' },
-  en: { Yumuşak: 'Soft', Orta: 'Medium', Sert: 'Hard' },
-  es: { Yumuşak: 'Suave', Orta: 'Media', Sert: 'Dura' },
-  pt: { Yumuşak: 'Suave', Orta: 'Média', Sert: 'Dura' },
-  de: { Yumuşak: 'Sanft', Orta: 'Mittel', Sert: 'Hart' },
-  it: { Yumuşak: 'Morbida', Orta: 'Media', Sert: 'Dura' },
-  fr: { Yumuşak: 'Souple', Orta: 'Moyenne', Sert: 'Dur' },
-  nl: { Yumuşak: 'Zacht', Orta: 'Gemiddeld', Sert: 'Hard' },
-  hr: { Yumuşak: 'Blaga', Orta: 'Srednja', Sert: 'Oštra' },
-  no: { Yumuşak: 'Myk', Orta: 'Middels', Sert: 'Hard' },
-  da: { Yumuşak: 'Blød', Orta: 'Middel', Sert: 'Hård' },
-  sv: { Yumuşak: 'Mjuk', Orta: 'Medel', Sert: 'Hård' },
-  ru: { Yumuşak: 'Мягкая', Orta: 'Средняя', Sert: 'Жёсткая' },
-  uk: { Yumuşak: 'Мʼяка', Orta: 'Середня', Sert: 'Жорстка' },
-  pl: { Yumuşak: 'Miękka', Orta: 'Średnia', Sert: 'Twarda' },
-  el: { Yumuşak: 'Ήπια', Orta: 'Μέτρια', Sert: 'Σκληρή' },
-  sr: { Yumuşak: 'Blaga', Orta: 'Srednja', Sert: 'Oštra' },
-  cs: { Yumuşak: 'Mírná', Orta: 'Střední', Sert: 'Tvrdá' },
-  ro: { Yumuşak: 'Moale', Orta: 'Medie', Sert: 'Dură' },
-  ar_ma: { Yumuşak: 'ناعم', Orta: 'متوسط', Sert: 'قوي' },
-};
-
 const COUNTRY_NAMES_BY_LANG: Partial<Record<LangCode, Record<string, string>>> = {
   en: {
     'İngiltere': 'England', 'İspanya': 'Spain', 'Almanya': 'Germany', 'İtalya': 'Italy', 'Fransa': 'France',
@@ -1277,7 +1025,7 @@ const COUNTRY_NAMES_BY_LANG: Partial<Record<LangCode, Record<string, string>>> =
     'Finlandiya': 'Finnland', 'İzlanda': 'Island', 'Bosna-Hersek': 'Bosnien & Herz.', 'Bulgaristan': 'Bulgarien', 'Kuzey Makedonya': 'Nordmazedonien',
     'Karadağ': 'Montenegro', 'Filistin': 'Palästina', 'Arjantin': 'Argentinien', 'Brezilya': 'Brasilien', 'Uruguay': 'Uruguay',
     'Kolombiya': 'Kolumbien', 'Ekvador': 'Ecuador', 'Şili': 'Chile', 'Paraguay': 'Paraguay', 'Peru': 'Peru', 'Venezuela': 'Venezuela',
-    'ABD': 'USA', 'Meksika': 'Mexiko', 'Kanada': 'Kanada', 'Kosta Rika': 'Costa Rica', 'Panama': 'Panama', 'Jamaika': 'Jamaica',
+    'ABD': 'USA', 'Meksika': 'Mexiko', 'Kanada': 'Kanada', 'Kosta Rika': 'Costa Rica', 'Panama': 'Panama', 'Jamaika': 'Jamaika',
     'Fas': 'Marokko', 'Senegal': 'Senegal', 'Mısır': 'Ägypten', 'Nijerya': 'Nigeria', 'Fildişi Sahili': 'Elfenbeinküste',
     'Cezayir': 'Algerien', 'Tunus': 'Tunesien', 'Kamerun': 'Kamerun', 'Gana': 'Ghana', 'Güney Afrika': 'Südafrika', 'Mali': 'Mali',
     'Japonya': 'Japan', 'Güney Kore': 'Südkorea', 'Avustralya': 'Australien', 'İran': 'Iran', 'Suudi Arabistan': 'Saudi-Arabien',
@@ -2114,6 +1862,7 @@ const STYLE_DESC_BY_LANG: Record<LangCode, Record<Style, string>> = {
 function tStyleDesc(lang: LangCode, st: Style): string {
   return STYLE_DESC_BY_LANG[lang]?.[st] || STYLE_DESC_BY_LANG.en[st];
 }
+
 // ---------- 20 DİL KULÜP SEZON HEDEFİ ÇEVİRİLERİ ----------
 type TargetVariantKey = 'direct_promo' | 'promo_push' | 'div2_survival' | 'title' | 'euro' | 'top_half' | 'survival';
 
@@ -2260,7 +2009,7 @@ const TARGET_TEMPLATES_20: Record<LangCode, Record<TargetVariantKey, string>> = 
     title: 'Walczyć o mistrzostwo i zajść daleko w Pucharze',
     euro: 'Walczyć o europejskie puchary (Top {n})',
     top_half: 'Zakończyć stabilny sezon w Top {n}',
-    survival: 'Uniknąć spadku i utrzymać się w ligi',
+    survival: 'Uniknąć spadku i utrzymać się w lidze',
   },
   el: {
     direct_promo: 'Τερματισμός στην πρώτη {n}-άδα για απευθείας άνοδο',
@@ -2320,22 +2069,19 @@ function tSeasonTargetLabel(lang: LangCode, spec: SeasonTargetSpec): string {
 // ---------- TAM 20 DİL ARAYÜZ SÖZLÜĞÜ ----------
 type UiDict = {
   selectLangTitle: string; selectLangSub: string; changeLang: string; loading: string;
-  themeSelectTitle: string; themeSelectSub: string; darkTheme: string; lightTheme: string;
   profileTitle: string; profileSub: string; firstNameLbl: string; lastNameLbl: string; ageLbl: string; nationalityLbl: string; continueBtn: string;
-  quickContinue: string; savedSlots: string; slotWord: string; emptySlot: string; newCareer: string; loadingSquadsMsg: string;
+  quickContinue: string; savedSlots: string; slotWord: string; emptySlot: string; newCareer: string;
   loadBtn: string; deleteBtn: string; confirmDel: string; cancelBtn: string;
   mainMenu: string; saveBtn: string; chooseLeague: string; chooseTeam: string;
   backToLeagues: string; showSquad: string; hideSquad: string; startWithClub: string;
-  powerLbl: string; fansLbl: string; expectationsTitle: string; confirmStartBtn: string;
-  tabHome: string; tabLeague: string; tabEuro: string; tabCup: string; tabPlan: string; tabSquad: string;
+  tabLeague: string; tabEuro: string; tabCup: string; tabPlan: string; tabSquad: string;
   tabBoard: string; tabStaff: string; tabAcademy: string; tabTransfer: string;
   tabFixture: string; tabDataBank: string; tabCareer: string; tabNews: string;
   playWeek: string; playCup: string; oppAnalysis: string; advanceBreakBtn: string;
   intlBreakBanner: string; intlBreakPlayBtn: string; intlBreakDesc: string;
   secTable: string; secGoals: string; secAssists: string; secCup: string; secCoeff: string;
   secForm: string; secTactics: string; secRoles: string;
-  autoXI: string; autoBtn: string; pressLabel: string; defAggressionLabel: string;
-  campTitle: string; campAttendBtn: string; campFirstSummerLocked: string; campAlreadyUsed: string;
+  autoXI: string; autoBtn: string; pressLabel: string;
   livePause: string; liveResume: string; liveSubs: string; liveTactics: string; liveSkip: string; liveContinue: string;
   livePoss: string; liveShots: string; livePasses: string; livePassAcc: string; liveBigChances: string; liveCorners: string; liveBench: string; liveMotm: string;
   sqForSale: string; sqForLoan: string; sqLoanedOut: string; sqLoanedIn: string;
@@ -2365,17 +2111,20 @@ type UiDict = {
   careerMuseum: string; careerMuseumEmpty: string; careerOffers: string; careerOffersEmpty: string;
   careerStarLevel: string; careerAcceptJob: string;
   wkUnit: string; kCurrency: string;
+  themeTitle?: string; themeSub?: string; themeDark?: string; themeLight?: string; themeDarkDesc?: string; themeLightDesc?: string; themeBtn?: string; squadSync?: string; squadSyncSub?: string; tabHome?: string;
 };
 
 const TR_UI: UiDict = {
+  themeTitle: 'Tema Seçimi', themeSub: 'Oyunu hangi görünümle oynamak istersin? Daha sonra ana menüden değiştirebilirsin.',
+  themeDark: 'Koyu Tema', themeLight: 'Açık Tema', themeDarkDesc: 'Gece ve düşük ışık için göz yormayan koyu görünüm.',
+  themeLightDesc: 'Gündüz için ferah, aydınlık görünüm.', themeBtn: 'Tema',
+  squadSync: 'Kadrolar güncelleniyor...', squadSyncSub: 'Güncel takım kadroları indiriliyor.',
   selectLangTitle: 'Dil Seçimi', selectLangSub: 'Football Team Leader oyununa başlamak için dilini seç.', changeLang: 'Dil', loading: 'Yükleniyor...',
-  themeSelectTitle: 'Tema Seçimi', themeSelectSub: 'Koyu veya açık tema seçerek devam et.', darkTheme: 'Koyu Tema', lightTheme: 'Açık Tema',
   profileTitle: 'Kariyer Profili', profileSub: 'Menajer kimliğini oluştur ve takım seçimine geç.', firstNameLbl: 'İsim', lastNameLbl: 'Soyisim', ageLbl: 'Yaş (18–75)', nationalityLbl: 'Milliyet', continueBtn: 'Devam Et →',
-  quickContinue: 'HIZLI DEVAM', savedSlots: 'Kayıtlı Oyun Slotları', slotWord: 'Slot', emptySlot: 'Boş kayıt alanı', newCareer: 'Yeni Kariyer', loadingSquadsMsg: 'Kadrolar yükleniyor...',
+  quickContinue: 'HIZLI DEVAM', savedSlots: 'Kayıtlı Oyun Slotları', slotWord: 'Slot', emptySlot: 'Boş kayıt alanı', newCareer: 'Yeni Kariyer',
   loadBtn: 'Yükle', deleteBtn: 'Sil', confirmDel: 'Evet, Sil', cancelBtn: 'Vazgeç',
   mainMenu: 'Ana Menü', saveBtn: 'Kaydet', chooseLeague: 'Hangi ligde menajerlik yapacaksın?', chooseTeam: 'Takımını seç',
-  backToLeagues: 'Lig seçimine dön', showSquad: 'Takımın kadrosunu gör', hideSquad: 'Kadroyu gizle', startWithClub: 'ile kariyerine başla',
-  powerLbl: 'Takım Gücü', fansLbl: 'Taraftar', expectationsTitle: 'Yönetim Beklentileri', confirmStartBtn: 'Kariyere Başla',
+  backToLeagues: 'Lig seçimine dön', showSquad: 'Kadroyu Gör', hideSquad: 'Kadroyu Gizle', startWithClub: 'ile kariyerine başla',
   tabHome: 'Ana Sayfa', tabLeague: 'Lig', tabEuro: 'Avrupa Macerası', tabCup: 'Ulusal Kupa', tabPlan: 'Oyun Planı', tabSquad: 'Takım Yönetimi',
   tabBoard: 'Yönetim', tabStaff: 'Teknik Ekip', tabAcademy: 'Altyapı', tabTransfer: 'Transfer Merkezi',
   tabFixture: 'Fikstür', tabDataBank: 'Veri Bankası', tabCareer: 'Kariyer', tabNews: 'Haber',
@@ -2384,10 +2133,7 @@ const TR_UI: UiDict = {
   intlBreakDesc: 'Eleme grup maçları oynanıyor. Milli takıma çağrılan oyuncularının dakika, gol ve asist raporları maçlardan sonra gelecek.',
   secTable: 'Puan Tablosu', secGoals: 'Gol Krallığı', secAssists: 'Asist Krallığı', secCup: 'Kupa & Fikstür', secCoeff: 'Ülke Katsayı Puanı',
   secForm: 'Formasyon', secTactics: 'Taktikler', secRoles: 'Takım Rolü',
-  autoXI: 'En İyi 11’i Otomatik Kur', autoBtn: 'Otomatik', pressLabel: 'Baskı / Pres', defAggressionLabel: 'Savunma Sertliği',
-  campTitle: 'Yaz Antrenörlük Kampı', campAttendBtn: 'Kampa Katıl',
-  campFirstSummerLocked: 'İlk yaz transfer döneminde kampa katılamazsın; sonraki yaz dönemlerinde açılır.',
-  campAlreadyUsed: 'Bu yaz kamp hakkını kullandın.',
+  autoXI: 'En İyi 11’i Otomatik Kur', autoBtn: 'Otomatik', pressLabel: 'Baskı / Pres',
   livePause: 'Duraklat', liveResume: 'Devam', liveSubs: 'Değişiklik', liveTactics: 'Taktikler', liveSkip: 'Maçı atla (mevcut taktikle bitir)', liveContinue: 'Devam',
   livePoss: 'Topla Oynama', liveShots: 'Şut (İsabet)', livePasses: 'Pas', livePassAcc: 'Pas İsabeti', liveBigChances: 'Net Pozisyon', liveCorners: 'Korner', liveBench: 'Yedekler', liveMotm: 'MAÇIN ADAMI',
   sqForSale: 'Satılık', sqForLoan: 'Kiralık', sqLoanedOut: 'Kirada', sqLoanedIn: 'Gelen',
@@ -2441,14 +2187,16 @@ const TR_UI: UiDict = {
 };
 
 const EN_UI: UiDict = {
+  themeTitle: 'Choose Theme', themeSub: 'Pick how the game looks. You can change it later from the main menu.',
+  themeDark: 'Dark Theme', themeLight: 'Light Theme', themeDarkDesc: 'Easy on the eyes at night and in low light.',
+  themeLightDesc: 'Bright, clean look for daytime.', themeBtn: 'Theme',
+  squadSync: 'Updating squads...', squadSyncSub: 'Downloading the latest team squads.',
   selectLangTitle: 'Select Language', selectLangSub: 'Choose your language to begin Football Team Leader.', changeLang: 'Language', loading: 'Loading...',
-  themeSelectTitle: 'Select Theme', themeSelectSub: 'Choose dark or light theme to continue.', darkTheme: 'Dark Theme', lightTheme: 'Light Theme',
   profileTitle: 'Career Profile', profileSub: 'Set up your manager identity and continue to team selection.', firstNameLbl: 'First Name', lastNameLbl: 'Last Name', ageLbl: 'Age (18–75)', nationalityLbl: 'Nationality', continueBtn: 'Continue →',
-  quickContinue: 'QUICK RESUME', savedSlots: 'Saved Career Slots', slotWord: 'Slot', emptySlot: 'Empty save slot', newCareer: 'New Career', loadingSquadsMsg: 'Loading squads...',
+  quickContinue: 'QUICK RESUME', savedSlots: 'Saved Career Slots', slotWord: 'Slot', emptySlot: 'Empty save slot', newCareer: 'New Career',
   loadBtn: 'Load', deleteBtn: 'Delete', confirmDel: 'Yes, Delete', cancelBtn: 'Cancel',
   mainMenu: 'Main Menu', saveBtn: 'Save', chooseLeague: 'Which league will you manage in?', chooseTeam: 'Select your club',
-  backToLeagues: 'Back to leagues', showSquad: 'View club squad', hideSquad: 'Hide squad', startWithClub: 'Start career with',
-  powerLbl: 'Club Strength', fansLbl: 'Supporters', expectationsTitle: 'Board Expectations', confirmStartBtn: 'Start Career',
+  backToLeagues: 'Back to leagues', showSquad: 'View Squad', hideSquad: 'Hide squad', startWithClub: 'Start career with',
   tabHome: 'Home', tabLeague: 'League', tabEuro: 'Europe', tabCup: 'National Cup', tabPlan: 'Game Plan', tabSquad: 'Squad',
   tabBoard: 'Board', tabStaff: 'Staff & Training', tabAcademy: 'Academy', tabTransfer: 'Transfers',
   tabFixture: 'Fixtures', tabDataBank: 'Data Bank', tabCareer: 'Career', tabNews: 'News',
@@ -2457,10 +2205,7 @@ const EN_UI: UiDict = {
   intlBreakDesc: 'Qualifiers are underway. Minutes, goals and assists of your called-up players will be reported right after.',
   secTable: 'Standings', secGoals: 'Top Scorers', secAssists: 'Top Assists', secCup: 'Cup & Fixtures', secCoeff: 'Country Coefficients',
   secForm: 'Formation', secTactics: 'Tactics', secRoles: 'Team Roles',
-  autoXI: 'Auto Best XI', autoBtn: 'Auto', pressLabel: 'Pressing', defAggressionLabel: 'Defensive Aggression',
-  campTitle: 'Summer Coaching Camp', campAttendBtn: 'Attend Camp',
-  campFirstSummerLocked: 'Available starting from the second summer transfer window.',
-  campAlreadyUsed: 'Camp slot already used this summer.',
+  autoXI: 'Auto Best XI', autoBtn: 'Auto', pressLabel: 'Pressing',
   livePause: 'Pause', liveResume: 'Resume', liveSubs: 'Subs', liveTactics: 'Tactics', liveSkip: 'Skip to Full-Time', liveContinue: 'Continue',
   livePoss: 'Possession', liveShots: 'Shots (On Target)', livePasses: 'Passes', livePassAcc: 'Pass Accuracy', liveBigChances: 'Big Chances', liveCorners: 'Corners', liveBench: 'Bench', liveMotm: 'MAN OF THE MATCH',
   sqForSale: 'For Sale', sqForLoan: 'For Loan', sqLoanedOut: 'Loaned Out', sqLoanedIn: 'Loaned In',
@@ -2518,22 +2263,17 @@ const PARTIAL_UI: Record<LangCode, Partial<UiDict>> = {
   en: EN_UI,
   es: {
     selectLangTitle: 'Seleccionar Idioma', selectLangSub: 'Elige tu idioma para empezar Football Team Leader.', changeLang: 'Idioma', loading: 'Cargando...',
-    themeSelectTitle: 'Seleccionar Tema', themeSelectSub: 'Elige tema oscuro o claro para continuar.', darkTheme: 'Tema Oscuro', lightTheme: 'Tema Claro',
     profileTitle: 'Perfil de Carrera', profileSub: 'Crea tu identidad de mánager y pasa a elegir equipo.', firstNameLbl: 'Nombre', lastNameLbl: 'Apellido', ageLbl: 'Edad (18–75)', nationalityLbl: 'Nacionalidad', continueBtn: 'Continuar →',
-    quickContinue: 'CONTINUAR RÁPIDO', savedSlots: 'Ranuras de Carrera Guardadas', slotWord: 'Ranura', emptySlot: 'Ranura vacía', newCareer: 'Nueva Carrera', loadingSquadsMsg: 'Cargando plantillas...',
+    quickContinue: 'CONTINUAR RÁPIDO', savedSlots: 'Ranuras de Carrera Guardadas', slotWord: 'Ranura', emptySlot: 'Ranura vacía', newCareer: 'Nueva Carrera',
     loadBtn: 'Cargar', deleteBtn: 'Eliminar', confirmDel: 'Sí, Eliminar', cancelBtn: 'Cancelar', mainMenu: 'Menú Principal', saveBtn: 'Guardar',
     chooseLeague: '¿En qué liga dirigirás?', chooseTeam: 'Elige tu club', backToLeagues: 'Volver a ligas', showSquad: 'Ver plantilla', hideSquad: 'Ocultar plantilla', startWithClub: 'Empezar carrera con',
-    powerLbl: 'Fuerza', fansLbl: 'Afición', expectationsTitle: 'Expectativas de la Directiva', confirmStartBtn: 'Iniciar Carrera',
-    tabHome: 'Inicio', tabLeague: 'Liga', tabEuro: 'Europa', tabCup: 'Copa', tabPlan: 'Plan de Juego', tabSquad: 'Plantilla', tabBoard: 'Directiva', tabStaff: 'Cuerpo Técnico',
+    tabLeague: 'Liga', tabEuro: 'Europa', tabCup: 'Copa', tabPlan: 'Plan de Juego', tabSquad: 'Plantilla', tabBoard: 'Directiva', tabStaff: 'Cuerpo Técnico',
     tabAcademy: 'Cantera', tabTransfer: 'Fichajes', tabFixture: 'Calendario', tabDataBank: 'Banco de Datos', tabCareer: 'Carrera', tabNews: 'Noticias',
     playWeek: 'Jugar Jornada', playCup: 'Jugar Copa', oppAnalysis: 'Analizar Rival', advanceBreakBtn: 'Avanzar Semana de Fichajes',
     intlBreakBanner: 'Parón Internacional (Ligas en Pausa)', intlBreakPlayBtn: 'Simular Parón Internacional',
     intlBreakDesc: 'Las clasificatorias están en marcha. Los minutos, goles y asistencias de tus convocados aparecerán después.',
     secTable: 'Clasificación', secGoals: 'Goleadores', secAssists: 'Asistencias', secCup: 'Copa y Calendario', secCoeff: 'Coeficientes de País',
-    secForm: 'Formación', secTactics: 'Tácticas', secRoles: 'Roles del Equipo', autoXI: 'Mejor XI Automático', autoBtn: 'Auto', pressLabel: 'Presión', defAggressionLabel: 'Agresividad Defensiva',
-    campTitle: 'Campus de Entrenadores de Verano', campAttendBtn: 'Ir al Campus',
-    campFirstSummerLocked: 'Disponible a partir del segundo mercado de verano.',
-    campAlreadyUsed: 'Ya usaste el campus este verano.',
+    secForm: 'Formación', secTactics: 'Tácticas', secRoles: 'Roles del Equipo', autoXI: 'Mejor XI Automático', autoBtn: 'Auto', pressLabel: 'Presión',
     livePause: 'Pausa', liveResume: 'Seguir', liveSubs: 'Cambios', liveTactics: 'Táctica', liveSkip: 'Saltar al Final', liveContinue: 'Continuar',
     livePoss: 'Posesión', liveShots: 'Tiros (A Puerta)', livePasses: 'Pases', livePassAcc: 'Precisión de Pase', liveBigChances: 'Ocasiones Claras', liveCorners: 'Córners', liveBench: 'Banquillo', liveMotm: 'MVP DEL PARTIDO',
     sqForSale: 'En Venta', sqForLoan: 'Cedible', sqLoanedOut: 'Cedidos', sqLoanedIn: 'A Préstamo',
@@ -2581,22 +2321,17 @@ const PARTIAL_UI: Record<LangCode, Partial<UiDict>> = {
   },
   pt: {
     selectLangTitle: 'Selecionar Idioma', selectLangSub: 'Escolha o idioma para iniciar Football Team Leader.', changeLang: 'Idioma', loading: 'A carregar...',
-    themeSelectTitle: 'Selecionar Tema', themeSelectSub: 'Escolha tema escuro ou claro para continuar.', darkTheme: 'Tema Escuro', lightTheme: 'Tema Claro',
     profileTitle: 'Perfil de Carreira', profileSub: 'Crie a sua identidade de treinador e avance para a escolha de clube.', firstNameLbl: 'Nome', lastNameLbl: 'Apelido', ageLbl: 'Idade (18–75)', nationalityLbl: 'Nacionalidade', continueBtn: 'Continuar →',
-    quickContinue: 'CONTINUAR RÁPIDO', savedSlots: 'Espaços de Carreira', slotWord: 'Espaço', emptySlot: 'Espaço vazio', newCareer: 'Nova Carreira', loadingSquadsMsg: 'A carregar plantéis...',
+    quickContinue: 'CONTINUAR RÁPIDO', savedSlots: 'Espaços de Carreira', slotWord: 'Espaço', emptySlot: 'Espaço vazio', newCareer: 'Nova Carreira',
     loadBtn: 'Carregar', deleteBtn: 'Eliminar', confirmDel: 'Sim, Eliminar', cancelBtn: 'Cancelar', mainMenu: 'Menu Principal', saveBtn: 'Guardar',
     chooseLeague: 'Em que liga vais treinar?', chooseTeam: 'Escolhe o teu clube', backToLeagues: 'Voltar às ligas', showSquad: 'Ver plantel', hideSquad: 'Ocultar plantel', startWithClub: 'Começar carreira com',
-    powerLbl: 'Força', fansLbl: 'Adeptos', expectationsTitle: 'Expectativas da Direção', confirmStartBtn: 'Iniciar Carreira',
-    tabHome: 'Início', tabLeague: 'Liga', tabEuro: 'Europa', tabCup: 'Taça Nacional', tabPlan: 'Plano de Jogo', tabSquad: 'Plantel', tabBoard: 'Direção', tabStaff: 'Equipa Técnica',
+    tabLeague: 'Liga', tabEuro: 'Europa', tabCup: 'Taça Nacional', tabPlan: 'Plano de Jogo', tabSquad: 'Plantel', tabBoard: 'Direção', tabStaff: 'Equipa Técnica',
     tabAcademy: 'Formação', tabTransfer: 'Mercado', tabFixture: 'Calendário', tabDataBank: 'Banco de Dados', tabCareer: 'Carreira', tabNews: 'Notícias',
     playWeek: 'Jogar Jornada', playCup: 'Jogar Taça', oppAnalysis: 'Analisar Adversário', advanceBreakBtn: 'Avançar Semana de Mercado',
     intlBreakBanner: 'Pausa Internacional (Ligas em Pausa)', intlBreakPlayBtn: 'Simular Pausa Internacional',
     intlBreakDesc: 'Qualificações em curso. Minutos, golos e assistências dos convocados surgem após os jogos.',
     secTable: 'Classificação', secGoals: 'Melhores Marcadores', secAssists: 'Assistências', secCup: 'Taça e Calendário', secCoeff: 'Coeficientes de País',
-    secForm: 'Formação', secTactics: 'Táticas', secRoles: 'Funções da Equipa', autoXI: 'Melhor XI Auto', autoBtn: 'Auto', pressLabel: 'Pressão', defAggressionLabel: 'Agressividade Defensiva',
-    campTitle: 'Estágio de Treinadores de Verão', campAttendBtn: 'Ir ao Estágio',
-    campFirstSummerLocked: 'Disponível a partir do segundo mercado de verão.',
-    campAlreadyUsed: 'Estágio já utilizado neste verão.',
+    secForm: 'Formação', secTactics: 'Táticas', secRoles: 'Funções da Equipa', autoXI: 'Melhor XI Auto', autoBtn: 'Auto', pressLabel: 'Pressão',
     livePause: 'Pausar', liveResume: 'Retomar', liveSubs: 'Substituições', liveTactics: 'Tática', liveSkip: 'Ir para o Fim', liveContinue: 'Continuar',
     livePoss: 'Posse', liveShots: 'Remates (Enquadrados)', livePasses: 'Passes', livePassAcc: 'Precisão de Passe', liveBigChances: 'Grandes Ocasiões', liveCorners: 'Cantos', liveBench: 'Banco', liveMotm: 'HOMEM DO JOGO',
     sqForSale: 'À Venda', sqForLoan: 'Empréstimo', sqLoanedOut: 'Emprestados', sqLoanedIn: 'Recebidos',
@@ -2644,22 +2379,17 @@ const PARTIAL_UI: Record<LangCode, Partial<UiDict>> = {
   },
   de: {
     selectLangTitle: 'Sprache wählen', selectLangSub: 'Wähle deine Sprache für Football Team Leader.', changeLang: 'Sprache', loading: 'Wird geladen...',
-    themeSelectTitle: 'Design wählen', themeSelectSub: 'Wähle dunkles oder helles Design.', darkTheme: 'Dunkel', lightTheme: 'Hell',
     profileTitle: 'Karriereprofil', profileSub: 'Erstelle dein Trainerprofil und gehe zur Vereinswahl.', firstNameLbl: 'Vorname', lastNameLbl: 'Nachname', ageLbl: 'Alter (18–75)', nationalityLbl: 'Nationalität', continueBtn: 'Weiter →',
-    quickContinue: 'SCHNELL FORTSETZEN', savedSlots: 'Gespeicherte Karrieren', slotWord: 'Platz', emptySlot: 'Leerer Platz', newCareer: 'Neue Karriere', loadingSquadsMsg: 'Kader werden geladen...',
+    quickContinue: 'SCHNELL FORTSETZEN', savedSlots: 'Gespeicherte Karrieren', slotWord: 'Platz', emptySlot: 'Leerer Platz', newCareer: 'Neue Karriere',
     loadBtn: 'Laden', deleteBtn: 'Löschen', confirmDel: 'Ja, Löschen', cancelBtn: 'Abbrechen', mainMenu: 'Hauptmenü', saveBtn: 'Speichern',
     chooseLeague: 'Welche Liga möchtest du trainieren?', chooseTeam: 'Verein wählen', backToLeagues: 'Zurück zu Ligen', showSquad: 'Kader ansehen', hideSquad: 'Kader ausblenden', startWithClub: 'Karriere starten mit',
-    powerLbl: 'Stärke', fansLbl: 'Fans', expectationsTitle: 'Vorstandserwartungen', confirmStartBtn: 'Karriere starten',
-    tabHome: 'Start', tabLeague: 'Liga', tabEuro: 'Europa', tabCup: 'Pokal', tabPlan: 'Spielplan', tabSquad: 'Kader', tabBoard: 'Vorstand', tabStaff: 'Trainerstab',
+    tabLeague: 'Liga', tabEuro: 'Europa', tabCup: 'Pokal', tabPlan: 'Spielplan', tabSquad: 'Kader', tabBoard: 'Vorstand', tabStaff: 'Trainerstab',
     tabAcademy: 'Jugend', tabTransfer: 'Transfers', tabFixture: 'Spielplan', tabDataBank: 'Datenbank', tabCareer: 'Karriere', tabNews: 'News',
     playWeek: 'Spieltag spielen', playCup: 'Pokalspiel', oppAnalysis: 'Gegneranalyse', advanceBreakBtn: 'Transferwoche vorrücken',
     intlBreakBanner: 'Länderspielpause', intlBreakPlayBtn: 'Länderspielpause simulieren',
     intlBreakDesc: 'Qualifikationsspiele laufen. Minuten, Tore und Vorlagen deiner Nationalspieler folgen danach.',
     secTable: 'Tabelle', secGoals: 'Torjäger', secAssists: 'Vorlagen', secCup: 'Pokal & Spiele', secCoeff: 'Länderkoeffizienten',
-    secForm: 'Formation', secTactics: 'Taktik', secRoles: 'Teamrollen', autoXI: 'Beste Elf Auto', autoBtn: 'Auto', pressLabel: 'Pressing', defAggressionLabel: 'Defensivhärte',
-    campTitle: 'Sommer-Trainingslager', campAttendBtn: 'Zum Lager',
-    campFirstSummerLocked: 'Erst ab dem zweiten Sommer-Transferfenster verfügbar.',
-    campAlreadyUsed: 'Dieses Sommerlager wurde bereits genutzt.',
+    secForm: 'Formation', secTactics: 'Taktik', secRoles: 'Teamrollen', autoXI: 'Beste Elf Auto', autoBtn: 'Auto', pressLabel: 'Pressing',
     livePause: 'Pause', liveResume: 'Weiter', liveSubs: 'Wechsel', liveTactics: 'Taktik', liveSkip: 'Zum Abpfiff', liveContinue: 'Weiter',
     livePoss: 'Ballbesitz', liveShots: 'Schüsse (Auf Tor)', livePasses: 'Pässe', livePassAcc: 'Passquote', liveBigChances: 'Großchancen', liveCorners: 'Ecken', liveBench: 'Bank', liveMotm: 'SPIELER DES SPIELS',
     sqForSale: 'Zum Verkauf', sqForLoan: 'Leihliste', sqLoanedOut: 'Verliehen', sqLoanedIn: 'Geliehen',
@@ -2707,22 +2437,17 @@ const PARTIAL_UI: Record<LangCode, Partial<UiDict>> = {
   },
   ar_ma: {
     selectLangTitle: 'اختر اللغة', selectLangSub: 'اختر لغتك للبدء في Football Team Leader.', changeLang: 'اللغة', loading: 'جارٍ التحميل...',
-    themeSelectTitle: 'اختر المظهر', themeSelectSub: 'اختر الوضع الداكن أو الفاتح للمتابعة.', darkTheme: 'الوضع الداكن', lightTheme: 'الوضع الفاتح',
     profileTitle: 'الملف المهني للمدرب', profileSub: 'أنشئ هويتك التدريبية ثم انتقل لاختيار الفريق.', firstNameLbl: 'الاسم الأول', lastNameLbl: 'اسم العائلة', ageLbl: 'العمر (18–75)', nationalityLbl: 'الجنسية', continueBtn: 'متابعة ←',
-    quickContinue: 'متابعة سريعة', savedSlots: 'خانات الحفظ', slotWord: 'خانة', emptySlot: 'خانة فارغة', newCareer: 'مسيرة جديدة', loadingSquadsMsg: 'جارٍ تحميل التشكيلات...',
+    quickContinue: 'متابعة سريعة', savedSlots: 'خانات الحفظ', slotWord: 'خانة', emptySlot: 'خانة فارغة', newCareer: 'مسيرة جديدة',
     loadBtn: 'تحميل', deleteBtn: 'حذف', confirmDel: 'نعم، احذف', cancelBtn: 'إلغاء', mainMenu: 'القائمة الرئيسية', saveBtn: 'حفظ',
     chooseLeague: 'في أي دوري ستدرّب؟', chooseTeam: 'اختر ناديك', backToLeagues: 'العودة للدوريات', showSquad: 'عرض التشكيلة', hideSquad: 'إخفاء التشكيلة', startWithClub: 'ابدأ المسيرة مع',
-    powerLbl: 'القوة', fansLbl: 'الجماهير', expectationsTitle: 'توقعات الإدارة', confirmStartBtn: 'بدء المسيرة',
-    tabHome: 'الرئيسية', tabLeague: 'الدوري', tabEuro: 'أوروبا', tabCup: 'الكأس', tabPlan: 'خطة اللعب', tabSquad: 'التشكيلة', tabBoard: 'الإدارة', tabStaff: 'الطاقم',
+    tabLeague: 'الدوري', tabEuro: 'أوروبا', tabCup: 'الكأس', tabPlan: 'خطة اللعب', tabSquad: 'التشكيلة', tabBoard: 'الإدارة', tabStaff: 'الطاقم',
     tabAcademy: 'الأكاديمية', tabTransfer: 'الانتقالات', tabFixture: 'المباريات', tabDataBank: 'بنك البيانات', tabCareer: 'المسيرة', tabNews: 'الأخبار',
     playWeek: 'لعب الجولة', playCup: 'لعب الكأس', oppAnalysis: 'تحليل الخصم', advanceBreakBtn: 'تقديم أسبوع الانتقالات',
     intlBreakBanner: 'توقف دولي (توقف الدوريات)', intlBreakPlayBtn: 'لعب التوقف الدولي',
     intlBreakDesc: 'مباريات المنتخبات جارية. ستظهر دقائق وأهداف وتمريرات لاعبيك المستدعين بعد المباريات.',
     secTable: 'الترتيب', secGoals: 'الهدافون', secAssists: 'صناع اللعب', secCup: 'الكأس والمباريات', secCoeff: 'معاملات الدول',
-    secForm: 'التشكيل', secTactics: 'التكتيكات', secRoles: 'أدوار الفريق', autoXI: 'اختيار تلقائي لأفضل 11', autoBtn: 'تلقائي', pressLabel: 'الضغط', defAggressionLabel: 'صرامة الدفاع',
-    campTitle: 'معسكر التدريب الصيفي', campAttendBtn: 'الالتحاق بالمعسكر',
-    campFirstSummerLocked: 'يتاح ابتداءً من فترة الانتقالات الصيفية الثانية.',
-    campAlreadyUsed: 'تم استخدام معسكر هذا الصيف بالفعل.',
+    secForm: 'التشكيل', secTactics: 'التكتيكات', secRoles: 'أدوار الفريق', autoXI: 'اختيار تلقائي لأفضل 11', autoBtn: 'تلقائي', pressLabel: 'الضغط',
     livePause: 'إيقاف', liveResume: 'استئناف', liveSubs: 'التبديلات', liveTactics: 'التكتيك', liveSkip: 'تخطي للنهاية', liveContinue: 'متابعة',
     livePoss: 'الاستحواذ', liveShots: 'التسديدات (على المرمى)', livePasses: 'التمريرات', livePassAcc: 'دقة التمرير', liveBigChances: 'فرص محققة', liveCorners: 'ركنيات', liveBench: 'الاحتياط', liveMotm: 'رجل المباراة',
     sqForSale: 'للبيع', sqForLoan: 'للإعارة', sqLoanedOut: 'معارون', sqLoanedIn: 'قادمون بإعارة',
@@ -2752,7 +2477,7 @@ const PARTIAL_UI: Record<LangCode, Partial<UiDict>> = {
     boardStadCard: 'توسعة الملعب', boardStadDesc: 'يضيف +0.35 M€ أسبوعياً لكل مستوى (المستوى 3+ يتطلب 58+ سمعة). القبول: +3 ثقة.',
     boardBudgetCard: 'طلب ميزانية الانتقالات والرواتب', boardBudgetDesc: 'يضخ +6.0 M€ (أو +12.0 M€ عند ارتفاع السمعة والثقة). القبول -2 ثقة.',
     boardUsed: 'مستخدم في الفترة', boardMax: 'الحد الأقصى (5/5)', boardBudgetBtn: 'طلب ميزانية الانتقالات والرواتب',
-    boardApprovedLvl: 'تمت الموافقة! المستوى الجديد: {lvl}', boardBudgetAdded: 'تمت الموافقة على الميزانية! +{amt} أضيفت.',
+    boardApprovedLvl: 'تمت الموافقة! المستوى الجديد: {lvl}', boardBudgetAdded: 'تمت الموافقة على الميزانية! +{amt}.',
     boardRejectedRep: 'رفضت الإدارة: يلزم {req} سمعة.', boardRejectedBudget: 'رفضت الإدارة: الميزانية غير كافية.', boardRejectedTrust: 'رفضت الإدارة: ثقة الإدارة منخفضة.',
     staffProgramTitle: 'البرنامج التدريبي الأسبوعي للفريق', staffProgramSub: 'التركيز المختار يؤثر على التطور والجاهزية والإصابات.',
     staffSquadTitle: 'الطاقم الفني', staffMarketTitle: 'سوق المدربين',
@@ -2789,8 +2514,6 @@ const tTrainingDesc = (lang: LangCode, f: TrainingFocus) =>
   TRAINING_DESC_ALL[lang]?.[f] || TRAINING_DESC_ALL.en[f];
 const tFoot = (lang: LangCode, f?: Foot) => FOOT_LABELS[lang]?.[f || 'Sağ'] || FOOT_LABELS.en[f || 'Sağ'];
 const tPress = (lang: LangCode, pr: PressLevel) => PRESS_LABELS[lang]?.[pr] || PRESS_LABELS.en[pr];
-const tDefenseAggression = (lang: LangCode, ag: DefenseAggression) =>
-  DEFENSE_AGGRESSION_LABELS[lang]?.[ag] || DEFENSE_AGGRESSION_LABELS.en[ag];
 
 function tNews(
   lang: LangCode,
@@ -2813,7 +2536,7 @@ function tNews(
       loan_ret: 'KİRA DÖNÜŞÜ: {player} geri döndü ({club})',
       loan_end: 'KİRA BİTTİ: {player} kulübüne döndü',
       free_sign: 'SERBEST TRANSFER: {player} kadroya katıldı',
-      staff_hire: 'TEKNİK EKİP: {name} göreve başladı',
+      staff_hire: 'TEKNİK EKİP: {name} ({stars}) göreve başladı',
       future_deal: 'ANLAŞMA: {player} ({club}) • {amount}',
       intl_done: 'MİLLİ ARA BİTTİ: {label} {md}. maç günü oynandı. Ligler devam ediyor.',
       intl_friendly: 'MİLLİ ARA: Hazırlık maçları tamamlandı. Ligler devam ediyor.',
@@ -2834,7 +2557,7 @@ function tNews(
       loan_ret: 'LOAN RETURN: {player} returned ({club})',
       loan_end: 'LOAN ENDED: {player} returned to parent club',
       free_sign: 'FREE SIGNING: {player} joined the squad',
-      staff_hire: 'STAFF: {name} appointed',
+      staff_hire: 'STAFF: {name} ({stars}) appointed',
       future_deal: 'AGREEMENT: {player} ({club}) • {amount}',
       intl_done: 'INTERNATIONAL BREAK DONE: {label} MD {md} played. Leagues resume.',
       intl_friendly: 'INTERNATIONAL BREAK: Friendlies completed. Leagues resume.',
@@ -2855,7 +2578,7 @@ function tNews(
       loan_ret: 'عودة من الإعارة: {player} عاد ({club})',
       loan_end: 'انتهت الإعارة: {player} عاد لناديه',
       free_sign: 'انتقال حر: {player} انضم للفريق',
-      staff_hire: 'الطاقم الفني: تم التعاقد مع {name}',
+      staff_hire: 'الطاقم الفني: تم التعاقد مع {name} ({stars})',
       future_deal: 'اتفاق: {player} ({club}) • {amount}',
       intl_done: 'انتهى التوقف الدولي: لُعبت الجولة {md} من {label}.',
       intl_friendly: 'توقف دولي: انتهت المباريات الودية واستؤنفت الدوريات.',
@@ -2924,6 +2647,7 @@ const EURO_COEFF_MATCH: Record<CupType, { win: number; draw: number; loss: numbe
 };
 const EURO_COEFF_PASS = 2.0;
 const EURO_COEFF_CHAMPION = 4.0;
+
 // ---------- 108 TAKIMLIK SABİT İLK SEZON AVRUPA HAVUZU & ÜLKE KONTENJANLARI ----------
 const SEASON_1_COUNTRY_QUOTAS: Record<string, QuotaEntry> = {
   'İngiltere': { ucl: 5, uel: 3, uecl: 1 },
@@ -3102,7 +2826,7 @@ const FORMATIONS: Record<string, FormationDef> = {
   '3-4-3': { rows: [['SLK', 'ST', 'SĞK'], ['SLB', 'MO', 'MO', 'SĞB'], ['STP', 'STP', 'STP'], ['KL']], atk: 1.12, conc: 1.12, desc: 'Çok riskli yüksek pres ve üçlü hücum hattı' },
   '5-3-2': { rows: [['ST', 'ST'], ['MO', 'ÖL', 'MO'], ['SLB', 'STP', 'STP', 'STP', 'SĞB'], ['KL']], atk: 0.92, conc: 0.90, desc: 'Beşli savunma ve çift forvetli kontra' },
   '5-2-3': { rows: [['SLK', 'ST', 'SĞK'], ['ÖL', 'MO'], ['SLB', 'STP', 'STP', 'STP', 'SĞB'], ['KL']], atk: 0.98, conc: 0.97, desc: 'Beşli savunma, hızlı üçlü hücum hattı' },
-  '5-4-1': { rows: [['ST'], ['SLK', 'ÖL', 'MO', 'SĞK'], ['SLB', 'STP', 'STP', 'SĞB'], ['KL']], atk: 0.87, conc: 0.86, desc: 'Katı savunma duvarı, skoru koruma' },
+  '5-4-1': { rows: [['ST'], ['SLK', 'ÖL', 'MO', 'SĞK'], ['SLB', 'STP', 'STP', 'STP', 'SĞB'], ['KL']], atk: 0.87, conc: 0.86, desc: 'Katı savunma duvarı, skoru koruma' },
 };
 const FORMATION_NAMES = Object.keys(FORMATIONS);
 
@@ -3128,131 +2852,6 @@ const PRESS_MOD: Record<PressLevel, { atk: number; conc: number; drain: number }
   'Yüksek': { atk: 1.09, conc: 1.09, drain: 1.18 },
 };
 
-const DEFENSE_AGGRESSION_MOD: Record<DefenseAggression, { defMult: number; cardMult: number; penMult: number; drainMult: number }> = {
-  'Yumuşak': { defMult: 1.04, cardMult: 0.62, penMult: 0.72, drainMult: 0.94 },
-  'Orta': { defMult: 1.0, cardMult: 1.0, penMult: 1.0, drainMult: 1.0 },
-  'Sert': { defMult: 0.94, cardMult: 1.48, penMult: 1.38, drainMult: 1.10 },
-};
-
-type MatchReferee = {
-  name: string;
-  country: string;
-  avgYellows: number;
-  avgReds: number;
-  penRate: number;
-  strictness: 'Düşük' | 'Orta' | 'Sert';
-};
-
-const REFEREE_POOL: MatchReferee[] = [
-  { name: 'Cüneyt Yılmaz', country: 'Türkiye', avgYellows: 4.8, avgReds: 0.28, penRate: 0.34, strictness: 'Sert' },
-  { name: 'Halil Kaya', country: 'Türkiye', avgYellows: 3.1, avgReds: 0.11, penRate: 0.21, strictness: 'Düşük' },
-  { name: 'Mert Demir', country: 'Türkiye', avgYellows: 3.9, avgReds: 0.18, penRate: 0.27, strictness: 'Orta' },
-  { name: 'Oliver Vance', country: 'İngiltere', avgYellows: 3.3, avgReds: 0.12, penRate: 0.22, strictness: 'Düşük' },
-  { name: 'Graham Sterling', country: 'İngiltere', avgYellows: 4.6, avgReds: 0.26, penRate: 0.31, strictness: 'Sert' },
-  { name: 'Mateo Navarro', country: 'İspanya', avgYellows: 4.9, avgReds: 0.30, penRate: 0.35, strictness: 'Sert' },
-  { name: 'Lucas Meyer', country: 'Almanya', avgYellows: 3.2, avgReds: 0.10, penRate: 0.20, strictness: 'Düşük' },
-  { name: 'Marco Conti', country: 'İtalya', avgYellows: 4.2, avgReds: 0.21, penRate: 0.29, strictness: 'Orta' },
-];
-
-function getMatchReferee(seedKey: string): MatchReferee {
-  return REFEREE_POOL[hashStr(seedKey) % REFEREE_POOL.length];
-}
-
-type MatchdayAtmosphere = {
-  weather: string;
-  stadiumQuality: string;
-  pitchCondition: string;
-  attendancePct: number;
-  attendanceNote?: string;
-};
-
-function computeMatchdayAtmosphere(
-  game: Game,
-  hostTeam: Team,
-  myTeam: Team,
-  mgrStars: number,
-  rank: number,
-  tableLength: number,
-  relCount: number,
-  week: number,
-  totalWeeks: number,
-  isKnockoutOrFinal: boolean,
-  lang: LangCode
-): MatchdayAtmosphere {
-  const isTr = lang === 'tr';
-  const weathers = isTr
-    ? ['Açık ve Güneşli • 18°C', 'Parçalı Bulutlu • 14°C', 'Hafif Rüzgarlı • 12°C', 'Yağmurlu • 9°C']
-    : ['Clear & Sunny • 18°C', 'Partly Cloudy • 14°C', 'Breezy • 12°C', 'Rainy • 9°C'];
-  const weather = weathers[hashStr(`wth-${hostTeam.name}-${game.season}-${week}`) % weathers.length];
-
-  const stadLvl = hostTeam.stadiumLevel || 1;
-  const effectivePower = clamp(hostTeam.rating + (stadLvl - 1) * 2, 50, 96);
-  const stadiumQuality = effectivePower >= 84
-    ? (isTr ? 'Elit Stadyum' : 'Elite Stadium')
-    : effectivePower >= 75
-      ? (isTr ? 'Modern Stadyum' : 'Modern Stadium')
-      : effectivePower >= 67
-        ? (isTr ? 'Standart Stadyum' : 'Standard Stadium')
-        : (isTr ? 'Mütevazı Stadyum' : 'Modest Stadium');
-
-  const pitchCondition = effectivePower >= 82
-    ? (isTr ? 'Kusursuz Çim Zemin' : 'Pristine Pitch')
-    : effectivePower >= 73
-      ? (isTr ? 'İyi Zemin' : 'Good Pitch')
-      : effectivePower >= 65
-        ? (isTr ? 'Orta Zemin' : 'Fair Pitch')
-        : (isTr ? 'Ağır / Kötü Zemin' : 'Worn / Poor Pitch');
-
-  let baseFill = clamp(62 + (effectivePower - 65) * 1.05, 45, 92);
-  const recentForm = game.matches
-    .filter((m) => m.hg !== undefined && (m.home === myTeam.id || m.away === myTeam.id))
-    .slice(-5);
-  let streakW = 0;
-  for (let i = recentForm.length - 1; i >= 0; i--) {
-    const m = recentForm[i];
-    const myG = m.home === myTeam.id ? m.hg! : m.ag!;
-    const opG = m.home === myTeam.id ? m.ag! : m.hg!;
-    if (myG > opG) streakW += 1;
-    else break;
-  }
-
-  const notes: string[] = [];
-  if (streakW >= 2) {
-    baseFill += streakW * 3.5;
-    notes.push(isTr ? `${streakW} maç galibiyet serisi` : `${streakW}-win streak`);
-  }
-  if (week >= Math.floor(totalWeeks * 0.55) && rank <= 3) {
-    baseFill += 8;
-    notes.push(isTr ? 'şampiyonluk yarışı' : 'title race');
-  }
-  if (isKnockoutOrFinal) {
-    baseFill += 10;
-    notes.push(isTr ? 'kritik eleme/final' : 'knockout/final');
-  }
-
-  const teamStars = ratingToStars(myTeam.rating);
-  if (mgrStars <= 2.5 && teamStars >= 4.0) {
-    baseFill -= 11;
-    notes.push(isTr ? 'tecrübesiz hocaya taraftar tepkisi' : 'fan backlash on rookie boss');
-  }
-  if (rank > tableLength - relCount) {
-    baseFill -= 12;
-    notes.push(isTr ? 'küme düşme hattı' : 'relegation zone');
-  } else if (week >= Math.floor(totalWeeks * 0.5) && rank > Math.floor(tableLength * 0.65)) {
-    baseFill -= 6;
-    notes.push(isTr ? 'hedeflerden uzak' : 'off-target');
-  }
-
-  const attendancePct = Math.round(clamp(baseFill, 28, 100));
-  return {
-    weather,
-    stadiumQuality,
-    pitchCondition,
-    attendancePct,
-    attendanceNote: notes.slice(0, 2).join(' • ') || undefined,
-  };
-}
-
 const slotsFor = (f: string): Record<Pos, number> => {
   const out: Record<Pos, number> = { KL: 0, STP: 0, SĞB: 0, SLB: 0, ÖL: 0, MO: 0, OO: 0, SĞK: 0, SLK: 0, ST: 0 };
   const def = FORMATIONS[f] || FORMATIONS['4-2-3-1'];
@@ -3273,7 +2872,7 @@ const fmtWage = (w: number, lang: LangCode = 'tr') =>
 const fmtPts = (n: number) => Number(n.toFixed(2)).toString();
 const uid = () => Math.random().toString(36).slice(2, 9);
 const normTr = (str: string) => str.toLocaleLowerCase('tr').trim();
-const starStr = (n: number) => formatStarDisplay(n);
+const starStr = (n: number) => '★'.repeat(clamp(Math.round(n), 1, 5)) + '☆'.repeat(Math.max(0, 5 - clamp(Math.round(n), 1, 5)));
 
 const pad2 = (n: number) => (n < 10 ? `0${n}` : `${n}`);
 const fmtDate = (ts?: number) => {
@@ -3282,38 +2881,143 @@ const fmtDate = (ts?: number) => {
   return `${pad2(d.getDate())}.${pad2(d.getMonth() + 1)} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 };
 
-// Menajer başlangıç seviyesi 2.5 yıldız olacak şekilde ölçeklenir (kayıtlı stars varsa doğrudan kullanılır)
 function computeManagerStars(profile: ManagerProfile): number {
-  if (typeof profile?.stars === 'number' && Number.isFinite(profile.stars)) {
-    return clamp(Math.round(profile.stars * 2) / 2, 1.0, 5.0);
-  }
-  const rep = Number.isFinite(profile?.rep) ? profile.rep : 43;
-  const repDelta = (rep - 43) / 14;
-  const trophyBonus = Math.min(1.5, (profile?.trophies?.length || 0) * 0.5);
-  const winRate = (profile?.played || 0) >= 8 ? (profile.w || 0) / profile.played : 0.45;
-  const winBonus = clamp((winRate - 0.45) * 1.2, -0.5, 0.5);
-  const raw = clamp(2.5 + repDelta + trophyBonus + winBonus, 1.0, 5.0);
+  if (typeof profile.stars === 'number') return clamp(profile.stars, 0.5, 5);
+  const repBase = clamp((profile.rep - 30) / 13.5, 1, 4.4);
+  const trophyBonus = Math.min(1.2, profile.trophies.length * 0.35);
+  const winRate = profile.played >= 10 ? profile.w / profile.played : 0.45;
+  const winBonus = clamp((winRate - 0.45) * 1.2, -0.3, 0.5);
+  const raw = clamp(repBase + trophyBonus + winBonus, 1, 5);
   return Math.round(raw * 2) / 2;
 }
 
-function rollCampStarGain(grade: SeasonGrade): { gain: number; failed: boolean } {
-  const r = Math.random();
-  if (grade === 'A') {
-    return { gain: 1.0, failed: false };
-  }
-  if (grade === 'B') {
-    return r < 0.75 ? { gain: 1.0, failed: false } : { gain: 0.5, failed: false };
-  }
-  if (grade === 'C') {
-    if (r < 0.25) return { gain: 1.0, failed: false };
-    if (r < 0.75) return { gain: 0.5, failed: false };
-    return { gain: 0, failed: true };
-  }
-  if (grade === 'D') {
-    return r < 0.25 ? { gain: 0.5, failed: false } : { gain: 0, failed: true };
-  }
-  return { gain: 0, failed: true };
+
+// ---------- TAKIM YILDIZ SİSTEMİ (OVR yerine) ----------
+function teamStarRating(ovr: number): number {
+  if (ovr >= 85) return 5;
+  if (ovr >= 80) return 4.5;
+  if (ovr >= 75) return 4;
+  if (ovr >= 70) return 3.5;
+  if (ovr >= 65) return 3;
+  if (ovr >= 60) return 2.5;
+  if (ovr >= 55) return 2;
+  if (ovr >= 50) return 1.5;
+  return 1;
 }
+function teamFanStars(name: string, rating: number): number {
+  const base = rating >= 85 ? 5 : rating >= 80 ? 4.5 : rating >= 76 ? 4 : rating >= 72 ? 3.5 : rating >= 68 ? 3 : rating >= 64 ? 2.5 : rating >= 60 ? 2 : 1.5;
+  const q = seedRand(`fans-${name}`)();
+  const bonus = q < 0.2 ? 0.5 : q < 0.27 ? 1 : 0;
+  return clamp(base + bonus, 1, 5);
+}
+
+function StarRating({ value, size = 14, color = '#F59E0B' }: { value: number; size?: number; color?: string }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+      {[0, 1, 2, 3, 4].map((i) => {
+        const fill = clamp(value - i, 0, 1);
+        return (
+          <View key={i} style={{ width: size + 2, height: size + 3 }}>
+            <Text style={{ fontSize: size, lineHeight: size + 3, color: C.line }}>★</Text>
+            {fill > 0 && (
+              <View style={{ position: 'absolute', left: 0, top: 0, width: (size + 2) * fill - (fill < 1 ? 1 : 0), height: size + 3, overflow: 'hidden' }}>
+                <Text numberOfLines={1} style={{ fontSize: size, lineHeight: size + 3, color, width: size + 4 }}>★</Text>
+              </View>
+            )}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+function teamStarText(ovr: number): string {
+  const n = teamStarRating(ovr);
+  const full = Math.floor(n);
+  return '★'.repeat(full) + (n % 1 ? '½' : '') + ` ${n.toFixed(1)}`;
+}
+
+function buildAppointmentNewspaper(ctx: {
+  lang: LangCode; club: string; country: string; leagueName: string; managerName: string;
+  teamStars: number; mgrStars: number; season: number;
+}): NewspaperIssue {
+  const isTr = ctx.lang === 'tr';
+  const clubU = ctx.club.toUpperCase();
+  const name = ctx.managerName || (isTr ? 'Yeni menajer' : 'The new manager');
+  const [legend1, legend2] = pickClubLegends(ctx.club, ctx.country, ctx.season * 7 + ctx.club.length);
+  const gap = ctx.teamStars - ctx.mgrStars;
+  const powerTr = ctx.teamStars >= 5 ? 'süper güç' : ctx.teamStars >= 4.5 ? 'dev' : ctx.teamStars >= 4 ? 'büyük hedefli' : 'iddialı';
+  const powerEn = ctx.teamStars >= 5 ? 'European superpower' : ctx.teamStars >= 4.5 ? 'heavyweight' : ctx.teamStars >= 4 ? 'big-ambition' : 'ambitious';
+  const risky = gap > 0;
+  const sev = gap >= 2;
+  const editionMeta = isTr ? `SEZON ${ctx.season} • ATAMA ÖZEL` : `SEASON ${ctx.season} • APPOINTMENT SPECIAL`;
+  const legendRole = isTr ? `${ctx.club} Efsanesi` : `${ctx.club} Legend`;
+
+  if (risky) {
+    return {
+      id: `appoint-${Date.now()}`, phase: 'pre', reason: 'title_race', tone: 'crisis',
+      reasonLabel: isTr ? 'TARTIŞMALI ATAMA' : 'CONTROVERSIAL APPOINTMENT',
+      editionMeta: editionMeta,
+      editionTag: isTr ? 'SICAK GELİŞME' : 'BREAKING NEWS',
+      ctaLabel: isTr ? 'Gazeteyi Kapat & Göreve Başla' : 'Close Paper & Start Work',
+      matchLine: `${ctx.leagueName} • ${ctx.club}`,
+      headline: isTr
+        ? (sev ? `${clubU} BÜYÜK KUMAR OYNADI: TECRÜBESİZ MENAJERLE ANLAŞTI!` : `${clubU} TECRÜBESİZ MENAJERLE ANLAŞTI!`)
+        : (sev ? `${clubU} GAMBLE ON AN INEXPERIENCED MANAGER!` : `${clubU} AGREE DEAL WITH INEXPERIENCED MANAGER!`),
+      subhead: isTr
+        ? `Daha önce büyük bir başarısı olmayan ${name}, ${powerTr} ${ctx.club} kulübünün başına geçti. Camiada soru işaretleri büyüyor; yönetim kurulu, ilk sezonda hedeflerin tutturulacağına dair sözünü verdi.`
+        : `${name}, with little top-level experience, takes charge of ${powerEn} ${ctx.club}. Doubts are growing around the club; the board insists the targets are achievable.`,
+      legendName: legend1, legendRole,
+      legendQuote: isTr
+        ? `"Bu armanın ağırlığını taşımak kolay değil. Daha önce hiçbir şey kazanmamış birine bu kadar büyük bir kulübü emanet etmek bana cesaret değil, risk gibi geliyor. Yine de sahada kanıtlasın, bekleyip göreceğiz."`
+        : `"Carrying the weight of this badge is not easy. Handing a club this big to someone unproven feels like a risk, not courage. Let him prove it on the pitch."`,
+      secondLegendName: legend2,
+      secondLegendQuote: isTr
+        ? `"Biz döneminde şampiyonluk için yaşardık. Şimdi deneyimsiz bir isimle yola çıkmak çok cesur bir karar. İlk üç haftada sonuç gelmezse tribünler sabretmez."`
+        : `"In our day we lived for titles. Starting out with an inexperienced name is brave. If results do not come in the first weeks, the stands will not be patient."`,
+      fanQuote: isTr
+        ? `Sosyal medyada #YönetimIstifa etiketi gündem oldu. "Bu kulüp denemelere kurban gidemez!" diyen taraftarlar tepkili; bir kısmı ise "Bir şans verelim, sahada konuşsun" diyor.`
+        : `The hashtag #BoardOut is trending. "This club is not a place for experiments!" say angry supporters, while others ask: "Give him a chance, let the results talk."`,
+      trustSnapshot: 50,
+    };
+  }
+  return {
+    id: `appoint-${Date.now()}`, phase: 'pre', reason: 'title_race', tone: 'preview',
+    reasonLabel: isTr ? 'YENİ TEKNİK DİREKTÖR' : 'NEW MANAGER',
+    editionMeta: editionMeta,
+    editionTag: isTr ? 'ATAMA HABERİ' : 'APPOINTMENT NEWS',
+    ctaLabel: isTr ? 'Gazeteyi Kapat & Göreve Başla' : 'Close Paper & Start Work',
+    matchLine: `${ctx.leagueName} • ${ctx.club}`,
+    headline: isTr ? `${clubU} YENİ TEKNİK DİREKTÖRÜNÜ TANITTI!` : `${clubU} UNVEIL THEIR NEW MANAGER!`,
+    subhead: isTr
+      ? `${name}, ${ctx.club} kulübünde göreve başladı. Yönetim, kulübün seviyesine uygun bir atama yaptığını belirtti ve ilk sezon için net hedefler paylaştı.`
+      : `${name} has taken charge of ${ctx.club}. The board says it is a fitting appointment and has set clear targets for the first season.`,
+    legendName: legend1, legendRole,
+    legendQuote: isTr
+      ? `"Doğru zamanda doğru isim. Soyunma odasına huzur getirecek bir hoca bekliyorduk. Ona destek olmak hepimizin görevi."`
+      : `"The right name at the right time. We needed a coach who brings calm to the dressing room. It is up to all of us to back him."`,
+    secondLegendName: legend2,
+    secondLegendQuote: isTr
+      ? `"Bu formayı sırtında taşıyan herkes sabırlı olmalı. Hocaya zaman tanınırsa sonuçlar gelir."`
+      : `"Everyone who wears this shirt must be patient. Give the manager time and the results will come."`,
+    fanQuote: isTr
+      ? `Taraftar gruplarından olumlu mesajlar geldi: "Hoş geldin hocam, bu sezon tribünler arkanda!"`
+      : `Supporter groups sent positive messages: "Welcome, boss. The stands are behind you this season!"`,
+    trustSnapshot: 60,
+  };
+}
+
+function computeSeasonGrade(finalRank: number, targetRank: number, wonCup: boolean, wonEuro: boolean): SeasonGrade {
+  const diff = targetRank - finalRank;
+  let lvl = diff >= 3 || finalRank === 1 ? 4 : diff >= 1 ? 3 : diff >= -1 ? 2 : diff >= -4 ? 1 : 0;
+  if (wonEuro) lvl = 4;
+  else if (wonCup) lvl = Math.min(4, lvl + 1);
+  return (['F', 'D', 'C', 'B', 'A'] as SeasonGrade[])[lvl];
+}
+// [+1 yıldız olasılığı, +0.5 yıldız olasılığı]
+const CAMP_ODDS: Record<SeasonGrade, [number, number]> = {
+  A: [1, 0], B: [0.75, 0.25], C: [0, 0.5], D: [0, 0.25], F: [0, 0],
+};
 
 function tManagerTitle(lang: LangCode, rep: number): string {
   if (lang === 'tr') return rep >= 85 ? 'Efsane Menajer' : rep >= 72 ? 'Elit Taktisyen' : rep >= 58 ? 'Aranan Menajer' : rep >= 45 ? 'Deneyimli Hoca' : 'Genç Teknik Direktör';
@@ -3504,7 +3208,7 @@ function getPlayerArchetype(p: Player, lang: LangCode = 'tr'): { label: string; 
   if (bmiLike <= -3) return { label: tArchetype(lang, 'agile_light'), tone: 'green' };
   return { label: tArchetype(lang, 'balanced_phys'), tone: 'blue' };
 }
-// ---------- KISALTMALAR & 30 LOGO ÇEŞİDİ + GERÇEK KULÜP RENKLERİ ----------
+ // ---------- KISALTMALAR & 30 LOGO ÇEŞİDİ + GERÇEK KULÜP RENKLERİ ----------
 const TEAM_SHORT_CODES: Record<string, string> = {
   'Blue Manchester': 'MCI', 'North London Gunners': 'ARS', 'Merseyside Reds': 'LIV', 'West London Blues': 'CHE',
   'Red Devils FC': 'MUN', 'North London Spurs': 'TOT', 'Black & White Castle': 'NEW', 'Birmingham Lions': 'AVL',
@@ -3652,6 +3356,7 @@ const THIRTY_LOGO_STYLES: LogoStyleId[] = [
 ];
 
 const TEAM_THEMES: Record<string, CrestTheme> = {
+  // İngiltere (Özel logolar + Gerçek arma & forma renkleri)
   'Blue Manchester': { primary: '#6CABDD', secondary: '#1C2C5B', trim: '#D4AF37', styleId: 'c31_mci_crest' },
   'North London Gunners': { primary: '#EF0107', secondary: '#063672', trim: '#D4AF37', styleId: 'c32_ars_crest' },
   'Merseyside Reds': { primary: '#C8102E', secondary: '#FFFFFF', trim: '#00B2A9', styleId: 'c33_liv_crest' },
@@ -3672,6 +3377,8 @@ const TEAM_THEMES: Record<string, CrestTheme> = {
   'Tractor Boys FC': { primary: '#0044A9', secondary: '#FFFFFF', trim: '#D4AF37', styleId: 'c59_ips_crest' },
   'Sky Blues FC': { primary: '#77C5E8', secondary: '#1B2E59', trim: '#FFFFFF', styleId: 'c54_cov_crest' },
   'AFC Tigers': { primary: '#141416', secondary: '#F5A12D', trim: '#F5A12D', styleId: 'c38_hul_crest' },
+
+  // İngiltere 2. Lig — Gerçek armalara uyarlanmış özel tasarımlar
   'Leicester Foxes': { primary: '#003090', secondary: '#FDBE11', trim: '#FFFFFF', styleId: 'c40_div2_round_ring' },
   'West Ham Hammers': { primary: '#7A263A', secondary: '#1BB1E7', trim: '#F3D459', styleId: 'c41_div2_shield_band' },
   'Wolves Wanderers': { primary: '#FDB913', secondary: '#231F20', trim: '#231F20', styleId: 'c43_div2_hex_badge' },
@@ -3696,6 +3403,8 @@ const TEAM_THEMES: Record<string, CrestTheme> = {
   'Charlton Addicks': { primary: '#D4021D', secondary: '#FFFFFF', trim: '#141416', styleId: 'c41_div2_shield_band' },
   'Wrexham Red Dragons': { primary: '#E01E26', secondary: '#FFFFFF', trim: '#16A34A', styleId: 'c43_div2_hex_badge' },
   'Bolton Trotters': { primary: '#FFFFFF', secondary: '#003087', trim: '#E30613', styleId: 'c40_div2_round_ring' },
+
+  // Almanya 2. Ligi (2. Bundesliga) — Gerçek armalara uyarlanmış özel tasarımlar
   'Hertha Alte Dame FC': { primary: '#005CA9', secondary: '#FFFFFF', trim: '#FFFFFF', styleId: 'c40_div2_round_ring' },
   'Nürnberg Clubberer FC': { primary: '#8B0000', secondary: '#FFFFFF', trim: '#141416', styleId: 'c40_div2_round_ring' },
   'Magdeburg Bördebauern FC': { primary: '#005CA9', secondary: '#FFFFFF', trim: '#E30613', styleId: 'c46_div2_sash_shield' },
@@ -3714,6 +3423,8 @@ const TEAM_THEMES: Record<string, CrestTheme> = {
   'Karlsruhe Blau-Weiße SC': { primary: '#005CA9', secondary: '#FFFFFF', trim: '#FFFFFF', styleId: 'c40_div2_round_ring' },
   'Holstein Störche SC': { primary: '#004B93', secondary: '#FFFFFF', trim: '#E30613', styleId: 'c46_div2_sash_shield' },
   'Cottbus Lausitzer FC': { primary: '#E30613', secondary: '#FFFFFF', trim: '#141416', styleId: 'c41_div2_shield_band' },
+
+  // Fransa 2. Ligi (Ligue 2) — Gerçek armalara uyarlanmış özel tasarımlar
   "Saint-Étienne Verts FC": { primary: '#007A3D', secondary: '#FFFFFF', trim: '#FFFFFF', styleId: 'c41_div2_shield_band' },
   'Nancy Chardons FC': { primary: '#E30613', secondary: '#FFFFFF', trim: '#141416', styleId: 'c46_div2_sash_shield' },
   'Montpellier Paillade SC': { primary: '#003087', secondary: '#F37021', trim: '#FFFFFF', styleId: 'c41_div2_shield_band' },
@@ -3732,6 +3443,8 @@ const TEAM_THEMES: Record<string, CrestTheme> = {
   'Clermont Auvergnats FC': { primary: '#8B1E41', secondary: '#0055A4', trim: '#FFFFFF', styleId: 'c41_div2_shield_band' },
   'Sochaux Lionceaux FC': { primary: '#FACC15', secondary: '#004B93', trim: '#FFFFFF', styleId: 'c40_div2_round_ring' },
   'Grenoble Alpins FC': { primary: '#0055A4', secondary: '#FFFFFF', trim: '#16A34A', styleId: 'c41_div2_shield_band' },
+
+  // İtalya 2. Ligi (Serie B) — Gerçek armalara uyarlanmış özel tasarımlar
   'Palermo Rosanero FC': { primary: '#E91E63', secondary: '#141416', trim: '#FACC15', styleId: 'c41_div2_shield_band' },
   'Modena Canarini SC': { primary: '#FACC15', secondary: '#004B93', trim: '#FFFFFF', styleId: 'c41_div2_shield_band' },
   'Ascoli Picchio FC': { primary: '#141416', secondary: '#FFFFFF', trim: '#E30613', styleId: 'c42_div2_shield_stripes' },
@@ -3752,6 +3465,8 @@ const TEAM_THEMES: Record<string, CrestTheme> = {
   'Arezzo Amaranto FC': { primary: '#8B1E41', secondary: '#FFFFFF', trim: '#FACC15', styleId: 'c40_div2_round_ring' },
   'Vicenza Biancorossi FC': { primary: '#FFFFFF', secondary: '#E30613', trim: '#141416', styleId: 'c42_div2_shield_stripes' },
   'Empoli Azzurri FC': { primary: '#005CA9', secondary: '#FFFFFF', trim: '#FFFFFF', styleId: 'c40_div2_round_ring' },
+
+  // İspanya 2. Ligi (Segunda División) — Gerçek armalara uyarlanmış özel tasarımlar
   'Girona Blanquivermells FC': { primary: '#CE1126', secondary: '#FFFFFF', trim: '#FACC15', styleId: 'c40_div2_round_ring' },
   'Mallorca Bermellones FC': { primary: '#E30613', secondary: '#141416', trim: '#FACC15', styleId: 'c41_div2_shield_band' },
   'Las Palmas Amarillos FC': { primary: '#FACC15', secondary: '#005CA9', trim: '#FFFFFF', styleId: 'c41_div2_shield_band' },
@@ -3774,6 +3489,8 @@ const TEAM_THEMES: Record<string, CrestTheme> = {
   'Ceuta Caballas FC': { primary: '#FFFFFF', secondary: '#141416', trim: '#E30613', styleId: 'c41_div2_shield_band' },
   'Celta Fortuna Celestes FC': { primary: '#8AC3EE', secondary: '#FFFFFF', trim: '#E52521', styleId: 'c40_div2_round_ring' },
   'Real Sociedad Sanse FC': { primary: '#0067B1', secondary: '#FFFFFF', trim: '#D4AF37', styleId: 'c42_div2_shield_stripes' },
+
+  // Türkiye Süper Lig & 1. Lig (Gerçek kulüp renkleri ve modern rozet formları)
   'Galata 1905 F.C.': { primary: '#A90432', secondary: '#FDB912', trim: '#FFFFFF', styleId: 'c13_ellipse_split' },
   'Fener 1907 F.C.': { primary: '#002D72', secondary: '#FFED00', trim: '#FFFFFF', styleId: 'c08_flat_shield_frame' },
   'Beşiktaş 1903 F.C.': { primary: '#141416', secondary: '#FFFFFF', trim: '#E30A17', styleId: 'c10_flat_shield_stripes' },
@@ -3798,7 +3515,68 @@ const TEAM_THEMES: Record<string, CrestTheme> = {
   'Sivas 1967 SC': { primary: '#E30613', secondary: '#FFFFFF', trim: '#FFFFFF', styleId: 'c10_flat_shield_stripes' },
   'Karagümrük 1926 SC': { primary: '#E30613', secondary: '#141416', trim: '#FFFFFF', styleId: 'c10_flat_shield_stripes' },
   'Bodrum 1931 SC': { primary: '#007A3D', secondary: '#FFFFFF', trim: '#141416', styleId: 'c03_round_split_v' },
-  [ERZURUM_GENCLER_TEAM]: { primary: '#141416', secondary: '#DC2626', trim: '#FFFFFF', styleId: 'c02_round_double_ring' },
+  [ERZURUM_GENCLER_TEAM]: { primary: '#DC2626', secondary: '#141416', trim: '#F8FAFC', styleId: 'c08_flat_shield_frame' },
+
+  // İspanya
+  'Royal Madrid CF': { primary: '#FFFFFF', secondary: '#FEBE10', trim: '#00529F', styleId: 'c02_round_double_ring' },
+  'Barça F.C.': { primary: '#A50044', secondary: '#004D98', trim: '#EDBB00', styleId: 'c10_flat_shield_stripes' },
+  'Atleti Colchoneros Madrid': { primary: '#CB3524', secondary: '#FFFFFF', trim: '#272E61', styleId: 'c10_flat_shield_stripes' },
+  'Basque Lions FC': { primary: '#EE2523', secondary: '#FFFFFF', trim: '#141416', styleId: 'c10_flat_shield_stripes' },
+  'La Real Txuri-Urdin': { primary: '#0067B1', secondary: '#FFFFFF', trim: '#D4AF37', styleId: 'c05_round_stripes_v' },
+  'F.C. Villa Submari': { primary: '#FFE667', secondary: '#005187', trim: '#DA291C', styleId: 'c08_flat_shield_frame' },
+  'Los Beticos': { primary: '#0BB363', secondary: '#FFFFFF', trim: '#D4AF37', styleId: 'c24_triangle_split' },
+  'F.C Nervion': { primary: '#FFFFFF', secondary: '#D4021D', trim: '#D4AF37', styleId: 'c09_flat_shield_split' },
+  'València Murciélagos F.C.': { primary: '#FFFFFF', secondary: '#141416', trim: '#FF7900', styleId: 'c08_flat_shield_frame' },
+  'Vigo Celestes F.C.': { primary: '#8AC3EE', secondary: '#FFFFFF', trim: '#E52521', styleId: 'c08_flat_shield_frame' },
+
+  // Almanya
+  'F.C. Bavyera Münih': { primary: '#DC052D', secondary: '#0066B2', trim: '#FFFFFF', styleId: 'c02_round_double_ring' },
+  'BVB Yellow Wall': { primary: '#FDE100', secondary: '#141416', trim: '#141416', styleId: 'c02_round_double_ring' },
+  'RB Roten Bullen': { primary: '#DD0741', secondary: '#FFFFFF', trim: '#001F47', styleId: 'c13_ellipse_split' },
+  'Bayer Werkself 04': { primary: '#E32221', secondary: '#141416', trim: '#FFFFFF', styleId: 'c02_round_double_ring' },
+  'VfB Schwaben 1893': { primary: '#FFFFFF', secondary: '#E32219', trim: '#E32219', styleId: 'c29_medallion_belt' },
+  'Frankfurt Eagles': { primary: '#E1000F', secondary: '#141416', trim: '#FFFFFF', styleId: 'c02_round_double_ring' },
+  'SCF Black Forest Eagles': { primary: '#141416', secondary: '#FFFFFF', trim: '#E30613', styleId: 'c09_flat_shield_split' },
+  'Borussia Fohlen': { primary: '#141416', secondary: '#FFFFFF', trim: '#16A34A', styleId: 'c17_diamond_split' },
+  'SV Werderaner': { primary: '#1D9053', secondary: '#FFFFFF', trim: '#FFFFFF', styleId: 'c16_diamond_square' },
+  'HSV Dino 1887': { primary: '#005CA9', secondary: '#FFFFFF', trim: '#141416', styleId: 'c18_diamond_frame' },
+  'Knappen 04 F.C.': { primary: '#004D9D', secondary: '#FFFFFF', trim: '#FFFFFF', styleId: 'c02_round_double_ring' },
+
+  // İtalya
+  'Lombardia Milano': { primary: '#010E80', secondary: '#141416', trim: '#D4AF37', styleId: 'c02_round_double_ring' },
+  'SSC Blue Napoli': { primary: '#12A0D7', secondary: '#003C82', trim: '#FFFFFF', styleId: 'c02_round_double_ring' },
+  'Piemonte Calcio': { primary: '#141416', secondary: '#FFFFFF', trim: '#D4AF37', styleId: 'c10_flat_shield_stripes' },
+  'Milano F.C.': { primary: '#FB090B', secondary: '#141416', trim: '#D4AF37', styleId: 'c15_ellipse_stripes' },
+  'Bergamo Calcio F.C.': { primary: '#1E71B8', secondary: '#141416', trim: '#FFFFFF', styleId: 'c13_ellipse_split' },
+  '1927 Roma F.C.': { primary: '#8E1F2F', secondary: '#F0BC42', trim: '#FFFFFF', styleId: 'c08_flat_shield_frame' },
+  'Latium F.C.': { primary: '#87D8F7', secondary: '#FFFFFF', trim: '#1E3A8A', styleId: 'c08_flat_shield_frame' },
+  'Firenze Calcio': { primary: '#482E92', secondary: '#FFFFFF', trim: '#D4AF37', styleId: 'c17_diamond_split' },
+  'Bologna Rossoblu 09': { primary: '#1A2F48', secondary: '#A21C26', trim: '#FFFFFF', styleId: 'c15_ellipse_stripes' },
+  'Torino Granata': { primary: '#8A1E03', secondary: '#FFFFFF', trim: '#D4AF37', styleId: 'c08_flat_shield_frame' },
+  'Lario Como F.C.': { primary: '#0055A5', secondary: '#FFFFFF', trim: '#FFFFFF', styleId: 'c08_flat_shield_frame' },
+
+  // Fransa, Portekiz, Hollanda, Belçika, İskoçya & Diğer Avrupa Devleri
+  'Paris Rouge Bleu': { primary: '#004170', secondary: '#DA291C', trim: '#FFFFFF', styleId: 'c02_round_double_ring' },
+  'Marseille Phoceens FC': { primary: '#FFFFFF', secondary: '#2FAEE0', trim: '#D4AF37', styleId: 'c07_flat_shield' },
+  'Lyon Gones F.C.': { primary: '#FFFFFF', secondary: '#DA291C', trim: '#14387F', styleId: 'c08_flat_shield_frame' },
+  'Monaco Rouge et Blanc': { primary: '#E51B22', secondary: '#FFFFFF', trim: '#D4AF37', styleId: 'c09_flat_shield_split' },
+  'Lille Nord Dogues': { primary: '#E01E13', secondary: '#1E2A4A', trim: '#FFFFFF', styleId: 'c25_hexagon_badge' },
+  'Lens Sang et Or': { primary: '#EC1C24', secondary: '#FFF200', trim: '#141416', styleId: 'c09_flat_shield_split' },
+  'Nice aiglons F.C.': { primary: '#141416', secondary: '#E30613', trim: '#D4AF37', styleId: 'c15_ellipse_stripes' },
+  'Porto Dragões F.C.': { primary: '#00428C', secondary: '#FFFFFF', trim: '#D4AF37', styleId: 'c02_round_double_ring' },
+  'Lisboa Águias 1904': { primary: '#E30613', secondary: '#FFFFFF', trim: '#D4AF37', styleId: 'c08_flat_shield_frame' },
+  'Lisboa Leões 1906': { primary: '#008057', secondary: '#FFFFFF', trim: '#D4AF37', styleId: 'c08_flat_shield_frame' },
+  'Braga 1921': { primary: '#C8102E', secondary: '#FFFFFF', trim: '#D4AF37', styleId: 'c08_flat_shield_frame' },
+  'Eindhoven Boeren': { primary: '#ED1C24', secondary: '#FFFFFF', trim: '#141416', styleId: 'c15_ellipse_stripes' },
+  'Amsterdam Goden': { primary: '#FFFFFF', secondary: '#D2122E', trim: '#D2122E', styleId: 'c02_round_double_ring' },
+  'Rotterdam Noord Kameraden': { primary: '#ED1C24', secondary: '#FFFFFF', trim: '#D4AF37', styleId: 'c03_round_split_v' },
+  'Alkmaar Kaas F.C.': { primary: '#DB0021', secondary: '#FFFFFF', trim: '#141416', styleId: 'c09_flat_shield_split' },
+  'Twente Tukker F.C.': { primary: '#E30613', secondary: '#FFFFFF', trim: '#FFFFFF', styleId: 'c07_flat_shield' },
+  'Saint-Gilloise Union': { primary: '#FDE100', secondary: '#004C97', trim: '#FFFFFF', styleId: 'c12_ellipse_classic' },
+  'Brugge Blauw 1891': { primary: '#005CA9', secondary: '#141416', trim: '#D4AF37', styleId: 'c10_flat_shield_stripes' },
+  'Anderlecht Paars-Wit': { primary: '#50287D', secondary: '#FFFFFF', trim: '#D4AF37', styleId: 'c14_ellipse_frame' },
+  'Gent Buffalo F.C.': { primary: '#00479C', secondary: '#FFFFFF', trim: '#FFFFFF', styleId: 'c02_round_double_ring' },
+  'Genk Limburg Blauw': { primary: '#004C99', secondary: '#FFFFFF', trim: '#FFFFFF', styleId: 'c08_flat_shield_frame' },
   'Celtic Bhoys FC': { primary: '#018749', secondary: '#FFFFFF', trim: '#D4AF37', styleId: 'c06_round_stripes_h' },
   'Rangers Gers FC': { primary: '#1B458F', secondary: '#FFFFFF', trim: '#E30613', styleId: 'c02_round_double_ring' },
   'Hearts Jambos FC': { primary: '#7A1C3A', secondary: '#FFFFFF', trim: '#D4AF37', styleId: 'c08_flat_shield_frame' },
@@ -3862,38 +3640,29 @@ function CountryFlag({ country }: { country: string }) {
   );
 }
 
+// ---------- DİĞER LİGLER: GERÇEK KULÜP RENK & ARMA FORMUNA UYARLANMIŞ ÖZEL LOGOLAR ----------
+// Her takım için: form (shape), zemin deseni (field), orta figür (emblem), renkler ve opsiyonel üst figür/bant/halka.
 type RealCrestShape = 'round' | 'shield' | 'heater' | 'ellipse' | 'diamond' | 'hex' | 'square' | 'arch';
 type RealCrestField =
   | 'solid' | 'stripes_v' | 'hoops' | 'split_v' | 'split_h' | 'quarters' | 'sash'
   | 'band_mid' | 'center_stripe' | 'cross' | 'checker' | 'tri_v' | 'tri_h' | 'diag';
 type RealCrestEmblem =
-  | 'none' | 'star' | 'ball' | 'crown' | 'tower' | 'twin_towers' | 'eagle' | 'cross' | 'saltire'
+  | 'none' | 'star' | 'ball' | 'crown' | 'tower' | 'eagle' | 'cross' | 'saltire'
   | 'clover' | 'anchor' | 'bull' | 'fleur' | 'wave';
 type RealCrestTop = 'none' | 'star' | 'stars3' | 'crown' | 'cross';
 type RealCrestSpec = {
   shape: RealCrestShape;
   field: RealCrestField;
   emblem: RealCrestEmblem;
-  p: string;
-  s: string;
-  t: string;
-  top?: RealCrestTop;
-  band?: string;
-  ring?: boolean;
-  ec?: string;
-  cc?: string;
-  bottomSplit?: [string, string];
-  bjkTri?: boolean;
+  p: string; // ana renk
+  s: string; // ikinci renk
+  t: string; // çerçeve / detay rengi
+  top?: RealCrestTop; // üst figür
+  band?: string; // üst bant rengi
+  ring?: boolean; // kalın dış halka
+  ec?: string; // figür rengi
 };
-type RealCrestOpts = {
-  top?: RealCrestTop;
-  band?: string;
-  ring?: boolean;
-  ec?: string;
-  cc?: string;
-  bottomSplit?: [string, string];
-  bjkTri?: boolean;
-};
+type RealCrestOpts = { top?: RealCrestTop; band?: string; ring?: boolean; ec?: string };
 
 const rc = (
   shape: RealCrestShape,
@@ -3910,455 +3679,508 @@ const RC_K = '#141416';
 const RC_G = '#D4AF37';
 
 const REAL_CLUB_CRESTS: Record<string, RealCrestSpec> = {
-  'Royal Madrid CF': rc('round', 'sash', 'none', RC_W, '#00529F', RC_G, { top: 'crown', ring: true, cc: RC_G }),
-  'Barça F.C.': rc('shield', 'stripes_v', 'ball', '#A50044', '#004D98', RC_G, { band: RC_W, top: 'cross', ec: '#EDBB00', cc: '#EDBB00' }),
-  'Atleti Colchoneros Madrid': rc('shield', 'stripes_v', 'none', '#CB3524', RC_W, '#272E61', { band: '#272E61', top: 'stars3', cc: '#272E61' }),
-  'Basque Lions FC': rc('shield', 'stripes_v', 'none', '#EE2523', RC_W, RC_K, { band: RC_W, top: 'cross', cc: RC_K }),
-  'La Real Txuri-Urdin': rc('round', 'stripes_v', 'none', '#0067B1', RC_W, RC_G, { top: 'crown', ring: true, cc: '#004A99' }),
-  'F.C. Villa Submari': rc('shield', 'solid', 'none', '#FFE667', '#005187', '#005187', { band: '#005187', ring: true, cc: '#005187' }),
-  'Los Beticos': rc('diamond', 'stripes_v', 'none', '#0BB363', RC_W, RC_G, { top: 'crown', cc: '#065F46' }),
-  'F.C Nervion': rc('shield', 'stripes_v', 'ball', '#D4021D', RC_W, RC_G, { band: RC_W, ec: '#D4021D', cc: '#D4021D' }),
-  'València Murciélagos F.C.': rc('round', 'solid', 'eagle', RC_W, RC_K, '#FF7900', { ring: true, ec: RC_K, cc: '#FF7900' }),
-  'Vigo Celestes F.C.': rc('shield', 'solid', 'cross', '#8AC3EE', RC_W, '#E52521', { top: 'crown', ec: '#E52521', cc: '#E52521' }),
-  'Los Rojillos': rc('shield', 'solid', 'none', '#D91A21', '#0A346F', RC_G, { band: '#0A346F', top: 'crown', cc: '#FACC15' }),
-  'Los Azulones': rc('round', 'solid', 'none', '#005999', RC_W, RC_W, { ring: true, top: 'crown', cc: RC_W }),
-  'Vallecas Rayito': rc('shield', 'sash', 'none', RC_W, '#E53027', RC_K, { cc: RC_K }),
-  'Los Pericos': rc('ellipse', 'stripes_v', 'none', '#007FC8', RC_W, RC_G, { top: 'crown', cc: '#0055A4' }),
-  'Los Albiazules': rc('shield', 'stripes_v', 'tower', '#0055A4', RC_W, '#0055A4', { band: RC_W, ec: '#0055A4', cc: '#0055A4' }),
-  'Levante Granotas FC': rc('round', 'stripes_v', 'eagle', '#B4053F', '#004C99', RC_G, { ring: true, ec: RC_G, cc: RC_G }),
-  'Elche Franjiverdes FC': rc('shield', 'band_mid', 'none', RC_W, '#05642C', RC_G, { top: 'crown', cc: '#05642C' }),
-  'Santander F.C.': rc('shield', 'solid', 'none', RC_W, '#0A6338', '#0A6338', { band: '#0A6338', top: 'crown', cc: '#0A6338' }),
-  'La Coruña 1906': rc('round', 'stripes_v', 'none', '#0055A4', RC_W, RC_G, { top: 'crown', ring: true, cc: '#003C82' }),
-  'F.C. Malaga 1904': rc('shield', 'stripes_v', 'none', '#0E8BCF', RC_W, RC_G, { top: 'crown', cc: '#0055A4' }),
-  'Girona Blanquivermells FC': rc('shield', 'stripes_v', 'none', '#CE1126', RC_W, RC_G, { band: '#FCD116', top: 'crown', cc: '#CE1126' }),
-  'Mallorca Bermellones FC': rc('round', 'solid', 'none', '#E30613', RC_K, RC_K, { ring: true, top: 'crown', cc: '#FACC15' }),
-  'Las Palmas Amarillos FC': rc('round', 'split_h', 'none', '#FFE400', '#0047AB', '#0047AB', { ring: true, cc: RC_W }),
-  'Granada Nazaríes FC': rc('shield', 'hoops', 'none', '#C8102E', RC_W, RC_G, { top: 'crown', cc: '#C8102E' }),
-  'Almería Indálicos FC': rc('shield', 'stripes_v', 'none', '#EE1C25', RC_W, RC_K, { band: RC_W, top: 'star', cc: '#EE1C25' }),
-  'Cádiz Submarino FC': rc('shield', 'solid', 'none', '#FFE200', '#004B93', '#004B93', { band: '#004B93', top: 'crown', cc: '#004B93' }),
-  'Oviedo Carbayones FC': rc('shield', 'solid', 'cross', '#004B93', RC_W, RC_G, { top: 'crown', ec: RC_G, cc: RC_G }),
-  'Sporting Rojiblancos FC': rc('shield', 'stripes_v', 'none', '#E30613', RC_W, RC_G, { top: 'crown', cc: '#E30613' }),
-  'Eibar Armeros FC': rc('shield', 'stripes_v', 'saltire', '#A90432', '#004D98', RC_W, { ec: RC_G, cc: RC_W }),
-  'Tenerife Blanquiazules FC': rc('round', 'solid', 'none', '#005CA9', RC_W, '#005CA9', { ring: true, top: 'star', cc: '#005CA9' }),
-  'Los Pucelanos': rc('shield', 'stripes_v', 'none', '#5E278A', RC_W, RC_G, { top: 'crown', cc: '#5E278A' }),
-  'El Lega': rc('shield', 'stripes_v', 'none', RC_W, '#005CA9', '#16A34A', { ring: true, cc: '#005CA9' }),
-  'Burgos Blanquinegros FC': rc('shield', 'split_v', 'none', RC_W, RC_K, RC_K, { top: 'crown', cc: '#E30613' }),
-  'Albacete Queso Mecánico': rc('shield', 'solid', 'tower', RC_W, '#E30613', '#E30613', { band: '#E30613', ec: '#E30613', cc: RC_K }),
-  'Córdoba Califas FC': rc('shield', 'stripes_v', 'none', '#00853E', RC_W, RC_K, { cc: '#00853E' }),
-  'Castellón Albinegros FC': rc('shield', 'stripes_v', 'none', RC_K, RC_W, RC_G, { cc: RC_G }),
-  'Eldense Azulgranas FC': rc('shield', 'stripes_v', 'none', '#A50044', '#004D98', RC_W, { cc: RC_W }),
-  'Pirineos Tricolors FC': rc('shield', 'tri_v', 'none', '#FACC15', '#0033A0', '#D50032', { cc: RC_W }),
-  'Sabadell Arlequinados FC': rc('shield', 'quarters', 'none', '#005CA9', RC_W, RC_K, { cc: RC_K }),
-  'Ceuta Caballas FC': rc('shield', 'split_v', 'none', RC_W, RC_K, '#E30613', { top: 'crown', cc: '#E30613' }),
-  'Celta Fortuna Celestes FC': rc('shield', 'solid', 'cross', '#8AC3EE', RC_W, '#E52521', { ec: '#E52521', cc: '#E52521' }),
-  'Real Sociedad Sanse FC': rc('round', 'stripes_v', 'none', '#0067B1', RC_W, RC_G, { ring: true, cc: '#004A99' }),
-  'F.C. Bavyera Münih': rc('round', 'checker', 'none', '#0066B2', RC_W, '#DC052D', { ring: true, cc: '#DC052D' }),
-  'BVB Yellow Wall': rc('round', 'solid', 'none', '#FDE100', RC_K, RC_K, { ring: true, cc: RC_K }),
-  'RB Roten Bullen': rc('ellipse', 'solid', 'bull', RC_W, '#DD0741', '#001F47', { ring: true, ec: '#DD0741', cc: '#001F47' }),
-  'Bayer Werkself 04': { shape: 'round', field: 'solid', emblem: 'cross', p: '#E32221', s: RC_K, t: RC_K, ring: true, ec: RC_W, cc: RC_W },
-  'VfB Schwaben 1893': rc('shield', 'band_mid', 'none', RC_W, '#E32219', RC_K, { cc: RC_K }),
-  'Frankfurt Eagles': rc('round', 'solid', 'eagle', RC_W, RC_K, '#E1000F', { ring: true, ec: RC_K, cc: '#E1000F' }),
-  'SCF Black Forest Eagles': rc('shield', 'split_v', 'eagle', RC_K, '#E30613', RC_W, { ring: true, ec: RC_W, cc: RC_W }),
-  'TSG Hoffe 1899': rc('round', 'solid', 'none', '#1C63B7', RC_W, RC_W, { ring: true, cc: RC_W }),
-  'Borussia Fohlen': rc('diamond', 'split_v', 'none', RC_K, RC_W, '#16A34A', { ring: true, cc: '#16A34A' }),
-  'FSV Karevalsverein 05': rc('round', 'solid', 'none', '#C3141E', RC_W, RC_W, { ring: true, cc: RC_W }),
-  'SV Werderaner': rc('diamond', 'solid', 'none', '#1D9053', RC_W, RC_W, { ring: true, cc: RC_W }),
-  'F.C. Fugger 1907': rc('shield', 'tri_v', 'none', '#BA3733', RC_W, '#46714D', { ring: true, cc: RC_K }),
-  'Union Köpenick 1966': rc('shield', 'solid', 'none', '#EB1923', RC_W, '#FFD200', { band: RC_W, cc: '#FFD200' }),
-  'F.C. Effzeh 48': rc('shield', 'solid', 'tower', RC_W, '#ED1C24', '#ED1C24', { band: '#ED1C24', ec: '#ED1C24', cc: RC_K }),
-  'HSV Dino 1887': rc('diamond', 'quarters', 'none', RC_K, RC_W, '#005CA9', { ring: true, cc: '#005CA9' }),
-  'Knappen 04 F.C.': rc('round', 'solid', 'none', '#004D9D', RC_W, RC_W, { ring: true, cc: RC_W }),
-  'SC Ostwestfalen 07': rc('round', 'split_v', 'none', '#005BAC', RC_K, RC_W, { ring: true, cc: RC_W }),
-  'SV Kaiserlinde 07': rc('shield', 'split_v', 'none', RC_K, RC_W, RC_K, { cc: '#E30613' }),
-  'Hertha Alte Dame FC': rc('square', 'hoops', 'none', '#005CA9', RC_W, '#005CA9', { ring: true, cc: RC_K }),
-  'Nürnberg Clubberer FC': rc('round', 'solid', 'none', '#AA1124', RC_K, RC_K, { ring: true, cc: RC_W }),
-  'Magdeburg Bördebauern FC': rc('round', 'solid', 'none', '#005CA9', RC_W, RC_W, { ring: true, cc: RC_W }),
-  'Wolfsburg Wölfe SC': rc('round', 'solid', 'none', '#65B32E', RC_W, RC_W, { ring: true, cc: RC_W }),
-  'Kaiserslautern Roten Teufel FC': { shape: 'shield', field: 'solid', emblem: 'none', p: '#E30613', s: RC_W, t: RC_W, ring: true, top: 'crown', cc: RC_W },
-  'Heidenheim Brenz FC': rc('shield', 'split_v', 'none', '#E2001A', '#004B93', RC_W, { cc: RC_W }),
-  'Hannover Roten FC': rc('round', 'solid', 'none', '#00843D', RC_W, RC_K, { ring: true, cc: RC_W }),
-  'Bielefeld Arminen FC': rc('shield', 'solid', 'none', '#005CA9', RC_W, RC_K, { band: RC_W, cc: RC_W }),
-  'Bochum Unabsteigbaren SC': rc('round', 'solid', 'none', '#005CA9', RC_W, RC_W, { ring: true, cc: RC_W }),
-  'St. Pauli Kiezkicker FC': rc('shield', 'solid', 'tower', '#5A3825', RC_W, '#E30613', { ec: RC_W, cc: RC_W }),
-  'Dresden Dynamo SC': rc('round', 'solid', 'none', '#FACC15', RC_K, RC_K, { ring: true, cc: RC_K }),
-  'Braunschweig Löwen SC': rc('shield', 'solid', 'none', '#FACC15', '#0038A8', '#0038A8', { ring: true, top: 'crown', cc: '#0038A8' }),
-  'Osnabrück Lila-Weißen SC': rc('round', 'solid', 'none', '#5E278A', RC_W, RC_W, { ring: true, cc: RC_W }),
-  'Greuther Fürth Kleeblätter FC': rc('shield', 'solid', 'clover', '#00853E', RC_W, RC_W, { ec: RC_W, cc: RC_W }),
-  'Darmstadt Lilien SC': rc('round', 'solid', 'fleur', '#004E9E', RC_W, RC_W, { ring: true, ec: RC_W, cc: RC_W }),
-  'Karlsruhe Blau-Weiße SC': rc('round', 'solid', 'none', '#005CA9', RC_W, RC_W, { ring: true, cc: RC_W }),
-  'Holstein Störche SC': rc('shield', 'tri_h', 'none', '#004B93', RC_W, '#E30613', { cc: '#004B93' }),
-  'Cottbus Lausitzer FC': rc('shield', 'split_h', 'none', '#E30613', RC_W, RC_K, { cc: RC_K }),
-  'Lombardia Milano': rc('round', 'stripes_v', 'none', '#010E80', RC_K, RC_G, { ring: true, cc: RC_G }),
-  'SSC Blue Napoli': rc('round', 'solid', 'none', '#12A0D7', RC_W, RC_W, { ring: true, cc: RC_W }),
-  'Piemonte Calcio': rc('ellipse', 'stripes_v', 'none', RC_K, RC_W, RC_G, { top: 'star', cc: RC_G }),
-  'Milano F.C.': rc('ellipse', 'stripes_v', 'none', '#FB090B', RC_K, RC_G, { band: RC_W, top: 'cross', cc: RC_W }),
-  'Bergamo Calcio F.C.': rc('round', 'split_v', 'none', '#1E71B8', RC_K, RC_W, { ring: true, cc: RC_W }),
-  '1927 Roma F.C.': rc('shield', 'solid', 'none', '#8E1F2F', '#F0BC42', '#F0BC42', { band: '#F0BC42', ring: true, cc: '#F0BC42' }),
-  'Latium F.C.': rc('shield', 'split_h', 'eagle', '#87D8F7', RC_W, '#1E3A8A', { ec: '#1E3A8A', cc: '#1E3A8A' }),
-  'Firenze Calcio': rc('shield', 'solid', 'fleur', '#482E92', RC_W, RC_W, { ring: true, ec: '#E30613', cc: RC_W }),
-  'Bologna Rossoblu 09': rc('shield', 'stripes_v', 'none', '#A21C26', '#1A2F48', RC_W, { band: RC_W, top: 'cross', cc: RC_W }),
-  'Torino Granata': rc('shield', 'solid', 'bull', '#8A1E03', RC_W, RC_G, { ec: RC_G, cc: RC_G }),
-  'Genova F.C.': rc('shield', 'split_v', 'eagle', '#C8102E', '#002D62', RC_G, { ec: RC_G, cc: RC_W }),
-  'Udine F.C.': rc('shield', 'stripes_v', 'none', RC_K, RC_W, RC_G, { ring: true, cc: RC_G }),
-  'Sassuolo F.C.': rc('round', 'stripes_v', 'none', '#00A752', RC_K, RC_W, { ring: true, cc: RC_W }),
-  'Lario Como F.C.': rc('shield', 'solid', 'wave', '#0055A5', RC_W, RC_W, { ring: true, ec: RC_W, cc: RC_W }),
-  'Frosinone Giallazzurri': rc('shield', 'split_v', 'none', '#FFE600', '#004A99', '#004A99', { cc: RC_W }),
-  'Cagliari 1920': rc('shield', 'split_v', 'cross', '#C8102E', '#002350', RC_W, { ec: RC_W, cc: RC_W }),
-  'Brianzoli Monza 1912': rc('shield', 'center_stripe', 'none', '#E30613', RC_W, RC_W, { ring: true, cc: '#E30613' }),
-  'Salento Lecce 1908': rc('shield', 'stripes_v', 'none', '#FFED00', '#E30613', '#E30613', { cc: RC_W }),
-  'Venezia Laguna F.C.': rc('shield', 'solid', 'none', RC_K, '#00843D', '#F37021', { band: '#00843D', ring: true, cc: '#F37021' }),
-  'Ducale Parma 1913': rc('shield', 'cross', 'none', '#004A99', '#FFE600', RC_W, { cc: '#004A99' }),
-  'Palermo Rosanero FC': rc('shield', 'solid', 'eagle', '#E91E63', RC_K, RC_K, { ec: RC_K, cc: RC_K }),
-  'Modena Canarini SC': rc('shield', 'split_h', 'none', '#FACC15', '#004B93', '#004B93', { top: 'crown', cc: RC_W }),
-  'Ascoli Picchio FC': rc('shield', 'stripes_v', 'none', RC_K, RC_W, '#E30613', { cc: '#E30613' }),
-  'Cesena Cavallucci FC': rc('round', 'solid', 'wave', RC_W, RC_K, RC_K, { ring: true, ec: RC_K, cc: RC_K }),
-  'Avellino Lupi FC': rc('shield', 'solid', 'none', '#00853E', RC_W, RC_W, { ring: true, cc: RC_W }),
-  'Benevento Stregoni SC': rc('shield', 'stripes_v', 'none', '#FACC15', '#C8102E', RC_W, { cc: RC_W }),
-  'Pisa Nerazzurri FC': rc('shield', 'stripes_v', 'cross', '#004B93', RC_K, RC_W, { ec: RC_W, cc: RC_W }),
-  'Mantova Virgiliani FC': rc('shield', 'band_mid', 'none', RC_W, '#E30613', RC_K, { cc: RC_W }),
-  'Südtirol Biancorossi FC': rc('shield', 'split_h', 'none', '#E30613', RC_W, RC_K, { cc: RC_K }),
-  'Verona Gialloblù SC': rc('shield', 'split_v', 'none', '#003087', '#FACC15', RC_W, { top: 'crown', cc: RC_W }),
-  'Padova Biancoscudati FC': rc('heater', 'cross', 'none', RC_W, '#E30613', '#E30613', { cc: RC_K }),
-  'Carrarese Apuani FC': rc('shield', 'split_v', 'none', '#FACC15', '#005CA9', RC_W, { cc: RC_W }),
-  'Cremonese Grigiorossi FC': rc('shield', 'stripes_v', 'none', '#C8102E', '#94A3B8', RC_W, { cc: RC_W }),
-  'Juve Stabia Vespe FC': rc('shield', 'split_h', 'none', '#FACC15', '#004B93', RC_W, { cc: RC_W }),
-  'Sampdoria Blucerchiati FC': rc('shield', 'band_mid', 'none', '#005CA9', RC_W, '#E30613', { cc: RC_K }),
-  'Virtus Entella Diavoli Neri FC': rc('shield', 'hoops', 'none', RC_W, '#4FA3DD', '#004B93', { cc: '#004B93' }),
-  'Catanzaro Aquile FC': rc('shield', 'split_v', 'eagle', '#FACC15', '#E30613', RC_K, { ec: RC_K, cc: RC_W }),
-  'Arezzo Amaranto FC': rc('round', 'solid', 'none', '#8B1E41', RC_W, RC_W, { ring: true, cc: RC_W }),
-  'Vicenza Biancorossi FC': rc('shield', 'stripes_v', 'none', RC_W, '#E30613', RC_K, { cc: RC_K }),
-  'Empoli Azzurri FC': rc('round', 'solid', 'none', '#005CA9', RC_W, RC_W, { ring: true, cc: RC_W }),
-  'Paris Rouge Bleu': rc('round', 'center_stripe', 'tower', '#004170', '#DA291C', RC_W, { ring: true, ec: RC_W, cc: RC_W }),
-  'Marseille Phoceens FC': rc('shield', 'solid', 'none', RC_W, '#2FAEE0', '#2FAEE0', { top: 'star', cc: '#2FAEE0' }),
-  'Lyon Gones F.C.': rc('shield', 'solid', 'none', RC_W, '#DA291C', '#14387F', { band: '#DA291C', ring: true, bottomSplit: ['#DA291C', '#14387F'], cc: '#14387F' }),
-  'Monaco Rouge et Blanc': rc('shield', 'diag', 'none', '#E51B22', RC_W, RC_G, { top: 'crown', cc: RC_K }),
-  'Lille Nord Dogues': rc('hex', 'solid', 'none', '#E01E13', '#1E2A4A', '#1E2A4A', { band: '#1E2A4A', ring: true, cc: RC_W }),
-  'Lens Sang et Or': rc('shield', 'stripes_v', 'none', '#EC1C24', '#FFF200', RC_K, { cc: RC_K }),
-  'Nice aiglons F.C.': rc('shield', 'stripes_v', 'eagle', '#E30613', RC_K, RC_G, { ec: RC_G, cc: RC_W }),
-  'Rennes 1901': rc('round', 'split_h', 'none', '#E13327', RC_K, RC_W, { ring: true, cc: RC_W }),
-  'Strasbourg alsace': rc('shield', 'sash', 'none', '#009FE3', RC_W, RC_W, { cc: '#004A99' }),
-  'Garonne Toulouse F.C.': rc('shield', 'solid', 'cross', '#6A2C91', RC_W, RC_W, { ec: RC_W, cc: RC_W }),
-  'Brest Armorique F.C.': rc('round', 'solid', 'anchor', '#E30613', RC_W, RC_W, { ring: true, ec: RC_W, cc: RC_W }),
-  'La havre Normandie 72': rc('shield', 'split_v', 'none', '#7AB4E0', '#1E3A64', '#1E3A64', { cc: RC_W }),
-  'Lorient Merlus F.C.': rc('shield', 'solid', 'wave', '#F37021', RC_K, RC_K, { ec: RC_K, cc: RC_W }),
-  'Bourgogne Auxerre 1905': rc('shield', 'sash', 'none', RC_W, '#0055A4', '#0055A4', { cc: '#0055A4' }),
-  'Angers anjou': rc('shield', 'stripes_v', 'none', RC_K, RC_W, RC_K, { cc: RC_G }),
-  'Paris Sud Bleu F.C.': rc('round', 'solid', 'none', '#1C3F7C', '#6CABDD', '#6CABDD', { ring: true, cc: RC_W }),
-  'Champagne Troyes F.C.': rc('shield', 'sash', 'none', '#0055A4', RC_W, RC_G, { ring: true, cc: RC_G }),
-  'Le mans Sarthe': rc('round', 'split_h', 'none', '#E30613', '#FACC15', RC_W, { ring: true, cc: RC_W }),
-  "Saint-Étienne Verts FC": rc('shield', 'solid', 'none', '#007A3D', RC_W, RC_W, { ring: true, top: 'star', cc: RC_W }),
-  'Nancy Chardons FC': rc('shield', 'sash', 'none', '#E30613', RC_W, RC_K, { top: 'cross', cc: RC_K }),
-  'Montpellier Paillade SC': rc('shield', 'split_v', 'none', '#003087', '#F37021', RC_W, { cc: RC_W }),
-  'Reims Champenois FC': rc('shield', 'split_h', 'none', '#E30613', RC_W, RC_K, { cc: RC_K }),
-  'Metz Grenats FC': rc('round', 'solid', 'cross', '#6A1B31', RC_W, RC_G, { ring: true, ec: RC_W, cc: RC_W }),
-  'Pau Béarnais FC': rc('shield', 'split_h', 'none', '#FACC15', '#003087', RC_W, { cc: RC_W }),
-  'Red Star Audoniens FC': rc('round', 'solid', 'star', '#00853E', RC_W, RC_W, { ring: true, ec: '#E30613', cc: RC_W }),
-  'Annecy Reds FC': rc('shield', 'solid', 'none', '#E30613', RC_W, RC_W, { band: RC_W, cc: RC_W }),
-  'Dijon Ducs FC': rc('round', 'split_v', 'none', '#E30613', RC_K, RC_W, { ring: true, cc: RC_W }),
-  'Dunkerque Maritimes FC': rc('shield', 'solid', 'anchor', '#0055A4', RC_W, RC_W, { ec: RC_W, cc: RC_W }),
-  'Rodez Ruthénois FC': rc('shield', 'split_v', 'none', '#E30613', '#FACC15', RC_K, { cc: RC_W }),
-  'Nantes Canaris FC': rc('shield', 'solid', 'none', '#FCE100', '#007A3D', '#007A3D', { band: '#007A3D', ring: true, cc: '#007A3D' }),
-  'Guingamp Armor FC': rc('shield', 'stripes_v', 'none', '#E30613', RC_K, RC_W, { cc: RC_W }),
-  "Boulogne Côte d'Opale FC": rc('shield', 'solid', 'wave', '#E30613', RC_W, RC_W, { ec: RC_W, cc: RC_W }),
-  'Laval Tango FC': rc('shield', 'sash', 'none', '#F37021', RC_K, RC_K, { cc: RC_W }),
-  'Clermont Auvergnats FC': rc('shield', 'split_v', 'none', '#8B1E41', '#0055A4', RC_W, { cc: RC_W }),
-  'Sochaux Lionceaux FC': rc('round', 'split_h', 'none', '#FACC15', '#004B93', RC_W, { ring: true, cc: RC_W }),
-  'Grenoble Alpins FC': rc('shield', 'split_h', 'none', '#0055A4', RC_W, '#16A34A', { cc: '#0055A4' }),
-  'Porto Dragões F.C.': rc('shield', 'solid', 'ball', RC_W, '#00428C', '#00428C', { band: '#00428C', top: 'crown', ring: true, ec: '#00428C', cc: '#00428C' }),
-  'Lisboa Águias 1904': rc('round', 'solid', 'eagle', '#E30613', RC_W, RC_G, { ring: true, ec: RC_G, cc: RC_W }),
-  'Lisboa Leões 1906': rc('shield', 'hoops', 'none', '#008057', RC_W, RC_G, { ring: true, top: 'crown', cc: RC_G }),
-  'Açores Bravos F.C.': rc('shield', 'solid', 'none', '#D52B1E', RC_W, RC_W, { ring: true, cc: RC_W }),
-  'Arouca Lobos': rc('round', 'split_h', 'none', '#FACC15', '#004B93', RC_W, { ring: true, cc: RC_W }),
-  'Viseu Viriatos F.C.': rc('shield', 'solid', 'none', RC_K, RC_W, RC_W, { band: RC_W, cc: RC_W }),
-  'Barcelos Galos F.C.': rc('shield', 'split_v', 'none', '#D52B1E', '#004B93', RC_W, { cc: RC_W }),
-  'Braga 1921': rc('shield', 'solid', 'none', '#C8102E', RC_W, RC_G, { band: RC_W, top: 'crown', cc: RC_W }),
-  'Moreira de Cónegos': rc('shield', 'split_v', 'none', '#00853E', RC_W, RC_W, { cc: RC_K }),
-  'Vila Nova Famalicão': rc('shield', 'solid', 'none', '#004B93', RC_W, RC_W, { band: RC_W, cc: RC_W }),
-  'Madeira Alvinegros': rc('shield', 'stripes_v', 'none', RC_K, RC_W, RC_G, { cc: RC_G }),
-  'Ribatejo Alverca F.C.': rc('round', 'solid', 'none', '#004B93', RC_W, '#E30613', { ring: true, cc: RC_W }),
-  'Amadora Tricolores': rc('shield', 'tri_v', 'none', '#E30613', RC_W, '#00853E', { cc: RC_K }),
-  'Guimarães Conquistadores': rc('shield', 'solid', 'tower', RC_W, RC_K, RC_K, { ring: true, ec: RC_K, cc: RC_K }),
-  'Madeira leoes': rc('shield', 'split_v', 'none', '#00853E', '#E30613', RC_W, { cc: RC_W }),
-  'Casapianos 1920': rc('shield', 'split_v', 'none', RC_K, RC_W, RC_K, { cc: '#E30613' }),
-  'Vila do Conde Rio': rc('shield', 'stripes_v', 'wave', '#00853E', RC_W, RC_W, { ec: RC_W, cc: RC_K }),
-  'Cascais Estoril F.C.': rc('round', 'split_h', 'none', '#FACC15', '#004B93', RC_W, { ring: true, cc: RC_W }),
-  'Eindhoven Boeren': rc('shield', 'stripes_v', 'none', '#ED1C24', RC_W, RC_K, { cc: RC_K }),
-  'Amsterdam Goden': rc('round', 'center_stripe', 'none', RC_W, '#D2122E', '#D2122E', { ring: true, cc: RC_K }),
-  'Rotterdam Noord Kameraden': rc('round', 'split_v', 'none', '#ED1C24', RC_W, RC_G, { ring: true, cc: RC_K }),
-  'Utrecht Domsted': rc('round', 'solid', 'tower', '#E30613', RC_W, RC_W, { ring: true, ec: RC_W, cc: RC_W }),
-  'Alkmaar Kaas F.C.': rc('round', 'split_v', 'none', '#DB0021', RC_W, RC_K, { ring: true, cc: RC_K }),
-  'Twente Tukker F.C.': rc('shield', 'solid', 'none', '#E30613', RC_W, RC_W, { ring: true, cc: RC_W }),
-  'Deventer kowet eagles': rc('shield', 'split_h', 'eagle', '#E30613', '#FACC15', RC_K, { ec: RC_K, cc: RC_K }),
-  'Sparta Kasteel F.C.': rc('shield', 'stripes_v', 'tower', '#E30613', RC_W, RC_K, { band: RC_W, ec: RC_K, cc: RC_K }),
-  'Heerenveen Frisia': rc('shield', 'stripes_v', 'none', '#005CA9', RC_W, '#E30613', { ring: true, cc: '#E30613' }),
-  'Nijmegen Keizer F.C.': rc('shield', 'tri_v', 'none', '#E30613', RC_K, '#00853E', { cc: RC_W }),
-  'Zwolle Blauw F.C.': rc('round', 'solid', 'none', '#005CA9', RC_W, RC_W, { ring: true, cc: RC_W }),
-  'Sittard fortunezen': rc('shield', 'split_h', 'none', '#FACC15', '#00853E', '#00853E', { cc: RC_W }),
-  'Groningen Noorden F.C.': rc('round', 'solid', 'none', '#00853E', RC_W, RC_W, { ring: true, cc: RC_W }),
-  'Velsen Telstar Leeuwen': rc('shield', 'solid', 'star', RC_W, '#004B93', '#004B93', { ec: '#004B93', cc: '#004B93' }),
-  'Kralingen Excelsior': rc('shield', 'split_v', 'none', '#E30613', RC_K, RC_W, { cc: RC_W }),
-  'Den Haag Ooievaar F.C.': rc('shield', 'split_v', 'none', '#00853E', '#FACC15', RC_W, { cc: RC_K }),
-  'Cambuur Leeuwarden': rc('shield', 'split_h', 'none', '#FACC15', '#004B93', RC_W, { cc: RC_W }),
-  'Tilburg Willem': rc('shield', 'tri_v', 'none', '#E30613', RC_W, '#004B93', { top: 'crown', cc: '#004B93' }),
-  'Saint-Gilloise Union': rc('round', 'split_h', 'none', '#FDE100', '#004C97', RC_W, { ring: true, cc: RC_W }),
-  'Brugge Blauw 1891': rc('round', 'stripes_v', 'none', '#005CA9', RC_K, RC_G, { ring: true, cc: RC_G }),
-  'Charleroi Zèbres': rc('shield', 'stripes_v', 'none', RC_K, RC_W, RC_K, { cc: RC_G }),
-  'Gent Buffalo F.C.': rc('round', 'solid', 'none', '#00479C', RC_W, RC_W, { ring: true, cc: RC_W }),
-  'Anderlecht Paars-Wit': rc('ellipse', 'solid', 'none', '#50287D', RC_W, RC_G, { ring: true, top: 'crown', cc: RC_W }),
-  'Genk Limburg Blauw': rc('shield', 'solid', 'none', '#004C99', RC_W, RC_W, { band: RC_W, cc: RC_W }),
-  'Liège Rouches': rc('shield', 'solid', 'none', '#E30613', RC_W, RC_W, { ring: true, cc: RC_W }),
-  'Lommel Noord-Limburg': rc('shield', 'split_v', 'none', '#00853E', RC_W, RC_K, { cc: RC_K }),
-  'Westerlo Kemphanen': rc('shield', 'split_h', 'none', '#FACC15', '#004B93', RC_W, { cc: RC_W }),
-  'Beveren Leeuwen': rc('round', 'split_h', 'none', '#FACC15', '#004B93', RC_W, { ring: true, cc: RC_W }),
-  'Leuven Heverlee': rc('shield', 'solid', 'none', RC_W, '#00853E', '#E30613', { band: '#00853E', cc: '#E30613' }),
-  'Sint-Truiden Kanaries': rc('shield', 'split_h', 'none', '#FACC15', '#004B93', '#004B93', { cc: RC_W }),
-  'Antwerp Great Old': rc('round', 'split_v', 'none', '#E30613', RC_W, RC_G, { ring: true, cc: RC_K }),
-  'Brugge Groen 1899': rc('shield', 'stripes_v', 'none', '#00853E', RC_K, RC_W, { cc: RC_W }),
-  'Waregem Essevee': rc('shield', 'split_v', 'none', '#E30613', '#00853E', RC_W, { cc: RC_W }),
-  'Mechelen Kakkers': rc('shield', 'stripes_v', 'none', '#FACC15', '#E30613', RC_K, { cc: RC_W }),
-  'La Louvière Loups': rc('shield', 'split_v', 'none', '#00853E', RC_W, RC_K, { cc: RC_K }),
-  'Kortrijk Kerels': rc('shield', 'split_h', 'none', '#E30613', RC_W, RC_K, { cc: RC_K }),
-  'Galata 1905 F.C.': rc('round', 'split_v', 'none', '#FDB912', '#A90432', RC_W, { ring: true, cc: RC_W }),
-  'Fener 1907 F.C.': rc('round', 'stripes_v', 'none', '#FFED00', '#002D72', '#002D72', { band: RC_W, ring: true, cc: '#002D72' }),
-  'Beşiktaş 1903 F.C.': rc('heater', 'stripes_v', 'none', RC_K, RC_W, RC_K, { band: '#E30A17', top: 'star', bjkTri: true }),
-  'Trabzon 1967': rc('shield', 'stripes_v', 'none', '#631D3B', '#3BB0E5', RC_G, { top: 'star', ring: true, cc: RC_W }),
-  'Başakşehir F.C.': rc('round', 'split_h', 'none', '#F37021', '#13294B', RC_W, { ring: true, cc: RC_W }),
-  'Samsun 1965 F.C.': rc('shield', 'stripes_v', 'none', '#E30613', RC_W, RC_K, { ring: true, cc: RC_K }),
-  'Göztepe 1925 F.C.': rc('shield', 'split_v', 'none', '#FFD100', '#E30613', RC_W, { cc: RC_W }),
-  'Konya 1922 F.C.': rc('round', 'solid', 'eagle', '#007A3D', RC_W, RC_W, { ring: true, ec: RC_W, cc: RC_W }),
-  'Alanya 1948 F.C.': rc('shield', 'split_v', 'none', '#F37021', '#00843D', RC_W, { cc: RC_W }),
-  'Kasımpaşa 1921 F.C.': rc('ellipse', 'solid', 'anchor', '#1B365D', RC_W, RC_W, { ring: true, ec: RC_W, cc: RC_W }),
-  'Rize 1953 F.C.': rc('shield', 'split_v', 'none', '#007A3D', '#0077C8', RC_W, { cc: RC_W }),
-  'Gaziantep 1988': rc('shield', 'stripes_v', 'none', '#C8102E', RC_K, RC_W, { cc: RC_W }),
-  'Amed 1990 F.C.': rc('round', 'split_v', 'none', '#007A3D', '#D52B1E', RC_W, { ring: true, cc: RC_W }),
-  'Eyüp 1919 F.C.': rc('shield', 'solid', 'none', '#5C2D91', '#FDB913', '#FDB913', { band: '#FDB913', ring: true, cc: '#FDB913' }),
-  'Kocaeli Körfez F.C.': rc('round', 'stripes_v', 'none', '#007A3D', RC_K, RC_W, { ring: true, cc: RC_W }),
-  'Ankara Gençler 1923': rc('shield', 'split_v', 'none', '#C8102E', RC_K, RC_W, { cc: RC_W }),
-  'Dadaşlar 1968 F.C.': rc('shield', 'solid', 'twin_towers', '#005EB8', RC_W, RC_W, { ring: true, ec: RC_W, cc: RC_W }),
-  'Çorum Hitit 1967': rc('round', 'split_v', 'none', '#C8102E', RC_K, '#FACC15', { ring: true, cc: '#FACC15' }),
-  'Bursa 1963 SC': rc('shield', 'stripes_v', 'none', '#00843D', RC_W, RC_W, { cc: '#00843D' }),
-  'Kayseri 1966 FC': rc('shield', 'stripes_v', 'none', '#FFCD00', '#C8102E', RC_W, { cc: RC_W }),
-  'Batman 1969 SC': rc('round', 'split_v', 'none', '#C8102E', RC_W, RC_K, { ring: true, cc: RC_K }),
-  'Iğdır 2016 FK': rc('shield', 'stripes_v', 'none', '#00853E', RC_W, '#00853E', { ring: true, cc: RC_K }),
-  'Bodrum 1931 SC': rc('round', 'split_v', 'none', '#007A3D', RC_W, RC_K, { ring: true, cc: RC_K }),
-  'Keçiören 1945 SC': rc('shield', 'split_v', 'none', '#5C2D91', RC_W, RC_W, { cc: '#5C2D91' }),
-  'Mardin 1969 SC': rc('shield', 'split_v', 'none', '#E30613', '#FACC15', RC_W, { cc: RC_W }),
-  'Esenler 1959 SC': rc('round', 'split_v', 'none', '#00843D', '#E30613', RC_W, { ring: true, cc: RC_W }),
-  'Antalya 1966 FC': rc('round', 'stripes_v', 'none', '#E30613', RC_W, RC_W, { ring: true, cc: RC_K }),
-  'Muğla 1967 SC': rc('shield', 'split_v', 'none', '#00843D', RC_W, RC_W, { cc: RC_K }),
-  'Karagümrük 1926 SC': rc('shield', 'stripes_v', 'none', '#E30613', RC_K, RC_W, { cc: RC_W }),
-  'Sarıyer 1940 FC': rc('shield', 'split_v', 'none', '#002D72', RC_W, RC_W, { cc: RC_K }),
-  'Ümraniye 1938 SC': rc('round', 'split_v', 'none', '#E30613', RC_W, RC_W, { ring: true, cc: RC_K }),
-  'Manisa 1965 FC': rc('shield', 'stripes_v', 'none', RC_K, RC_W, RC_K, { cc: '#E30613' }),
-  'Bandırma 1965 SC': rc('shield', 'split_v', 'anchor', '#7A1C3A', RC_W, '#7A1C3A', { ring: true, ec: '#7A1C3A', cc: '#7A1C3A' }),
-  'Vanspor 1982 FC': rc('round', 'split_v', 'none', '#E30613', RC_K, RC_W, { ring: true, cc: RC_W }),
-  'Pendik 1950 FC': rc('shield', 'split_v', 'none', RC_W, '#8B1E41', '#8B1E41', { cc: '#8B1E41' }),
-  'Sivas 1967 SC': rc('heater', 'stripes_v', 'none', '#E30613', RC_W, RC_W, { cc: RC_K }),
-  'Bolu 1965 SC': rc('round', 'split_v', 'none', '#E30613', RC_W, RC_W, { ring: true, cc: RC_K }),
-  'İstanbul 1926 FC': rc('shield', 'stripes_v', 'none', '#FACC15', RC_K, RC_K, { cc: '#E30613' }),
-  [ERZURUM_GENCLER_TEAM]: rc('round', 'tri_v', 'none', RC_K, '#DC2626', RC_W, { ring: true, cc: RC_W }),
-  'Celtic Bhoys FC': rc('round', 'hoops', 'clover', '#018749', RC_W, RC_G, { ring: true, ec: '#018749', cc: '#018749' }),
-  'Rangers Gers FC': rc('round', 'solid', 'none', '#1B458F', RC_W, '#E30613', { ring: true, top: 'stars3', cc: RC_W }),
-  'Hearts Jambos FC': rc('heater', 'solid', 'none', '#7A1C3A', RC_W, RC_G, { ring: true, top: 'star', cc: RC_W }),
-  'Aberdeen Dons FC': rc('round', 'solid', 'tower', '#C8102E', RC_W, RC_W, { ring: true, ec: RC_W, cc: RC_W }),
-  'Hibernian Hibees FC': rc('shield', 'solid', 'tower', '#005C2E', RC_W, RC_G, { ec: RC_W, cc: RC_W }),
-  'Dundee United Terrors FC': rc('round', 'solid', 'none', '#F37021', RC_K, RC_K, { ring: true, cc: RC_K }),
-  'Motherwell Well FC': rc('shield', 'band_mid', 'none', '#F5A12D', '#7A1C3A', RC_W, { cc: RC_W }),
-  'Kilmarnock Killie FC': rc('shield', 'stripes_v', 'none', '#004B93', RC_W, RC_W, { cc: '#004B93' }),
-  'St. Mirren Buddies FC': rc('shield', 'stripes_v', 'none', RC_K, RC_W, '#E30613', { cc: '#E30613' }),
-  'Dundee Dark Blues FC': rc('shield', 'solid', 'none', '#002D72', RC_W, RC_W, { ring: true, cc: RC_W }),
-  'St. Johnstone Saints FC': rc('round', 'solid', 'none', '#004B93', RC_W, RC_W, { ring: true, cc: RC_W }),
-  'Falkirk Bairns FC': rc('shield', 'solid', 'none', '#002D72', RC_W, '#E30613', { band: RC_W, cc: RC_W }),
-  'Bern Young Boys SC': rc('round', 'solid', 'none', '#FFCC00', RC_K, RC_K, { ring: true, cc: RC_K }),
-  'Basel Rhine FC': rc('shield', 'split_v', 'none', '#E30613', '#004A99', RC_G, { cc: RC_W }),
-  'Zurich Limmat SC': rc('heater', 'diag', 'none', RC_W, '#004A99', '#004A99', { cc: '#004A99' }),
-  'Geneva Rhone FC': rc('shield', 'solid', 'eagle', '#8B1E41', RC_W, RC_W, { ec: RC_G, cc: RC_W }),
-  'Lugano Ceresio SC': rc('round', 'solid', 'none', RC_K, RC_W, RC_W, { ring: true, cc: RC_W }),
-  'St. Gallen Espen FC': rc('shield', 'solid', 'none', '#00853E', RC_W, RC_W, { band: RC_W, cc: RC_W }),
-  'Sion Valais FC': rc('shield', 'split_v', 'none', RC_W, '#E30613', '#E30613', { top: 'stars3', ec: RC_G, cc: RC_K }),
-  'Lucerne Vierwaldstätter FC': rc('heater', 'split_h', 'none', '#004A99', RC_W, RC_W, { cc: '#004A99' }),
-  'Winterthur Eulach SC': rc('shield', 'solid', 'none', '#E30613', RC_W, RC_W, { band: RC_W, cc: RC_W }),
-  'Lausanne Lake FC': rc('round', 'split_h', 'none', RC_W, '#004A99', '#004A99', { ring: true, cc: '#004A99' }),
-  'Yverdon Jura FC': rc('shield', 'split_h', 'none', '#00853E', RC_W, RC_W, { cc: '#00853E' }),
-  'Thunersee United': rc('shield', 'solid', 'star', '#E30613', RC_W, RC_W, { ec: RC_G, cc: RC_W }),
-  'Zagreb Modri FC': rc('round', 'solid', 'none', '#004A99', RC_W, RC_G, { ring: true, cc: RC_W }),
-  'Split Bili FC': rc('round', 'checker', 'none', '#E30613', RC_W, '#004A99', { ring: true, cc: '#004A99' }),
-  'Kvarner Bijeli SC': rc('shield', 'solid', 'none', RC_W, '#004A99', '#004A99', { band: '#004A99', cc: '#004A99' }),
-  'Drava Bijelo-Plavi': rc('shield', 'split_v', 'none', RC_W, '#004A99', '#004A99', { cc: '#004A99' }),
-  'Kajzerica Lokosi': rc('round', 'solid', 'none', '#004A99', RC_W, '#E30613', { ring: true, cc: RC_W }),
-  'Varaždin Krojači FC': rc('shield', 'split_h', 'none', '#004A99', RC_W, RC_W, { cc: '#004A99' }),
-  'Koprivnica Farmaceuti': rc('shield', 'checker', 'none', '#7A1C3A', RC_W, '#7A1C3A', { cc: RC_K }),
-  'Turopolje Crveno-Plavi': rc('shield', 'split_v', 'none', '#E30613', '#004A99', RC_W, { cc: RC_W }),
-  'Pula Zeleno-Žuti': rc('round', 'split_v', 'none', '#00853E', '#FACC15', RC_W, { ring: true, cc: RC_W }),
-  'Rudeš Plavo-Bijeli': rc('shield', 'stripes_v', 'none', '#004A99', RC_W, RC_W, { cc: '#004A99' }),
-  'Bodø Yellow Storm': rc('shield', 'solid', 'none', '#FFDD00', RC_K, RC_K, { ring: true, cc: RC_K }),
-  'Stavanger Vikings FC': rc('shield', 'solid', 'none', '#004B93', RC_W, RC_W, { band: RC_W, cc: RC_W }),
-  'Lillestrøm Canaries FC': rc('round', 'solid', 'none', '#FFDD00', RC_K, RC_K, { ring: true, cc: RC_K }),
-  'Trondheim Trolls FC': rc('round', 'solid', 'none', RC_W, RC_K, RC_K, { ring: true, cc: RC_K }),
-  'Molde Blue Waves': rc('shield', 'solid', 'wave', '#004B93', RC_W, RC_W, { ec: RC_W, cc: RC_W }),
-  'Tromsø Polar Reds': rc('shield', 'split_v', 'none', '#E30613', RC_W, RC_W, { cc: RC_K }),
-  'Bergen Red Lions': rc('round', 'solid', 'none', '#E30613', RC_W, RC_W, { ring: true, cc: RC_W }),
-  'Oslo Vålerenga Blues': rc('shield', 'solid', 'none', '#002D72', '#E30613', RC_W, { band: '#E30613', cc: RC_W }),
-  'Sarpsborg 08 United': rc('round', 'solid', 'none', '#004B93', RC_W, RC_W, { ring: true, cc: RC_W }),
-  'Oslo KFUM Reds': rc('shield', 'solid', 'none', '#E30613', RC_W, RC_W, { ring: true, cc: RC_W }),
-  'Hamar Green Lions': rc('shield', 'solid', 'none', '#00853E', RC_W, RC_W, { ring: true, cc: RC_W }),
-  'Fredrikstad Royals FC': rc('shield', 'solid', 'none', RC_W, '#E30613', '#E30613', { band: '#E30613', top: 'crown', cc: '#E30613' }),
-  'Sandefjord Mariners': rc('round', 'solid', 'anchor', '#004B93', RC_W, RC_W, { ring: true, ec: RC_W, cc: RC_W }),
-  'Kristiansund Owls': rc('shield', 'solid', 'none', '#004B93', RC_W, RC_W, { ring: true, cc: RC_W }),
-  'Aalesund Sun-Blues': rc('shield', 'split_h', 'none', '#FACC15', '#004B93', RC_W, { cc: RC_W }),
-  'Kristiansand Start FC': rc('round', 'solid', 'none', '#FACC15', RC_K, RC_K, { ring: true, cc: RC_K }),
-  'Copenhagen Lions FC': rc('round', 'solid', 'none', RC_W, '#004A99', '#004A99', { ring: true, top: 'crown', cc: '#004A99' }),
-  'Midtjylland Wolves FC': rc('shield', 'split_v', 'none', RC_K, '#E30613', RC_W, { cc: RC_W }),
-  'Brøndby Yellow-Blues': rc('round', 'solid', 'none', '#FACC15', '#004B93', '#004B93', { ring: true, cc: '#004B93' }),
-  'Aarhus White Lions': rc('shield', 'solid', 'none', RC_W, '#004B93', '#004B93', { band: '#004B93', cc: '#004B93' }),
-  'Nordsjælland Tigers': rc('round', 'split_v', 'none', '#E30613', '#FACC15', RC_K, { ring: true, cc: RC_W }),
-  'Viborg Green Army': rc('shield', 'solid', 'none', '#00853E', RC_W, RC_W, { ring: true, cc: RC_W }),
-  'Randers Horses FC': rc('shield', 'solid', 'none', '#004B93', RC_W, RC_W, { band: '#004B93', cc: RC_W }),
-  'Silkeborg Lake Reds': rc('round', 'solid', 'wave', '#E30613', RC_W, RC_W, { ring: true, ec: RC_W, cc: RC_W }),
-  'Odense Strikers FC': rc('shield', 'stripes_v', 'none', '#004B93', RC_W, RC_W, { cc: '#004B93' }),
-  'Haderslev Sky-Blues': rc('round', 'solid', 'none', '#7AB4E0', RC_W, RC_W, { ring: true, cc: RC_W }),
-  'Lyngby Royal Blues': rc('shield', 'solid', 'none', '#004B93', RC_W, RC_W, { top: 'crown', cc: RC_W }),
-  'Horsens Yellows FC': rc('shield', 'split_h', 'none', '#FACC15', RC_K, RC_K, { cc: RC_W }),
-  'Salzburg Alps FC': rc('round', 'solid', 'bull', RC_W, '#E30613', '#001F47', { ring: true, ec: '#E30613', cc: '#001F47' }),
-  'Graz Blackies SC': rc('round', 'split_v', 'none', RC_K, RC_W, RC_W, { ring: true, cc: RC_G }),
-  'Vienna Rapidia SC': rc('round', 'split_h', 'none', '#00853E', RC_W, RC_W, { ring: true, cc: '#00853E' }),
-  'Vienna Austriana FC': rc('round', 'solid', 'none', '#5E278A', RC_W, RC_W, { ring: true, top: 'star', cc: RC_W }),
-  'Linz Athletes FC': rc('shield', 'split_v', 'none', RC_K, RC_W, RC_K, { cc: RC_G }),
-  'Wolfsberg Wolves SC': rc('shield', 'solid', 'none', RC_K, RC_W, RC_W, { band: RC_W, cc: RC_W }),
-  'Hartberg Eagles FC': rc('shield', 'solid', 'eagle', '#004B93', RC_W, RC_W, { ec: RC_W, cc: RC_W }),
-  'Wattens Tyrolians': rc('shield', 'split_h', 'none', '#00853E', RC_W, RC_W, { cc: '#00853E' }),
-  'Linz Danube SC': rc('round', 'split_h', 'wave', '#004B93', RC_W, RC_W, { ring: true, ec: RC_W, cc: '#004B93' }),
-  'Graz Devils SC': rc('shield', 'solid', 'none', '#E30613', RC_W, RC_W, { ring: true, cc: RC_W }),
-  'Mödling Admirals': rc('shield', 'solid', 'anchor', RC_K, RC_W, RC_W, { ec: RC_W, cc: RC_W }),
-  'Lustenau Rhine SC': rc('round', 'solid', 'none', '#00853E', RC_W, RC_W, { ring: true, cc: RC_W }),
-  'Malmö Diadem FC': rc('shield', 'solid', 'none', '#6CABDD', RC_W, RC_W, { top: 'crown', ring: true, cc: RC_W }),
-  'Stockholm Gnaget FC': rc('round', 'solid', 'none', RC_K, '#FACC15', '#FACC15', { ring: true, top: 'crown', cc: '#FACC15' }),
-  'Djurgården Iron Stoves': rc('shield', 'stripes_v', 'star', '#7AB4E0', '#002D72', '#E30613', { ec: '#FACC15', cc: '#FACC15' }),
-  'Hammarby Bajen FC': rc('round', 'split_v', 'none', '#00853E', RC_W, RC_W, { ring: true, cc: RC_K }),
-  'Gothenburg Angels FC': rc('shield', 'stripes_v', 'none', '#004B93', RC_W, RC_W, { cc: '#004B93' }),
-  'Gothenburg Hacken SC': rc('round', 'solid', 'none', '#FACC15', RC_K, RC_K, { ring: true, cc: RC_K }),
-  'Borg Elfs FC': rc('shield', 'solid', 'none', '#FACC15', RC_K, RC_K, { band: RC_K, cc: RC_K }),
-  'Uppsala Siriuns FC': rc('shield', 'split_v', 'star', '#004B93', RC_K, RC_W, { ec: RC_W, cc: RC_W }),
-  'Norrköping Pekings FC': rc('shield', 'solid', 'none', RC_W, '#004B93', '#004B93', { band: '#004B93', cc: '#004B93' }),
-  'Halmstad Bollklubben': rc('round', 'solid', 'none', '#004B93', RC_W, RC_W, { ring: true, cc: RC_W }),
-  'Mjällby Islanders FC': rc('shield', 'split_h', 'none', '#FACC15', RC_K, RC_K, { cc: RC_W }),
-  'Västerås VSK FC': rc('round', 'split_v', 'none', '#00853E', RC_K, RC_W, { ring: true, cc: RC_W }),
-  'Örgryte Society FC': rc('shield', 'split_v', 'none', '#E30613', '#004B93', RC_W, { cc: RC_W }),
-  'Helsingborg Sound FC': rc('shield', 'split_h', 'none', '#E30613', '#004B93', RC_W, { cc: RC_W }),
-  'Landskrona Sound FC': rc('shield', 'solid', 'none', '#004B93', RC_W, RC_W, { band: RC_W, cc: RC_W }),
-  'Sundsvall Giffarna': rc('round', 'split_v', 'none', '#004B93', RC_W, RC_W, { ring: true, cc: RC_K }),
-  'St. Petersburg Zenitians': rc('round', 'solid', 'none', '#009FE3', RC_W, '#003C82', { ring: true, cc: RC_W }),
-  'Moskva Dynamo Icons': rc('round', 'solid', 'none', '#004B93', RC_W, RC_W, { ring: true, cc: RC_W }),
-  'Moskva Myaso SC': rc('diamond', 'split_h', 'none', '#E30613', RC_W, RC_W, { ring: true, cc: RC_K }),
-  'Krasnodar Bulls FC': rc('round', 'split_h', 'bull', RC_K, '#00853E', RC_W, { ring: true, ec: RC_W, cc: RC_W }),
-  'Moskva Konniki SC': rc('shield', 'split_v', 'star', '#E30613', '#004B93', RC_W, { ec: RC_W, cc: RC_W }),
-  'Kazan Ruby Stones': rc('diamond', 'solid', 'none', '#8B1E41', '#00853E', '#00853E', { ring: true, cc: RC_W }),
-  'Kaliningrad Baltics SC': rc('shield', 'solid', 'anchor', '#004B93', RC_W, RC_W, { ec: RC_W, cc: RC_W }),
-  'Rostov Selmash Don': rc('round', 'split_h', 'none', '#FACC15', '#004B93', RC_W, { ring: true, cc: RC_W }),
-  'Samara Krylya FC': rc('shield', 'solid', 'eagle', '#004B93', RC_W, RC_W, { ec: RC_W, cc: RC_W }),
-  'Orenburg Gasmen FC': rc('round', 'solid', 'none', '#004B93', RC_W, RC_W, { ring: true, cc: RC_W }),
-  'Moskva Parovozy SC': rc('round', 'solid', 'none', '#E30613', '#00853E', '#00853E', { ring: true, cc: RC_W }),
-  'Grozny Wolves SC': rc('shield', 'solid', 'none', RC_W, '#00853E', '#00853E', { band: '#00853E', cc: '#00853E' }),
-  'Makhachkala Caspian FC': rc('shield', 'solid', 'wave', '#004B93', RC_W, RC_W, { ec: RC_W, cc: RC_W }),
-  'Moskva Rodina SC': rc('round', 'solid', 'none', '#00853E', RC_W, RC_W, { ring: true, cc: RC_W }),
-  'Tolyatti Volga Eagles': rc('shield', 'solid', 'eagle', '#E30613', RC_K, RC_K, { ec: RC_K, cc: RC_W }),
-  'Voronej Fakel FC': rc('shield', 'split_v', 'none', '#00853E', RC_W, RC_W, { cc: RC_K }),
-  'Donetsk Miners FC': rc('ellipse', 'split_h', 'none', '#F36F21', RC_K, RC_W, { ring: true, cc: RC_W }),
-  'Kyiv Dynamo FC': rc('diamond', 'solid', 'none', RC_W, '#004A99', '#004A99', { ring: true, cc: '#004A99' }),
-  'Odesa Sailors FC': rc('shield', 'solid', 'anchor', RC_K, RC_W, RC_W, { ec: RC_W, cc: RC_W }),
-  'Luhansk Dawn FC': rc('round', 'split_h', 'none', RC_K, RC_W, RC_W, { ring: true, cc: '#E30613' }),
-  'Kharkiv Metalist 1925': rc('shield', 'split_v', 'none', '#FACC15', '#004B93', RC_W, { cc: RC_W }),
-  'Kryvyi Rih Kryvbas FC': rc('round', 'solid', 'none', '#E30613', RC_W, RC_W, { ring: true, cc: RC_W }),
-  'Zhytomyr Polissia FC': rc('shield', 'split_v', 'none', '#FACC15', '#00853E', RC_W, { cc: RC_W }),
-  'Lviv Carpathians FC': rc('shield', 'split_v', 'none', '#00853E', RC_W, RC_W, { top: 'star', cc: RC_K }),
-  'Kyiv Obolon Brewers': rc('round', 'split_h', 'none', '#004B93', RC_W, RC_W, { ring: true, cc: '#004B93' }),
-  'Kovalivka Kolos FC': rc('shield', 'split_h', 'none', '#FACC15', '#00853E', '#00853E', { cc: RC_W }),
-  'Cherkasy LNZ FC': rc('round', 'solid', 'none', '#00853E', RC_W, RC_W, { ring: true, cc: RC_W }),
-  'Rivne Veres FC': rc('shield', 'split_v', 'none', '#00853E', RC_W, RC_W, { cc: RC_K }),
-  'Kyiv Leftbank FC': rc('round', 'split_v', 'none', '#FACC15', '#004B93', RC_W, { ring: true, cc: RC_W }),
-  'Dunaivtsi Epitsentr SC': rc('shield', 'solid', 'none', '#F37021', RC_W, RC_W, { band: RC_W, cc: RC_W }),
-  'Kudrivka Villagers FC': rc('shield', 'split_h', 'none', '#00853E', RC_W, RC_W, { cc: '#00853E' }),
-  'Chernivtsi Bukovyna SC': rc('round', 'split_v', 'none', RC_K, '#FACC15', '#FACC15', { ring: true, cc: RC_W }),
-  'Poznań Railwaymen SC': rc('round', 'solid', 'none', '#004B93', RC_W, RC_W, { ring: true, cc: RC_W }),
-  'Zabrze Coalminers SC': rc('round', 'tri_v', 'none', RC_W, '#004B93', '#E30613', { ring: true, cc: RC_W }),
-  'Warsaw Legionaries FC': rc('shield', 'tri_h', 'none', RC_W, '#00853E', RC_K, { cc: RC_W }),
-  'Gliwice Piastunki SC': rc('shield', 'split_v', 'none', '#004B93', '#E30613', RC_W, { cc: RC_W }),
-  'Szczecin Portowcy FC': rc('shield', 'split_v', 'anchor', '#004B93', '#8B1E41', RC_G, { ec: RC_G, cc: RC_W }),
-  'Kraków White Stars FC': rc('round', 'solid', 'star', RC_W, '#E30613', '#E30613', { ring: true, ec: '#E30613', cc: '#E30613' }),
-  'Lubin Miedziowi SC': rc('shield', 'tri_v', 'none', '#F37021', RC_W, '#00853E', { cc: RC_K }),
-  'Katowice Gieksa SC': rc('round', 'tri_v', 'none', '#FACC15', '#00853E', RC_K, { ring: true, cc: RC_W }),
-  'Białystok Jaga FC': rc('shield', 'split_v', 'none', '#FACC15', '#E30613', RC_W, { cc: RC_W }),
-  'Lublin Motorowcy FC': rc('round', 'split_h', 'none', '#FACC15', '#004B93', RC_W, { ring: true, cc: RC_W }),
-  'Kielce Scyzory SC': rc('shield', 'split_v', 'none', '#FACC15', '#E30613', RC_W, { cc: RC_W }),
-  'Łódź Widzewiacy FC': rc('round', 'solid', 'none', '#E30613', RC_W, RC_W, { ring: true, cc: RC_W }),
-  'Kraków Pasy SC': rc('shield', 'stripes_v', 'none', '#E30613', RC_W, '#004B93', { ring: true, cc: '#004B93' }),
-  'Częstochowa Steelmen FC': rc('round', 'split_v', 'none', '#E30613', '#004B93', RC_W, { ring: true, cc: RC_W }),
-  'Płock Nafciarze SC': rc('shield', 'tri_h', 'none', '#004B93', RC_W, '#FACC15', { cc: '#004B93' }),
-  'Radom Warchoły FC': rc('shield', 'split_v', 'none', '#00853E', RC_W, '#E30613', { cc: RC_K }),
-  'Wrocław Trójkolorowi SC': rc('shield', 'tri_v', 'none', '#00853E', RC_W, '#E30613', { cc: RC_K }),
-  'Kraków Wieczystemi FC': rc('shield', 'solid', 'none', '#FACC15', '#E30613', '#E30613', { band: '#E30613', cc: '#E30613' }),
-  'Panathinaikos Trifilli FC': rc('round', 'solid', 'clover', '#007A3D', RC_W, RC_W, { ring: true, ec: RC_W, cc: RC_W }),
-  'Olympiacos Thrylos FC': rc('round', 'solid', 'none', '#D91E2A', RC_W, RC_W, { ring: true, top: 'crown', cc: RC_W }),
-  'AEK Enosi FC': rc('shield', 'solid', 'eagle', '#FACC15', RC_K, RC_K, { ec: RC_K, cc: RC_K }),
-  'PAOK Dikefalos FC': rc('shield', 'stripes_v', 'eagle', RC_K, RC_W, RC_K, { band: RC_W, ec: RC_K, cc: RC_G }),
-  'Aris God FC': rc('round', 'solid', 'none', '#FACC15', RC_K, RC_K, { ring: true, cc: RC_K }),
-  'OFI Omilos FC': rc('shield', 'split_v', 'none', RC_K, RC_W, RC_W, { cc: '#E30613' }),
-  'Kifisia Northern FC': rc('round', 'split_v', 'none', '#004B93', RC_W, RC_W, { ring: true, cc: RC_K }),
-  'Iraklis Gireos FC': rc('shield', 'split_v', 'none', RC_W, '#004B93', '#004B93', { cc: '#004B93' }),
-  'Kalamata Mavri Thyella FC': rc('shield', 'solid', 'none', RC_K, RC_W, RC_W, { band: RC_W, cc: RC_W }),
-  'Panetolikos Titormos FC': rc('shield', 'split_v', 'none', '#FACC15', '#004B93', RC_W, { cc: RC_W }),
-  'Asteras Arkades FC': rc('round', 'solid', 'star', '#FACC15', RC_K, RC_K, { ring: true, ec: RC_K, cc: RC_K }),
-  'Atromitos Shepherd FC': rc('shield', 'split_v', 'none', '#004B93', RC_W, RC_W, { cc: RC_K }),
-  'Levadiakos Parnassos FC': rc('shield', 'split_h', 'none', '#00853E', RC_W, RC_W, { cc: '#00853E' }),
-  'Volos Magnesia FC': rc('round', 'split_v', 'none', '#E30613', '#004B93', RC_W, { ring: true, cc: RC_W }),
-  'Red Star Delije FC': rc('shield', 'stripes_v', 'star', '#E30613', RC_W, RC_G, { band: RC_W, ec: RC_G, cc: '#004A99' }),
-  'Partizan Grobari FC': rc('shield', 'stripes_v', 'none', RC_K, RC_W, RC_G, { top: 'star', cc: '#E30613' }),
-  'Vojvodina Lale FC': rc('shield', 'split_v', 'none', '#E30613', RC_W, '#004B93', { cc: '#004B93' }),
-  'Čukarički Brđani SC': rc('shield', 'split_h', 'none', RC_K, RC_W, RC_W, { cc: RC_K }),
-  'Radnički Đavoli FC': rc('round', 'solid', 'none', '#E30613', RC_W, RC_W, { ring: true, cc: RC_W }),
-  'OFK Romantičari FC': rc('shield', 'split_v', 'none', '#004B93', RC_W, RC_W, { cc: RC_K }),
-  'Novi Pazar Plavi FC': rc('round', 'solid', 'none', '#004B93', RC_W, RC_W, { ring: true, cc: RC_W }),
-  'Mladost Plavi SC': rc('shield', 'solid', 'none', '#004B93', RC_W, RC_W, { band: RC_W, cc: RC_W }),
-  'Radnički Real FC': rc('shield', 'split_v', 'none', '#E30613', RC_W, RC_W, { cc: RC_K }),
-  'Železničar Railwaymen SC': rc('round', 'split_h', 'none', '#004B93', RC_W, RC_W, { ring: true, cc: '#004B93' }),
-  'IMT Traktoristi FC': rc('shield', 'solid', 'none', '#004B93', RC_W, RC_W, { ring: true, cc: RC_W }),
-  'Radnik Radnici SC': rc('shield', 'split_v', 'none', '#E30613', RC_K, RC_W, { cc: RC_W }),
-  'Mačva Provincijalci FC': rc('round', 'split_v', 'none', '#00853E', RC_W, RC_W, { ring: true, cc: RC_K }),
-  'Zemun Taurunum FC': rc('shield', 'split_h', 'none', '#E30613', '#004B93', RC_W, { cc: RC_W }),
-  'Slavia Sešívaní': rc('round', 'solid', 'star', RC_W, '#E30613', '#E30613', { ring: true, ec: RC_E30613, cc: '#E30613' } as any),
-  'Sparta Rudí': rc('shield', 'solid', 'none', '#8E1F2F', '#FACC15', '#1E3A8A', { band: '#FACC15', ring: true, cc: '#FACC15' }),
-  'Viktoria Plzeňáci': rc('shield', 'split_v', 'none', '#E30613', '#004B93', RC_W, { cc: RC_W }),
-  'Baník Chachar': rc('shield', 'solid', 'none', '#004B93', RC_W, RC_W, { band: RC_W, cc: RC_W }),
-  'Bohemians Klokani': rc('round', 'solid', 'none', '#00853E', RC_W, RC_W, { ring: true, cc: RC_W }),
-  'Slovan Modrobílí': rc('shield', 'split_v', 'none', '#004B93', RC_W, RC_W, { cc: RC_K }),
-  'Sigma Hanáci': rc('round', 'split_h', 'none', '#004B93', RC_W, RC_W, { ring: true, cc: '#004B93' }),
-  'Jablonec Stromovci': rc('shield', 'split_h', 'none', '#00853E', RC_K, RC_W, { cc: RC_W }),
-  'Teplice Skláři': rc('shield', 'split_v', 'none', '#FACC15', '#004B93', RC_W, { cc: RC_W }),
-  'Slovácko Modrobílí': rc('round', 'split_v', 'none', '#004B93', RC_W, RC_W, { ring: true, cc: RC_K }),
-  'Hradec Votroci': rc('shield', 'split_v', 'none', RC_K, '#FACC15', RC_W, { cc: RC_W }),
-  'Mladá Boleslav Bruslaři': rc('round', 'solid', 'none', '#004B93', RC_W, RC_W, { ring: true, cc: RC_W }),
-  'Pardubice Perníkáři': rc('shield', 'split_h', 'none', RC_W, '#E30613', '#E30613', { cc: RC_K }),
-  'Zlín Ševci': rc('shield', 'split_v', 'none', '#FACC15', '#004B93', RC_W, { cc: RC_W }),
-  'Zbrojovka Brněnští': rc('round', 'tri_v', 'none', '#E30613', RC_W, '#004B93', { ring: true, cc: '#004B93' }),
-  'Artis Morava': rc('shield', 'solid', 'none', '#004B93', RC_W, RC_W, { ring: true, cc: RC_W }),
-  'FCSB Roș-Albaștri FC': rc('shield', 'split_v', 'none', '#0038A8', '#CE1126', '#FCD116', { top: 'star', cc: '#FCD116' }),
-  'Dinamo Câinii FC': rc('round', 'solid', 'none', '#E30613', RC_W, RC_W, { ring: true, cc: RC_W }),
-  'Rapid Giuleșteni SC': rc('round', 'split_v', 'none', '#8B1E41', RC_W, RC_W, { ring: true, cc: RC_K }),
-  'Universitatea Știința FC': rc('shield', 'solid', 'none', '#7AB4E0', RC_W, RC_W, { ring: true, cc: RC_W }),
-  'CFR Feroviarii SC': rc('round', 'split_h', 'none', '#8B1E41', RC_W, RC_W, { ring: true, cc: '#8B1E41' }),
-  'Cluj Șepcile Roșii FC': rc('shield', 'split_v', 'none', RC_K, RC_W, RC_W, { cc: '#E30613' }),
-  'Farul Marinarii FC': rc('round', 'solid', 'anchor', '#004B93', RC_W, RC_W, { ring: true, ec: RC_W, cc: RC_W }),
-  'Petrolul Lupii SC': rc('shield', 'split_v', 'none', '#FACC15', '#004B93', RC_W, { cc: RC_W }),
-  'UTA Bătrâna Doamnă FC': rc('shield', 'solid', 'none', '#E30613', RC_W, RC_W, { band: RC_W, cc: RC_W }),
-  'Oțelul Oțelarii SC': rc('round', 'split_v', 'none', '#7A1C3A', RC_W, RC_W, { ring: true, cc: RC_K }),
-  'Botoșani Nordiștii FC': rc('shield', 'split_v', 'none', '#E30613', RC_W, RC_W, { cc: RC_K }),
-  'Argeș Alb-Violeții SC': rc('shield', 'split_v', 'none', RC_W, '#5E278A', '#5E278A', { cc: '#5E278A' }),
-  'Corvinul Corbii FC': rc('shield', 'split_v', 'eagle', '#004B93', RC_W, RC_W, { ec: RC_K, cc: RC_K }),
-  'Sepsi Secuii SC': rc('round', 'solid', 'none', '#E30613', RC_W, RC_W, { ring: true, cc: RC_W }),
-  'Voluntari Ilfovenii FC': rc('shield', 'split_h', 'none', '#FACC15', '#004B93', RC_W, { cc: RC_W }),
-  'Csíkszereda Ciucanii FC': rc('shield', 'split_v', 'none', '#E30613', RC_W, '#00853E', { cc: RC_K }),
+  // ===== İSPANYA ÜST LİGİ =====
+  'Royal Madrid CF': rc('round', 'sash', 'none', RC_W, '#3D3C8E', RC_G, { top: 'crown', ring: true }),
+  'Barça F.C.': rc('shield', 'stripes_v', 'ball', '#A50044', '#004D98', RC_G, { band: RC_W, top: 'cross', ec: '#EDBB00' }),
+  'Atleti Colchoneros Madrid': rc('shield', 'stripes_v', 'none', '#CB3524', RC_W, '#272E61', { band: '#272E61', top: 'stars3' }),
+  'Basque Lions FC': rc('shield', 'stripes_v', 'none', '#EE2523', RC_W, RC_K, { band: RC_W, top: 'cross' }),
+  'La Real Txuri-Urdin': rc('round', 'stripes_v', 'none', '#0067B1', RC_W, RC_G, { top: 'crown', ring: true }),
+  'F.C. Villa Submari': rc('shield', 'solid', 'none', '#FFE667', '#005187', '#005187', { band: '#005187', ring: true }),
+  'Los Beticos': rc('arch', 'stripes_v', 'none', '#0BB363', RC_W, RC_G, { top: 'crown' }),
+  'F.C Nervion': rc('shield', 'stripes_v', 'ball', '#D4021D', RC_W, RC_G, { band: RC_W, ec: '#D4021D' }),
+  'València Murciélagos F.C.': rc('round', 'solid', 'eagle', RC_W, RC_K, '#FF7900', { ring: true, ec: RC_K }),
+  'Vigo Celestes F.C.': rc('shield', 'solid', 'cross', '#8AC3EE', RC_W, '#E52521', { top: 'crown', ec: '#E52521' }),
+  'Los Rojillos': rc('shield', 'solid', 'none', '#D91A21', '#0A346F', RC_G, { band: '#0A346F', top: 'crown' }),
+  'Los Azulones': rc('round', 'solid', 'none', '#005999', RC_W, RC_W, { ring: true, top: 'crown' }),
+  'Vallecas Rayito': rc('shield', 'sash', 'none', RC_W, '#E53027', RC_K),
+  'Los Pericos': rc('ellipse', 'stripes_v', 'none', '#007FC8', RC_W, RC_G, { top: 'crown' }),
+  'Los Albiazules': rc('shield', 'stripes_v', 'tower', '#0761AF', RC_W, RC_G, { band: RC_W, ec: '#0761AF' }),
+  'Levante Granotas FC': rc('round', 'stripes_v', 'eagle', '#B4053F', '#004C99', RC_G, { ring: true, ec: RC_G }),
+  'Elche Franjiverdes FC': rc('shield', 'band_mid', 'none', RC_W, '#05642C', '#05642C', { top: 'crown' }),
+  'Santander F.C.': rc('shield', 'solid', 'none', RC_W, '#0A6338', '#0A6338', { band: '#0A6338', top: 'crown' }),
+  'La Coruña 1906': rc('round', 'sash', 'none', RC_W, '#0055A4', RC_G, { top: 'crown', ring: true }),
+  'F.C. Malaga 1904': rc('shield', 'stripes_v', 'none', '#0E8BCF', RC_W, RC_G, { top: 'crown' }),
+
+  // ===== İSPANYA 2. LİGİ =====
+  'Girona Blanquivermells FC': rc('shield', 'stripes_v', 'none', '#CE1126', RC_W, RC_G, { band: '#FCD116', top: 'crown' }),
+  'Mallorca Bermellones FC': rc('round', 'solid', 'none', '#E30613', RC_K, RC_K, { ring: true, top: 'crown' }),
+  'Las Palmas Amarillos FC': rc('round', 'split_h', 'none', '#FFE400', '#0047AB', '#0047AB', { ring: true }),
+  'Granada Nazaríes FC': rc('shield', 'hoops', 'none', '#C8102E', RC_W, RC_G, { top: 'crown' }),
+  'Almería Indálicos FC': rc('shield', 'stripes_v', 'none', '#EE1C25', RC_W, RC_K, { band: RC_W, top: 'star' }),
+  'Cádiz Submarino FC': rc('shield', 'solid', 'none', '#FFE200', '#004B93', '#004B93', { band: '#004B93', top: 'crown' }),
+  'Oviedo Carbayones FC': rc('shield', 'solid', 'cross', '#004B93', RC_W, RC_G, { top: 'crown', ec: RC_G }),
+  'Sporting Rojiblancos FC': rc('shield', 'stripes_v', 'none', '#E30613', RC_W, RC_G, { top: 'crown' }),
+  'Eibar Armeros FC': rc('shield', 'stripes_v', 'saltire', '#A90432', '#004D98', RC_W, { ec: RC_G }),
+  'Tenerife Blanquiazules FC': rc('round', 'solid', 'none', RC_W, '#005CA9', '#005CA9', { ring: true, top: 'star' }),
+  'Los Pucelanos': rc('shield', 'stripes_v', 'none', '#5E278A', RC_W, RC_G, { top: 'crown' }),
+  'El Lega': rc('shield', 'stripes_v', 'none', RC_W, '#005CA9', '#16A34A', { ring: true }),
+  'Burgos Blanquinegros FC': rc('shield', 'split_v', 'none', RC_W, RC_K, RC_K, { top: 'crown' }),
+  'Albacete Queso Mecánico': rc('shield', 'solid', 'tower', RC_W, '#E30613', '#E30613', { band: '#E30613', ec: '#E30613' }),
+  'Córdoba Califas FC': rc('shield', 'stripes_v', 'none', '#00853E', RC_W, RC_K),
+  'Castellón Albinegros FC': rc('shield', 'stripes_v', 'none', RC_K, RC_W, RC_G),
+  'Eldense Azulgranas FC': rc('shield', 'stripes_v', 'none', '#A50044', '#004D98', RC_W),
+  'Pirineos Tricolors FC': rc('shield', 'tri_v', 'none', '#FACC15', '#0033A0', '#D50032'),
+  'Sabadell Arlequinados FC': rc('shield', 'quarters', 'none', '#005CA9', RC_W, RC_K),
+  'Ceuta Caballas FC': rc('shield', 'split_v', 'none', RC_W, RC_K, '#E30613', { top: 'crown' }),
+  'Celta Fortuna Celestes FC': rc('shield', 'solid', 'cross', '#8AC3EE', RC_W, '#E52521', { ec: '#E52521' }),
+  'Real Sociedad Sanse FC': rc('round', 'stripes_v', 'none', '#0067B1', RC_W, RC_G, { ring: true }),
+
+  // ===== ALMANYA ÜST LİGİ =====
+  'F.C. Bavyera Münih': rc('round', 'checker', 'none', '#0066B2', RC_W, '#DC052D', { ring: true }),
+  'BVB Yellow Wall': rc('round', 'solid', 'none', '#FDE100', RC_K, RC_K, { ring: true }),
+  'RB Roten Bullen': rc('ellipse', 'solid', 'bull', RC_W, '#DD0741', '#001F47', { ring: true, ec: '#DD0741' }),
+  'Bayer Werkself 04': rc('round', 'solid', 'cross', '#E32221', RC_K, RC_K, { ring: true, ec: RC_W }),
+  'VfB Schwaben 1893': rc('shield', 'band_mid', 'none', RC_W, '#E32219', RC_K),
+  'Frankfurt Eagles': rc('round', 'solid', 'eagle', RC_W, RC_K, '#E1000F', { ring: true, ec: RC_K }),
+  'SCF Black Forest Eagles': rc('shield', 'solid', 'eagle', '#E30613', RC_K, RC_K, { ring: true, ec: RC_W }),
+  'TSG Hoffe 1899': rc('round', 'solid', 'none', '#1C63B7', RC_W, RC_W, { ring: true }),
+  'Borussia Fohlen': rc('diamond', 'split_v', 'none', RC_K, RC_W, '#16A34A', { ring: true }),
+  'FSV Karevalsverein 05': rc('square', 'solid', 'none', '#C3141E', RC_W, RC_W, { ring: true }),
+  'SV Werderaner': rc('diamond', 'solid', 'none', '#1D9053', RC_W, RC_W, { ring: true }),
+  'F.C. Fugger 1907': rc('shield', 'tri_v', 'none', '#BA3733', RC_W, '#46714D', { ring: true }),
+  'Union Köpenick 1966': rc('shield', 'solid', 'none', '#EB1923', RC_W, '#FFD200', { band: RC_W }),
+  'F.C. Effzeh 48': rc('shield', 'solid', 'tower', RC_W, '#ED1C24', '#ED1C24', { band: '#ED1C24', ec: '#ED1C24' }),
+  'HSV Dino 1887': rc('diamond', 'quarters', 'none', RC_K, RC_W, '#005CA9', { ring: true }),
+  'Knappen 04 F.C.': rc('round', 'solid', 'none', '#004D9D', RC_W, RC_W, { ring: true }),
+  'SC Ostwestfalen 07': rc('round', 'split_v', 'none', '#005BAC', RC_K, RC_W, { ring: true }),
+  'SV Kaiserlinde 07': rc('shield', 'split_v', 'none', RC_K, RC_W, RC_K),
+
+  // ===== ALMANYA 2. LİGİ =====
+  'Hertha Alte Dame FC': rc('square', 'hoops', 'none', '#005CA9', RC_W, '#005CA9', { ring: true }),
+  'Nürnberg Clubberer FC': rc('round', 'solid', 'none', '#AA1124', RC_K, RC_K, { ring: true }),
+  'Magdeburg Bördebauern FC': rc('round', 'solid', 'none', '#005CA9', RC_W, RC_W, { ring: true }),
+  'Wolfsburg Wölfe SC': rc('round', 'solid', 'none', '#65B32E', RC_W, RC_W, { ring: true }),
+  'Kaiserslautern Roten Teufel FC': rc('shield', 'solid', 'none', '#E30613', RC_W, RC_W, { ring: true, top: 'crown' }),
+  'Heidenheim Brenz FC': rc('shield', 'split_v', 'none', '#E2001A', '#004B93', RC_W),
+  'Hannover Roten FC': rc('round', 'solid', 'none', '#00843D', RC_W, RC_K, { ring: true }),
+  'Bielefeld Arminen FC': rc('shield', 'solid', 'none', '#005CA9', RC_W, RC_K, { band: RC_W }),
+  'Bochum Unabsteigbaren SC': rc('round', 'solid', 'none', '#005CA9', RC_W, RC_W, { ring: true }),
+  'St. Pauli Kiezkicker FC': rc('shield', 'solid', 'tower', '#5A3825', RC_W, '#E30613', { ec: RC_W }),
+  'Dresden Dynamo SC': rc('round', 'solid', 'none', '#FACC15', RC_K, RC_K, { ring: true }),
+  'Braunschweig Löwen SC': rc('shield', 'solid', 'none', '#FACC15', '#0038A8', '#0038A8', { ring: true, top: 'crown' }),
+  'Osnabrück Lila-Weißen SC': rc('round', 'solid', 'none', '#5E278A', RC_W, RC_W, { ring: true }),
+  'Greuther Fürth Kleeblätter FC': rc('shield', 'solid', 'clover', '#00853E', RC_W, RC_W, { ec: RC_W }),
+  'Darmstadt Lilien SC': rc('round', 'solid', 'fleur', '#004E9E', RC_W, RC_W, { ring: true, ec: RC_W }),
+  'Karlsruhe Blau-Weiße SC': rc('round', 'solid', 'none', '#005CA9', RC_W, RC_W, { ring: true }),
+  'Holstein Störche SC': rc('shield', 'tri_h', 'none', '#004B93', RC_W, '#E30613'),
+  'Cottbus Lausitzer FC': rc('shield', 'split_h', 'none', '#E30613', RC_W, RC_K),
+
+  // ===== İTALYA ÜST LİGİ =====
+  'Lombardia Milano': rc('round', 'stripes_v', 'none', '#010E80', RC_K, RC_G, { ring: true }),
+  'SSC Blue Napoli': rc('round', 'solid', 'none', '#12A0D7', RC_W, RC_W, { ring: true }),
+  'Piemonte Calcio': rc('ellipse', 'stripes_v', 'none', RC_K, RC_W, RC_G, { top: 'star' }),
+  'Milano F.C.': rc('ellipse', 'stripes_v', 'none', '#FB090B', RC_K, RC_G, { band: RC_W, top: 'cross' }),
+  'Bergamo Calcio F.C.': rc('round', 'split_v', 'none', '#1E71B8', RC_K, RC_W, { ring: true }),
+  '1927 Roma F.C.': rc('shield', 'solid', 'none', '#8E1F2F', '#F0BC42', '#F0BC42', { band: '#F0BC42', ring: true }),
+  'Latium F.C.': rc('shield', 'split_h', 'eagle', '#87D8F7', RC_W, '#1E3A8A', { ec: '#1E3A8A' }),
+  'Firenze Calcio': rc('shield', 'solid', 'fleur', '#482E92', RC_W, RC_W, { ring: true, ec: '#E30613' }),
+  'Bologna Rossoblu 09': rc('shield', 'stripes_v', 'none', '#A21C26', '#1A2F48', RC_W, { band: RC_W, top: 'cross' }),
+  'Torino Granata': rc('shield', 'solid', 'bull', '#8A1E03', RC_W, RC_G, { ec: RC_G }),
+  'Genova F.C.': rc('shield', 'split_v', 'eagle', '#C8102E', '#002D62', RC_G, { ec: RC_G }),
+  'Udine F.C.': rc('shield', 'stripes_v', 'none', RC_K, RC_W, RC_G, { ring: true }),
+  'Sassuolo F.C.': rc('round', 'stripes_v', 'none', '#00A752', RC_K, RC_W, { ring: true }),
+  'Lario Como F.C.': rc('shield', 'solid', 'none', '#0055A5', RC_W, RC_W, { ring: true }),
+  'Frosinone Giallazzurri': rc('shield', 'split_v', 'none', '#FFE600', '#004A99', '#004A99'),
+  'Cagliari 1920': rc('shield', 'split_v', 'cross', '#C8102E', '#002350', RC_W, { ec: RC_W }),
+  'Brianzoli Monza 1912': rc('shield', 'split_h', 'none', RC_W, '#E30613', '#E30613'),
+  'Salento Lecce 1908': rc('shield', 'stripes_v', 'none', '#FFED00', '#E30613', '#E30613'),
+  'Venezia Laguna F.C.': rc('shield', 'solid', 'none', RC_K, '#00843D', '#F37021', { band: '#00843D', ring: true }),
+  'Ducale Parma 1913': rc('shield', 'cross', 'none', '#004A99', '#FFE600', RC_W),
+
+  // ===== İTALYA 2. LİGİ =====
+  'Palermo Rosanero FC': rc('shield', 'solid', 'eagle', '#E91E63', RC_K, RC_K, { ec: RC_K }),
+  'Modena Canarini SC': rc('shield', 'split_h', 'none', '#FACC15', '#004B93', '#004B93', { top: 'crown' }),
+  'Ascoli Picchio FC': rc('shield', 'stripes_v', 'none', RC_K, RC_W, '#E30613'),
+  'Cesena Cavallucci FC': rc('round', 'solid', 'wave', RC_W, RC_K, RC_K, { ring: true, ec: RC_K }),
+  'Avellino Lupi FC': rc('shield', 'solid', 'none', '#00853E', RC_W, RC_W, { ring: true }),
+  'Benevento Stregoni SC': rc('shield', 'stripes_v', 'none', '#FACC15', '#C8102E', RC_W),
+  'Pisa Nerazzurri FC': rc('shield', 'stripes_v', 'cross', '#004B93', RC_K, RC_W, { ec: RC_W }),
+  'Mantova Virgiliani FC': rc('shield', 'band_mid', 'none', RC_W, '#E30613', RC_K),
+  'Südtirol Biancorossi FC': rc('shield', 'split_h', 'none', '#E30613', RC_W, RC_K),
+  'Verona Gialloblù SC': rc('shield', 'split_v', 'none', '#003087', '#FACC15', RC_W, { top: 'crown' }),
+  'Padova Biancoscudati FC': rc('heater', 'cross', 'none', RC_W, '#E30613', '#E30613'),
+  'Carrarese Apuani FC': rc('shield', 'split_v', 'none', '#FACC15', '#005CA9', RC_W),
+  'Cremonese Grigiorossi FC': rc('shield', 'stripes_v', 'none', '#C8102E', '#94A3B8', RC_W),
+  'Juve Stabia Vespe FC': rc('shield', 'split_h', 'none', '#FACC15', '#004B93', RC_W),
+  'Sampdoria Blucerchiati FC': rc('shield', 'band_mid', 'none', '#005CA9', RC_W, '#E30613'),
+  'Virtus Entella Diavoli Neri FC': rc('shield', 'hoops', 'none', RC_W, '#4FA3DD', '#004B93'),
+  'Catanzaro Aquile FC': rc('shield', 'split_v', 'eagle', '#FACC15', '#E30613', RC_K, { ec: RC_K }),
+  'Arezzo Amaranto FC': rc('round', 'solid', 'none', '#8B1E41', RC_W, RC_W, { ring: true }),
+  'Vicenza Biancorossi FC': rc('shield', 'stripes_v', 'none', RC_W, '#E30613', RC_K),
+  'Empoli Azzurri FC': rc('round', 'solid', 'none', '#005CA9', RC_W, RC_W, { ring: true }),
+
+  // ===== FRANSA ÜST LİGİ =====
+  'Paris Rouge Bleu': rc('round', 'solid', 'tower', '#004170', '#DA291C', RC_W, { ring: true, ec: '#DA291C' }),
+  'Marseille Phoceens FC': rc('shield', 'solid', 'none', RC_W, '#2FAEE0', '#2FAEE0', { top: 'star' }),
+  'Lyon Gones F.C.': rc('shield', 'solid', 'none', RC_W, '#DA291C', '#14387F', { band: '#DA291C', ring: true }),
+  'Monaco Rouge et Blanc': rc('shield', 'diag', 'none', '#E51B22', RC_W, RC_G, { top: 'crown' }),
+  'Lille Nord Dogues': rc('hex', 'solid', 'none', '#E01E13', '#1E2A4A', '#1E2A4A', { band: '#1E2A4A', ring: true }),
+  'Lens Sang et Or': rc('shield', 'stripes_v', 'none', '#EC1C24', '#FFF200', RC_K),
+  'Nice aiglons F.C.': rc('shield', 'stripes_v', 'eagle', '#E30613', RC_K, RC_G, { ec: RC_G }),
+  'Rennes 1901': rc('round', 'split_h', 'none', '#E13327', RC_K, RC_W, { ring: true }),
+  'Strasbourg alsace': rc('shield', 'sash', 'none', '#009FE3', RC_W, RC_W),
+  'Garonne Toulouse F.C.': rc('shield', 'solid', 'cross', '#6A2C91', RC_W, RC_W, { ec: RC_W }),
+  'Brest Armorique F.C.': rc('round', 'solid', 'anchor', '#E30613', RC_W, RC_W, { ring: true, ec: RC_W }),
+  'La havre Normandie 72': rc('shield', 'split_v', 'none', '#7AB4E0', '#1E3A64', '#1E3A64'),
+  'Lorient Merlus F.C.': rc('shield', 'solid', 'wave', '#F37021', RC_K, RC_K, { ec: RC_K }),
+  'Bourgogne Auxerre 1905': rc('shield', 'sash', 'none', RC_W, '#0055A4', '#0055A4'),
+  'Angers anjou': rc('shield', 'stripes_v', 'none', RC_K, RC_W, RC_K),
+  'Paris Sud Bleu F.C.': rc('round', 'solid', 'none', '#1C3F7C', '#7FB2E5', '#7FB2E5', { ring: true }),
+  'Champagne Troyes F.C.': rc('shield', 'solid', 'none', '#0055A4', RC_W, RC_W, { ring: true }),
+  'Le mans Sarthe': rc('round', 'split_h', 'none', '#E30613', '#FACC15', RC_W, { ring: true }),
+
+  // ===== FRANSA 2. LİGİ =====
+  'Saint-Étienne Verts FC': rc('shield', 'solid', 'none', '#007A3D', RC_W, RC_W, { ring: true, top: 'star' }),
+  'Nancy Chardons FC': rc('shield', 'sash', 'none', '#E30613', RC_W, RC_K, { top: 'cross' }),
+  'Montpellier Paillade SC': rc('shield', 'split_v', 'none', '#003087', '#F37021', RC_W),
+  'Reims Champenois FC': rc('shield', 'split_h', 'none', '#E30613', RC_W, RC_K),
+  'Metz Grenats FC': rc('round', 'solid', 'cross', '#6A1B31', RC_W, RC_G, { ring: true, ec: RC_W }),
+  'Pau Béarnais FC': rc('shield', 'split_h', 'none', '#FACC15', '#003087', RC_W),
+  'Red Star Audoniens FC': rc('round', 'solid', 'star', '#00853E', RC_W, RC_W, { ring: true, ec: '#E30613' }),
+  'Annecy Reds FC': rc('shield', 'solid', 'none', '#E30613', RC_W, RC_W, { band: RC_W }),
+  'Dijon Ducs FC': rc('round', 'split_v', 'none', '#E30613', RC_K, RC_W, { ring: true }),
+  'Dunkerque Maritimes FC': rc('shield', 'solid', 'anchor', '#0055A4', RC_W, RC_W, { ec: RC_W }),
+  'Rodez Ruthénois FC': rc('shield', 'split_v', 'none', '#E30613', '#FACC15', RC_K),
+  'Nantes Canaris FC': rc('shield', 'solid', 'none', '#FCE100', '#007A3D', '#007A3D', { band: '#007A3D', ring: true }),
+  'Guingamp Armor FC': rc('shield', 'stripes_v', 'none', '#E30613', RC_K, RC_W),
+  "Boulogne Côte d'Opale FC": rc('shield', 'solid', 'wave', '#E30613', RC_W, RC_W, { ec: RC_W }),
+  'Laval Tango FC': rc('shield', 'sash', 'none', '#F37021', RC_K, RC_K),
+  'Clermont Auvergnats FC': rc('shield', 'split_v', 'none', '#8B1E41', '#0055A4', RC_W),
+  'Sochaux Lionceaux FC': rc('round', 'split_h', 'none', '#FACC15', '#004B93', RC_W, { ring: true }),
+  'Grenoble Alpins FC': rc('shield', 'split_h', 'none', '#0055A4', RC_W, '#16A34A'),
+
+  // ===== PORTEKİZ ÜST LİGİ =====
+  'Porto Dragões F.C.': rc('shield', 'solid', 'ball', RC_W, '#00428C', '#00428C', { band: '#00428C', top: 'crown', ring: true, ec: '#00428C' }),
+  'Lisboa Águias 1904': rc('round', 'solid', 'eagle', '#E30613', RC_W, RC_G, { ring: true, ec: RC_G }),
+  'Lisboa Leões 1906': rc('shield', 'hoops', 'none', '#008057', RC_W, RC_G, { ring: true, top: 'crown' }),
+  'Açores Bravos F.C.': rc('shield', 'solid', 'none', '#D52B1E', RC_W, RC_W, { ring: true }),
+  'Arouca Lobos': rc('round', 'split_h', 'none', '#FACC15', '#004B93', RC_W, { ring: true }),
+  'Viseu Viriatos F.C.': rc('shield', 'solid', 'none', RC_K, RC_W, RC_W, { band: RC_W }),
+  'Barcelos Galos F.C.': rc('shield', 'split_v', 'none', '#D52B1E', '#004B93', RC_W),
+  'Braga 1921': rc('shield', 'solid', 'none', '#C8102E', RC_W, RC_G, { band: RC_W, top: 'crown' }),
+  'Moreira de Cónegos': rc('shield', 'split_v', 'none', '#00853E', RC_W, RC_W),
+  'Vila Nova Famalicão': rc('shield', 'solid', 'none', '#004B93', RC_W, RC_W, { band: RC_W }),
+  'Madeira Alvinegros': rc('shield', 'stripes_v', 'none', RC_K, RC_W, RC_G),
+  'Ribatejo Alverca F.C.': rc('round', 'solid', 'none', '#004B93', RC_W, '#E30613', { ring: true }),
+  'Amadora Tricolores': rc('shield', 'tri_v', 'none', '#E30613', RC_W, '#00853E'),
+  'Guimarães Conquistadores': rc('shield', 'solid', 'tower', RC_W, RC_K, RC_K, { ring: true, ec: RC_K }),
+  'Madeira leoes': rc('shield', 'split_v', 'none', '#00853E', '#E30613', RC_W),
+  'Casapianos 1920': rc('shield', 'split_v', 'none', RC_K, RC_W, RC_K),
+  'Vila do Conde Rio': rc('shield', 'stripes_v', 'wave', '#00853E', RC_W, RC_W, { ec: RC_W }),
+  'Cascais Estoril F.C.': rc('round', 'split_h', 'none', '#FACC15', '#004B93', RC_W, { ring: true }),
+
+  // ===== HOLLANDA ÜST LİGİ =====
+  'Eindhoven Boeren': rc('shield', 'stripes_v', 'none', '#ED1C24', RC_W, RC_K),
+  'Amsterdam Goden': rc('ellipse', 'solid', 'none', RC_W, '#D2122E', '#D2122E', { ring: true }),
+  'Rotterdam Noord Kameraden': rc('shield', 'split_v', 'none', RC_W, '#ED1C24', RC_G),
+  'Utrecht Domsted': rc('round', 'solid', 'tower', '#E30613', RC_W, RC_W, { ring: true, ec: RC_W }),
+  'Alkmaar Kaas F.C.': rc('round', 'split_v', 'none', '#DB0021', RC_W, RC_K, { ring: true }),
+  'Twente Tukker F.C.': rc('round', 'solid', 'none', '#E30613', RC_W, RC_W, { ring: true }),
+  'Deventer kowet eagles': rc('shield', 'split_h', 'eagle', '#E30613', '#FACC15', RC_K, { ec: RC_K }),
+  'Sparta Kasteel F.C.': rc('shield', 'stripes_v', 'tower', '#E30613', RC_W, RC_K, { band: RC_W, ec: RC_K }),
+  'Heerenveen Frisia': rc('shield', 'stripes_v', 'none', '#005CA9', RC_W, '#E30613', { ring: true }),
+  'Nijmegen Keizer F.C.': rc('shield', 'tri_v', 'none', '#E30613', RC_K, '#00853E'),
+  'Zwolle Blauw F.C.': rc('round', 'solid', 'none', '#005CA9', RC_W, RC_W, { ring: true }),
+  'Sittard fortunezen': rc('shield', 'split_h', 'none', '#FACC15', '#00853E', '#00853E'),
+  'Groningen Noorden F.C.': rc('round', 'solid', 'none', '#00853E', RC_W, RC_W, { ring: true }),
+  'Velsen Telstar Leeuwen': rc('shield', 'solid', 'star', RC_W, '#004B93', '#004B93', { ec: '#004B93' }),
+  'Kralingen Excelsior': rc('shield', 'split_v', 'none', '#E30613', RC_K, RC_W),
+  'Den Haag Ooievaar F.C.': rc('shield', 'split_v', 'none', '#00853E', '#FACC15', RC_W),
+  'Cambuur Leeuwarden': rc('shield', 'split_h', 'none', '#FACC15', '#004B93', RC_W),
+  'Tilburg Willem': rc('shield', 'tri_v', 'none', '#E30613', RC_W, '#004B93', { top: 'crown' }),
+
+  // ===== BELÇİKA ÜST LİGİ =====
+  'Saint-Gilloise Union': rc('round', 'split_h', 'none', '#FDE100', '#004C97', RC_W, { ring: true }),
+  'Brugge Blauw 1891': rc('round', 'stripes_v', 'none', '#005CA9', RC_K, RC_G, { ring: true }),
+  'Charleroi Zèbres': rc('shield', 'stripes_v', 'none', RC_K, RC_W, RC_K),
+  'Gent Buffalo F.C.': rc('round', 'solid', 'none', '#00479C', RC_W, RC_W, { ring: true }),
+  'Anderlecht Paars-Wit': rc('ellipse', 'solid', 'none', '#50287D', RC_W, RC_G, { ring: true, top: 'crown' }),
+  'Genk Limburg Blauw': rc('shield', 'solid', 'none', '#004C99', RC_W, RC_W, { band: RC_W }),
+  'Liège Rouches': rc('shield', 'solid', 'none', '#E30613', RC_W, RC_W, { ring: true }),
+  'Lommel Noord-Limburg': rc('shield', 'split_v', 'none', '#00853E', RC_W, RC_K),
+  'Westerlo Kemphanen': rc('shield', 'split_h', 'none', '#FACC15', '#004B93', RC_W),
+  'Beveren Leeuwen': rc('round', 'split_h', 'none', '#FACC15', '#004B93', RC_W, { ring: true }),
+  'Leuven Heverlee': rc('shield', 'solid', 'none', RC_W, '#00853E', '#E30613', { band: '#00853E' }),
+  'Sint-Truiden Kanaries': rc('shield', 'split_h', 'none', '#FACC15', '#004B93', '#004B93'),
+  'Antwerp Great Old': rc('round', 'split_v', 'none', '#E30613', RC_W, RC_G, { ring: true }),
+  'Brugge Groen 1899': rc('shield', 'stripes_v', 'none', '#00853E', RC_K, RC_W),
+  'Waregem Essevee': rc('shield', 'split_v', 'none', '#E30613', '#00853E', RC_W),
+  'Mechelen Kakkers': rc('shield', 'stripes_v', 'none', '#FACC15', '#E30613', RC_K),
+  'La Louvière Loups': rc('shield', 'split_v', 'none', '#00853E', RC_W, RC_K),
+  'Kortrijk Kerels': rc('shield', 'split_h', 'none', '#E30613', RC_W, RC_K),
+
+  // ===== TÜRKİYE SÜPER LİG =====
+  'Galata 1905 F.C.': rc('round', 'split_v', 'none', '#FDB912', '#A90432', RC_W, { ring: true }),
+  'Fener 1907 F.C.': rc('round', 'stripes_v', 'none', '#FFED00', '#002D72', '#002D72', { band: RC_W, ring: true }),
+  'Beşiktaş 1903 F.C.': rc('heater', 'stripes_v', 'none', RC_K, RC_W, RC_K, { band: '#E30A17', top: 'star' }),
+  'Trabzon 1967': rc('shield', 'stripes_v', 'none', '#631D3B', '#3BB0E5', RC_W),
+  'Başakşehir F.C.': rc('round', 'split_h', 'none', '#F37021', '#13294B', RC_W, { ring: true }),
+  'Samsun 1965 F.C.': rc('round', 'solid', 'none', '#E30613', RC_W, RC_W, { ring: true }),
+  'Göztepe 1925 F.C.': rc('shield', 'split_v', 'none', '#FFD100', '#E30613', RC_W),
+  'Konya 1922 F.C.': rc('round', 'solid', 'eagle', '#007A3D', RC_W, RC_W, { ring: true, ec: RC_W }),
+  'Alanya 1948 F.C.': rc('shield', 'split_v', 'none', '#F37021', '#00843D', RC_W),
+  'Kasımpaşa 1921 F.C.': rc('ellipse', 'solid', 'anchor', '#1B365D', RC_W, RC_W, { ring: true, ec: RC_W }),
+  'Rize 1953 F.C.': rc('shield', 'split_v', 'none', '#007A3D', '#0077C8', RC_W),
+  'Gaziantep 1988': rc('shield', 'stripes_v', 'none', '#C8102E', RC_K, RC_W),
+  'Amed 1990 F.C.': rc('round', 'split_v', 'none', '#007A3D', '#D52B1E', RC_W, { ring: true }),
+  'Eyüp 1919 F.C.': rc('shield', 'solid', 'none', '#5C2D91', '#FDB913', '#FDB913', { band: '#FDB913', ring: true }),
+  'Kocaeli Körfez F.C.': rc('round', 'stripes_v', 'none', '#007A3D', RC_K, RC_W, { ring: true }),
+  'Ankara Gençler 1923': rc('shield', 'split_v', 'none', '#C8102E', RC_K, RC_W),
+  'Dadaşlar 1968 F.C.': rc('shield', 'solid', 'tower', '#005EB8', RC_W, RC_W, { ring: true, ec: RC_W }),
+  'Çorum Hitit 1967': rc('round', 'split_v', 'none', '#C8102E', RC_K, '#FACC15', { ring: true }),
+
+  // ===== TÜRKİYE 1. LİG =====
+  'Bursa 1963 SC': rc('shield', 'stripes_v', 'none', '#00843D', RC_W, RC_W),
+  'Kayseri 1966 FC': rc('shield', 'stripes_v', 'none', '#FFCD00', '#C8102E', RC_W),
+  'Batman 1969 SC': rc('round', 'split_v', 'none', '#C8102E', RC_W, RC_K, { ring: true }),
+  'Iğdır 2016 FK': rc('shield', 'split_v', 'none', '#004B93', RC_W, '#E30613'),
+  'Bodrum 1931 SC': rc('round', 'split_v', 'none', '#007A3D', RC_W, RC_K, { ring: true }),
+  'Keçiören 1945 SC': rc('shield', 'split_v', 'none', '#5C2D91', RC_W, RC_W),
+  'Mardin 1969 SC': rc('shield', 'split_v', 'none', '#E30613', '#FACC15', RC_W),
+  'Esenler 1959 SC': rc('round', 'split_v', 'none', '#00843D', '#E30613', RC_W, { ring: true }),
+  'Antalya 1966 FC': rc('round', 'stripes_v', 'none', '#E30613', RC_W, RC_W, { ring: true }),
+  'Muğla 1967 SC': rc('shield', 'split_v', 'none', '#00843D', RC_W, RC_W),
+  'Karagümrük 1926 SC': rc('shield', 'stripes_v', 'none', '#E30613', RC_K, RC_W),
+  'Sarıyer 1940 FC': rc('shield', 'split_v', 'none', '#002D72', RC_W, RC_W),
+  'Ümraniye 1938 SC': rc('round', 'split_v', 'none', '#E30613', RC_W, RC_W, { ring: true }),
+  'Manisa 1965 FC': rc('shield', 'stripes_v', 'none', RC_K, RC_W, RC_K),
+  'Bandırma 1965 SC': rc('shield', 'split_v', 'anchor', '#E30613', '#002D72', RC_W, { ec: RC_W }),
+  'Vanspor 1982 FC': rc('round', 'split_v', 'none', '#E30613', RC_K, RC_W, { ring: true }),
+  'Pendik 1950 FC': rc('shield', 'split_v', 'none', RC_W, '#8B1E41', '#8B1E41'),
+  'Sivas 1967 SC': rc('heater', 'stripes_v', 'none', '#E30613', RC_W, RC_W),
+  'Bolu 1965 SC': rc('round', 'split_v', 'none', '#E30613', RC_W, RC_W, { ring: true }),
+  'İstanbul 1926 FC': rc('shield', 'stripes_v', 'none', '#FACC15', RC_K, RC_K),
+
+  // ===== İSKOÇYA =====
+  'Celtic Bhoys FC': rc('round', 'hoops', 'clover', '#018749', RC_W, RC_G, { ring: true, ec: '#018749' }),
+  'Rangers Gers FC': rc('round', 'solid', 'none', '#1B458F', RC_W, '#E30613', { ring: true, top: 'stars3' }),
+  'Hearts Jambos FC': rc('heater', 'solid', 'none', '#7A1C3A', RC_W, RC_G, { ring: true, top: 'star' }),
+  'Aberdeen Dons FC': rc('round', 'solid', 'tower', '#C8102E', RC_W, RC_W, { ring: true, ec: RC_W }),
+  'Hibernian Hibees FC': rc('shield', 'solid', 'tower', '#005C2E', RC_W, RC_G, { ec: RC_W }),
+  'Dundee United Terrors FC': rc('round', 'solid', 'none', '#F37021', RC_K, RC_K, { ring: true }),
+  'Motherwell Well FC': rc('shield', 'band_mid', 'none', '#F5A12D', '#7A1C3A', RC_W),
+  'Kilmarnock Killie FC': rc('shield', 'stripes_v', 'none', '#004B93', RC_W, RC_W),
+  'St. Mirren Buddies FC': rc('shield', 'stripes_v', 'none', RC_K, RC_W, '#E30613'),
+  'Dundee Dark Blues FC': rc('shield', 'solid', 'none', '#002D72', RC_W, RC_W, { ring: true }),
+  'St. Johnstone Saints FC': rc('round', 'solid', 'none', '#004B93', RC_W, RC_W, { ring: true }),
+  'Falkirk Bairns FC': rc('shield', 'solid', 'none', '#002D72', RC_W, '#E30613', { band: RC_W }),
+
+  // ===== İSVİÇRE =====
+  'Bern Young Boys SC': rc('round', 'solid', 'none', '#FFCC00', RC_K, RC_K, { ring: true }),
+  'Basel Rhine FC': rc('shield', 'split_v', 'none', '#E30613', '#004A99', RC_G),
+  'Zurich Limmat SC': rc('heater', 'diag', 'none', RC_W, '#004A99', '#004A99'),
+  'Geneva Rhone FC': rc('shield', 'solid', 'eagle', '#8B1E41', RC_W, RC_W, { ec: RC_G }),
+  'Lugano Ceresio SC': rc('round', 'solid', 'none', RC_K, RC_W, RC_W, { ring: true }),
+  'St. Gallen Espen FC': rc('shield', 'solid', 'none', '#00853E', RC_W, RC_W, { band: RC_W }),
+  'Sion Valais FC': rc('shield', 'split_v', 'none', RC_W, '#E30613', '#E30613', { top: 'stars3', ec: RC_G }),
+  'Lucerne Vierwaldstätter FC': rc('heater', 'split_h', 'none', '#004A99', RC_W, RC_W),
+  'Winterthur Eulach SC': rc('shield', 'solid', 'none', '#E30613', RC_W, RC_W, { band: RC_W }),
+  'Lausanne Lake FC': rc('round', 'split_h', 'none', RC_W, '#004A99', '#004A99', { ring: true }),
+  'Yverdon Jura FC': rc('shield', 'split_h', 'none', '#00853E', RC_W, RC_W),
+  'Thunersee United': rc('shield', 'solid', 'star', '#E30613', RC_W, RC_W, { ec: RC_G }),
+
+  // ===== HIRVATİSTAN =====
+  'Zagreb Modri FC': rc('round', 'solid', 'none', '#004A99', RC_W, RC_G, { ring: true }),
+  'Split Bili FC': rc('round', 'checker', 'none', '#E30613', RC_W, '#004A99', { ring: true }),
+  'Kvarner Bijeli SC': rc('shield', 'solid', 'none', RC_W, '#004A99', '#004A99', { band: '#004A99' }),
+  'Drava Bijelo-Plavi': rc('shield', 'split_v', 'none', RC_W, '#004A99', '#004A99'),
+  'Kajzerica Lokosi': rc('round', 'solid', 'none', '#004A99', RC_W, '#E30613', { ring: true }),
+  'Varaždin Krojači FC': rc('shield', 'split_h', 'none', '#004A99', RC_W, RC_W),
+  'Koprivnica Farmaceuti': rc('shield', 'checker', 'none', '#7A1C3A', RC_W, '#7A1C3A'),
+  'Turopolje Crveno-Plavi': rc('shield', 'split_v', 'none', '#E30613', '#004A99', RC_W),
+  'Pula Zeleno-Žuti': rc('round', 'split_v', 'none', '#00853E', '#FACC15', RC_W, { ring: true }),
+  'Rudeš Plavo-Bijeli': rc('shield', 'stripes_v', 'none', '#004A99', RC_W, RC_W),
+
+  // ===== NORVEÇ =====
+  'Bodø Yellow Storm': rc('shield', 'solid', 'none', '#FFDD00', RC_K, RC_K, { ring: true }),
+  'Stavanger Vikings FC': rc('shield', 'solid', 'none', '#004B93', RC_W, RC_W, { band: RC_W }),
+  'Lillestrøm Canaries FC': rc('round', 'solid', 'none', '#FFDD00', RC_K, RC_K, { ring: true }),
+  'Trondheim Trolls FC': rc('round', 'solid', 'none', RC_W, RC_K, RC_K, { ring: true }),
+  'Molde Blue Waves': rc('shield', 'solid', 'wave', '#004B93', RC_W, RC_W, { ec: RC_W }),
+  'Tromsø Polar Reds': rc('shield', 'split_v', 'none', '#E30613', RC_W, RC_W),
+  'Bergen Red Lions': rc('round', 'solid', 'none', '#E30613', RC_W, RC_W, { ring: true }),
+  'Oslo Vålerenga Blues': rc('shield', 'solid', 'none', '#002D72', '#E30613', RC_W, { band: '#E30613' }),
+  'Sarpsborg 08 United': rc('round', 'solid', 'none', '#004B93', RC_W, RC_W, { ring: true }),
+  'Oslo KFUM Reds': rc('shield', 'solid', 'none', '#E30613', RC_W, RC_W, { ring: true }),
+  'Hamar Green Lions': rc('shield', 'solid', 'none', '#00853E', RC_W, RC_W, { ring: true }),
+  'Fredrikstad Royals FC': rc('shield', 'solid', 'none', RC_W, '#E30613', '#E30613', { band: '#E30613', top: 'crown' }),
+  'Sandefjord Mariners': rc('round', 'solid', 'anchor', '#004B93', RC_W, RC_W, { ring: true, ec: RC_W }),
+  'Kristiansund Owls': rc('shield', 'solid', 'none', '#004B93', RC_W, RC_W, { ring: true }),
+  'Aalesund Sun-Blues': rc('shield', 'split_h', 'none', '#FACC15', '#004B93', RC_W),
+  'Kristiansand Start FC': rc('round', 'solid', 'none', '#FACC15', RC_K, RC_K, { ring: true }),
+
+  // ===== DANİMARKA =====
+  'Copenhagen Lions FC': rc('round', 'solid', 'none', RC_W, '#004A99', '#004A99', { ring: true, top: 'crown' }),
+  'Midtjylland Wolves FC': rc('shield', 'split_v', 'none', RC_K, '#E30613', RC_W),
+  'Brøndby Yellow-Blues': rc('round', 'solid', 'none', '#FACC15', '#004B93', '#004B93', { ring: true }),
+  'Aarhus White Lions': rc('shield', 'solid', 'none', RC_W, '#004B93', '#004B93', { band: '#004B93' }),
+  'Nordsjælland Tigers': rc('round', 'split_v', 'none', '#E30613', '#FACC15', RC_K, { ring: true }),
+  'Viborg Green Army': rc('shield', 'solid', 'none', '#00853E', RC_W, RC_W, { ring: true }),
+  'Randers Horses FC': rc('shield', 'solid', 'none', '#004B93', RC_W, RC_W, { band: RC_W }),
+  'Silkeborg Lake Reds': rc('round', 'solid', 'wave', '#E30613', RC_W, RC_W, { ring: true, ec: RC_W }),
+  'Odense Strikers FC': rc('shield', 'stripes_v', 'none', '#004B93', RC_W, RC_W),
+  'Haderslev Sky-Blues': rc('round', 'solid', 'none', '#7AB4E0', RC_W, RC_W, { ring: true }),
+  'Lyngby Royal Blues': rc('shield', 'solid', 'none', '#004B93', RC_W, RC_W, { top: 'crown' }),
+  'Horsens Yellows FC': rc('shield', 'split_h', 'none', '#FACC15', RC_K, RC_K),
+
+  // ===== AVUSTURYA =====
+  'Salzburg Alps FC': rc('round', 'solid', 'bull', RC_W, '#E30613', '#001F47', { ring: true, ec: '#E30613' }),
+  'Graz Blackies SC': rc('round', 'split_v', 'none', RC_K, RC_W, RC_W, { ring: true }),
+  'Vienna Rapidia SC': rc('round', 'split_h', 'none', '#00853E', RC_W, RC_W, { ring: true }),
+  'Vienna Austriana FC': rc('round', 'solid', 'none', '#5E278A', RC_W, RC_W, { ring: true, top: 'star' }),
+  'Linz Athletes FC': rc('shield', 'split_v', 'none', RC_K, RC_W, RC_K),
+  'Wolfsberg Wolves SC': rc('shield', 'solid', 'none', RC_K, RC_W, RC_W, { band: RC_W }),
+  'Hartberg Eagles FC': rc('shield', 'solid', 'eagle', '#004B93', RC_W, RC_W, { ec: RC_W }),
+  'Wattens Tyrolians': rc('shield', 'split_h', 'none', '#00853E', RC_W, RC_W),
+  'Linz Danube SC': rc('round', 'split_h', 'wave', '#004B93', RC_W, RC_W, { ring: true, ec: RC_W }),
+  'Graz Devils SC': rc('shield', 'solid', 'none', '#E30613', RC_W, RC_W, { ring: true }),
+  'Mödling Admirals': rc('shield', 'solid', 'anchor', RC_K, RC_W, RC_W, { ec: RC_W }),
+  'Lustenau Rhine SC': rc('round', 'solid', 'none', '#00853E', RC_W, RC_W, { ring: true }),
+
+  // ===== İSVEÇ =====
+  'Malmö Diadem FC': rc('shield', 'solid', 'none', '#6CABDD', RC_W, RC_W, { top: 'crown', ring: true }),
+  'Stockholm Gnaget FC': rc('round', 'solid', 'none', RC_K, '#FACC15', '#FACC15', { ring: true, top: 'crown' }),
+  'Djurgården Iron Stoves': rc('shield', 'stripes_v', 'star', '#7AB4E0', '#002D72', '#E30613', { ec: '#FACC15' }),
+  'Hammarby Bajen FC': rc('round', 'split_v', 'none', '#00853E', RC_W, RC_W, { ring: true }),
+  'Gothenburg Angels FC': rc('shield', 'stripes_v', 'none', '#004B93', RC_W, RC_W),
+  'Gothenburg Hacken SC': rc('round', 'solid', 'none', '#FACC15', RC_K, RC_K, { ring: true }),
+  'Borg Elfs FC': rc('shield', 'solid', 'none', '#FACC15', RC_K, RC_K, { band: RC_K }),
+  'Uppsala Siriuns FC': rc('shield', 'split_v', 'star', '#004B93', RC_K, RC_W, { ec: RC_W }),
+  'Norrköping Pekings FC': rc('shield', 'solid', 'none', RC_W, '#004B93', '#004B93', { band: '#004B93' }),
+  'Halmstad Bollklubben': rc('round', 'solid', 'none', '#004B93', RC_W, RC_W, { ring: true }),
+  'Mjällby Islanders FC': rc('shield', 'split_h', 'none', '#FACC15', RC_K, RC_K),
+  'Västerås VSK FC': rc('round', 'split_v', 'none', '#00853E', RC_K, RC_W, { ring: true }),
+  'Örgryte Society FC': rc('shield', 'split_v', 'none', '#E30613', '#004B93', RC_W),
+  'Helsingborg Sound FC': rc('shield', 'split_h', 'none', '#E30613', '#004B93', RC_W),
+  'Landskrona Sound FC': rc('shield', 'solid', 'none', '#004B93', RC_W, RC_W, { band: RC_W }),
+  'Sundsvall Giffarna': rc('round', 'split_v', 'none', '#004B93', RC_W, RC_W, { ring: true }),
+
+  // ===== RUSYA =====
+  'St. Petersburg Zenitians': rc('round', 'solid', 'none', '#009FE3', RC_W, '#003C82', { ring: true }),
+  'Moskva Dynamo Icons': rc('round', 'solid', 'none', '#004B93', RC_W, RC_W, { ring: true }),
+  'Moskva Myaso SC': rc('diamond', 'split_h', 'none', '#E30613', RC_W, RC_W, { ring: true }),
+  'Krasnodar Bulls FC': rc('round', 'split_h', 'bull', RC_K, '#00853E', RC_W, { ring: true, ec: RC_W }),
+  'Moskva Konniki SC': rc('shield', 'split_v', 'star', '#E30613', '#004B93', RC_W, { ec: RC_W }),
+  'Kazan Ruby Stones': rc('diamond', 'solid', 'none', '#8B1E41', '#00853E', '#00853E', { ring: true }),
+  'Kaliningrad Baltics SC': rc('shield', 'solid', 'anchor', '#004B93', RC_W, RC_W, { ec: RC_W }),
+  'Rostov Selmash Don': rc('round', 'split_h', 'none', '#FACC15', '#004B93', RC_W, { ring: true }),
+  'Samara Krylya FC': rc('shield', 'solid', 'eagle', '#004B93', RC_W, RC_W, { ec: RC_W }),
+  'Orenburg Gasmen FC': rc('round', 'solid', 'none', '#004B93', RC_W, RC_W, { ring: true }),
+  'Moskva Parovozy SC': rc('round', 'solid', 'none', '#E30613', '#00853E', '#00853E', { ring: true }),
+  'Grozny Wolves SC': rc('shield', 'solid', 'none', RC_W, '#00853E', '#00853E', { band: '#00853E' }),
+  'Makhachkala Caspian FC': rc('shield', 'solid', 'wave', '#004B93', RC_W, RC_W, { ec: RC_W }),
+  'Moskva Rodina SC': rc('round', 'solid', 'none', '#00853E', RC_W, RC_W, { ring: true }),
+  'Tolyatti Volga Eagles': rc('shield', 'solid', 'eagle', '#E30613', RC_K, RC_K, { ec: RC_K }),
+  'Voronej Fakel FC': rc('shield', 'split_v', 'none', '#00853E', RC_W, RC_W),
+
+  // ===== UKRAYNA =====
+  'Donetsk Miners FC': rc('ellipse', 'split_h', 'none', '#F36F21', RC_K, RC_W, { ring: true }),
+  'Kyiv Dynamo FC': rc('diamond', 'solid', 'none', RC_W, '#004A99', '#004A99', { ring: true }),
+  'Odesa Sailors FC': rc('shield', 'solid', 'anchor', RC_K, RC_W, RC_W, { ec: RC_W }),
+  'Luhansk Dawn FC': rc('round', 'split_h', 'none', RC_K, RC_W, RC_W, { ring: true }),
+  'Kharkiv Metalist 1925': rc('shield', 'split_v', 'none', '#FACC15', '#004B93', RC_W),
+  'Kryvyi Rih Kryvbas FC': rc('round', 'solid', 'none', '#E30613', RC_W, RC_W, { ring: true }),
+  'Zhytomyr Polissia FC': rc('shield', 'split_v', 'none', '#FACC15', '#00853E', RC_W),
+  'Lviv Carpathians FC': rc('shield', 'split_v', 'none', '#00853E', RC_W, RC_W, { top: 'star' }),
+  'Kyiv Obolon Brewers': rc('round', 'split_h', 'none', '#004B93', RC_W, RC_W, { ring: true }),
+  'Kovalivka Kolos FC': rc('shield', 'split_h', 'none', '#FACC15', '#00853E', '#00853E'),
+  'Cherkasy LNZ FC': rc('round', 'solid', 'none', '#00853E', RC_W, RC_W, { ring: true }),
+  'Rivne Veres FC': rc('shield', 'split_v', 'none', '#00853E', RC_W, RC_W),
+  'Kyiv Leftbank FC': rc('round', 'split_v', 'none', '#FACC15', '#004B93', RC_W, { ring: true }),
+  'Dunaivtsi Epitsentr SC': rc('shield', 'solid', 'none', '#F37021', RC_W, RC_W, { band: RC_W }),
+  'Kudrivka Villagers FC': rc('shield', 'split_h', 'none', '#00853E', RC_W, RC_W),
+  'Chernivtsi Bukovyna SC': rc('round', 'split_v', 'none', RC_K, '#FACC15', '#FACC15', { ring: true }),
+
+  // ===== POLONYA =====
+  'Poznań Railwaymen SC': rc('round', 'solid', 'none', '#004B93', RC_W, RC_W, { ring: true }),
+  'Zabrze Coalminers SC': rc('round', 'tri_v', 'none', RC_W, '#004B93', '#E30613', { ring: true }),
+  'Warsaw Legionaries FC': rc('shield', 'tri_h', 'none', RC_W, '#00853E', RC_K),
+  'Gliwice Piastunki SC': rc('shield', 'split_v', 'none', '#004B93', '#E30613', RC_W),
+  'Szczecin Portowcy FC': rc('shield', 'split_v', 'anchor', '#004B93', '#8B1E41', RC_G, { ec: RC_G }),
+  'Kraków White Stars FC': rc('round', 'solid', 'star', RC_W, '#E30613', '#E30613', { ring: true, ec: '#E30613' }),
+  'Lubin Miedziowi SC': rc('shield', 'tri_v', 'none', '#F37021', RC_W, '#00853E'),
+  'Katowice Gieksa SC': rc('round', 'tri_v', 'none', '#FACC15', '#00853E', RC_K, { ring: true }),
+  'Białystok Jaga FC': rc('shield', 'split_v', 'none', '#FACC15', '#E30613', RC_W),
+  'Lublin Motorowcy FC': rc('round', 'split_h', 'none', '#FACC15', '#004B93', RC_W, { ring: true }),
+  'Kielce Scyzory SC': rc('shield', 'split_v', 'none', '#FACC15', '#E30613', RC_W),
+  'Łódź Widzewiacy FC': rc('round', 'solid', 'none', '#E30613', RC_W, RC_W, { ring: true }),
+  'Kraków Pasy SC': rc('shield', 'stripes_v', 'none', '#E30613', RC_W, '#004B93', { ring: true }),
+  'Częstochowa Steelmen FC': rc('round', 'split_v', 'none', '#E30613', '#004B93', RC_W, { ring: true }),
+  'Płock Nafciarze SC': rc('shield', 'tri_h', 'none', '#004B93', RC_W, '#FACC15'),
+  'Radom Warchoły FC': rc('shield', 'split_v', 'none', '#00853E', RC_W, '#E30613'),
+  'Wrocław Trójkolorowi SC': rc('shield', 'tri_v', 'none', '#00853E', RC_W, '#E30613'),
+  'Kraków Wieczystemi FC': rc('shield', 'solid', 'none', '#FACC15', '#E30613', '#E30613', { band: '#E30613' }),
+
+  // ===== YUNANİSTAN =====
+  'Panathinaikos Trifilli FC': rc('round', 'solid', 'clover', '#007A3D', RC_W, RC_W, { ring: true, ec: RC_W }),
+  'Olympiacos Thrylos FC': rc('round', 'solid', 'none', '#D91E2A', RC_W, RC_W, { ring: true, top: 'crown' }),
+  'AEK Enosi FC': rc('shield', 'solid', 'eagle', '#FACC15', RC_K, RC_K, { ec: RC_K }),
+  'PAOK Dikefalos FC': rc('shield', 'stripes_v', 'eagle', RC_K, RC_W, RC_K, { band: RC_W, ec: RC_K }),
+  'Aris God FC': rc('round', 'solid', 'none', '#FACC15', RC_K, RC_K, { ring: true }),
+  'OFI Omilos FC': rc('shield', 'split_v', 'none', RC_K, RC_W, RC_W),
+  'Kifisia Northern FC': rc('round', 'split_v', 'none', '#004B93', RC_W, RC_W, { ring: true }),
+  'Iraklis Gireos FC': rc('shield', 'split_v', 'none', RC_W, '#004B93', '#004B93'),
+  'Kalamata Mavri Thyella FC': rc('shield', 'solid', 'none', RC_K, RC_W, RC_W, { band: RC_W }),
+  'Panetolikos Titormos FC': rc('shield', 'split_v', 'none', '#FACC15', '#004B93', RC_W),
+  'Asteras Arkades FC': rc('round', 'solid', 'star', '#FACC15', RC_K, RC_K, { ring: true, ec: RC_K }),
+  'Atromitos Shepherd FC': rc('shield', 'split_v', 'none', '#004B93', RC_W, RC_W),
+  'Levadiakos Parnassos FC': rc('shield', 'split_h', 'none', '#00853E', RC_W, RC_W),
+  'Volos Magnesia FC': rc('round', 'split_v', 'none', '#E30613', '#004B93', RC_W, { ring: true }),
+
+  // ===== SIRBİSTAN =====
+  'Red Star Delije FC': rc('shield', 'stripes_v', 'star', '#E30613', RC_W, RC_G, { band: RC_W, ec: RC_G }),
+  'Partizan Grobari FC': rc('shield', 'stripes_v', 'none', RC_K, RC_W, RC_G, { top: 'star' }),
+  'Vojvodina Lale FC': rc('shield', 'split_v', 'none', '#E30613', RC_W, '#004B93'),
+  'Čukarički Brđani SC': rc('shield', 'split_h', 'none', RC_K, RC_W, RC_W),
+  'Radnički Đavoli FC': rc('round', 'solid', 'none', '#E30613', RC_W, RC_W, { ring: true }),
+  'OFK Romantičari FC': rc('shield', 'split_v', 'none', '#004B93', RC_W, RC_W),
+  'Novi Pazar Plavi FC': rc('round', 'solid', 'none', '#004B93', RC_W, RC_W, { ring: true }),
+  'Mladost Plavi SC': rc('shield', 'solid', 'none', '#004B93', RC_W, RC_W, { band: RC_W }),
+  'Radnički Real FC': rc('shield', 'split_v', 'none', '#E30613', RC_W, RC_W),
+  'Železničar Railwaymen SC': rc('round', 'split_h', 'none', '#004B93', RC_W, RC_W, { ring: true }),
+  'IMT Traktoristi FC': rc('shield', 'solid', 'none', '#004B93', RC_W, RC_W, { ring: true }),
+  'Radnik Radnici SC': rc('shield', 'split_v', 'none', '#E30613', RC_K, RC_W),
+  'Mačva Provincijalci FC': rc('round', 'split_v', 'none', '#00853E', RC_W, RC_W, { ring: true }),
+  'Zemun Taurunum FC': rc('shield', 'split_h', 'none', '#E30613', '#004B93', RC_W),
+
+  // ===== ÇEKYA =====
+  'Slavia Sešívaní': rc('round', 'solid', 'star', RC_W, '#E30613', '#E30613', { ring: true, ec: '#E30613' }),
+  'Sparta Rudí': rc('shield', 'solid', 'none', '#8E1F2F', '#FACC15', '#1E3A8A', { band: '#FACC15', ring: true }),
+  'Viktoria Plzeňáci': rc('shield', 'split_v', 'none', '#E30613', '#004B93', RC_W),
+  'Baník Chachar': rc('shield', 'solid', 'none', '#004B93', RC_W, RC_W, { band: RC_W }),
+  'Bohemians Klokani': rc('round', 'solid', 'none', '#00853E', RC_W, RC_W, { ring: true }),
+  'Slovan Modrobílí': rc('shield', 'split_v', 'none', '#004B93', RC_W, RC_W),
+  'Sigma Hanáci': rc('round', 'split_h', 'none', '#004B93', RC_W, RC_W, { ring: true }),
+  'Jablonec Stromovci': rc('shield', 'split_h', 'none', '#00853E', RC_K, RC_W),
+  'Teplice Skláři': rc('shield', 'split_v', 'none', '#FACC15', '#004B93', RC_W),
+  'Slovácko Modrobílí': rc('round', 'split_v', 'none', '#004B93', RC_W, RC_W, { ring: true }),
+  'Hradec Votroci': rc('shield', 'split_v', 'none', RC_K, '#FACC15', RC_W),
+  'Mladá Boleslav Bruslaři': rc('round', 'solid', 'none', '#004B93', RC_W, RC_W, { ring: true }),
+  'Pardubice Perníkáři': rc('shield', 'split_h', 'none', RC_W, '#E30613', '#E30613'),
+  'Zlín Ševci': rc('shield', 'split_v', 'none', '#FACC15', '#004B93', RC_W),
+  'Zbrojovka Brněnští': rc('round', 'tri_v', 'none', '#E30613', RC_W, '#004B93', { ring: true }),
+  'Artis Morava': rc('shield', 'solid', 'none', '#004B93', RC_W, RC_W, { ring: true }),
+
+  // ===== ROMANYA =====
+  'FCSB Roș-Albaștri FC': rc('shield', 'split_v', 'none', '#0038A8', '#CE1126', '#FCD116', { top: 'star' }),
+  'Dinamo Câinii FC': rc('round', 'solid', 'none', '#E30613', RC_W, RC_W, { ring: true }),
+  'Rapid Giuleșteni SC': rc('round', 'split_v', 'none', '#8B1E41', RC_W, RC_W, { ring: true }),
+  'Universitatea Știința FC': rc('shield', 'solid', 'none', '#7AB4E0', RC_W, RC_W, { ring: true }),
+  'CFR Feroviarii SC': rc('round', 'split_h', 'none', '#8B1E41', RC_W, RC_W, { ring: true }),
+  'Cluj Șepcile Roșii FC': rc('shield', 'split_v', 'none', RC_K, RC_W, RC_W),
+  'Farul Marinarii FC': rc('round', 'solid', 'anchor', '#004B93', RC_W, RC_W, { ring: true, ec: RC_W }),
+  'Petrolul Lupii SC': rc('shield', 'split_v', 'none', '#FACC15', '#004B93', RC_W),
+  'UTA Bătrâna Doamnă FC': rc('shield', 'solid', 'none', '#E30613', RC_W, RC_W, { band: RC_W }),
+  'Oțelul Oțelarii SC': rc('round', 'split_v', 'none', '#7A1C3A', RC_W, RC_W, { ring: true }),
+  'Botoșani Nordiștii FC': rc('shield', 'split_v', 'none', '#E30613', RC_W, RC_W),
+  'Argeș Alb-Violeții SC': rc('shield', 'split_v', 'none', RC_W, '#5E278A', '#5E278A'),
+  'Corvinul Corbii FC': rc('shield', 'split_v', 'eagle', '#004B93', RC_W, RC_W, { ec: RC_K }),
+  'Sepsi Secuii SC': rc('round', 'solid', 'none', '#E30613', RC_W, RC_W, { ring: true }),
+  'Voluntari Ilfovenii FC': rc('shield', 'split_h', 'none', '#FACC15', '#004B93', RC_W),
+  'Csíkszereda Ciucanii FC': rc('shield', 'split_v', 'none', '#E30613', RC_W, '#00853E'),
 };
 
+// Alt lig "yer tutucu" takım adlarında geçen Türkçe renk kelimelerinden otomatik arma üretimi (ör. 'Huesca Bordo Mavi')
 const RC_COLOR_WORDS: Record<string, string> = {
   'kırmızı': '#E30613', 'beyaz': '#FFFFFF', 'siyah': '#141416', 'mavi': '#005CA9', 'lacivert': '#002D72',
   'sarı': '#FACC15', 'yeşil': '#00853E', 'turuncu': '#F37021', 'mor': '#5E278A', 'bordo': '#8B1E41',
@@ -4459,28 +4281,6 @@ function RealCrestEmblemView({ kind, size, color, bg }: { kind: RealCrestEmblem 
         <View style={{ flex: 1, width: '82%', backgroundColor: color, alignItems: 'center', justifyContent: 'flex-end' }}>
           <View style={{ width: Math.max(2, Math.round(tw * 0.26)), height: Math.max(3, Math.round(e * 0.32)), backgroundColor: bg, borderTopLeftRadius: 9, borderTopRightRadius: 9 }} />
         </View>
-      </View>
-    );
-  }
-  if (kind === 'twin_towers') {
-    const singleW = Math.max(4, Math.round(e * 0.38));
-    const merlon = Math.max(1.2, Math.round(singleW * 0.24));
-    const renderMinaret = (keyIdx: number) => (
-      <View key={keyIdx} style={{ width: singleW, height: e, alignItems: 'center' }}>
-        <View style={{ width: 0, height: 0, borderLeftWidth: singleW * 0.38, borderRightWidth: singleW * 0.38, borderBottomWidth: Math.max(2.5, Math.round(e * 0.22)), borderLeftColor: 'transparent', borderRightColor: 'transparent', borderBottomColor: color }} />
-        <View style={{ width: '90%', height: Math.max(1.5, Math.round(e * 0.14)), flexDirection: 'row', justifyContent: 'space-between', marginTop: 0.5 }}>
-          <View style={{ width: merlon, backgroundColor: color }} />
-          <View style={{ width: merlon, backgroundColor: color }} />
-        </View>
-        <View style={{ flex: 1, width: '76%', backgroundColor: color, alignItems: 'center', justifyContent: 'flex-end' }}>
-          <View style={{ width: Math.max(1.5, Math.round(singleW * 0.32)), height: Math.max(2, Math.round(e * 0.28)), backgroundColor: bg, borderTopLeftRadius: 6, borderTopRightRadius: 6 }} />
-        </View>
-      </View>
-    );
-    return (
-      <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', gap: Math.max(3, Math.round(e * 0.22)) }}>
-        {renderMinaret(0)}
-        {renderMinaret(1)}
       </View>
     );
   }
@@ -4601,6 +4401,7 @@ function RealClubCrest({ spec, code, w, h }: { spec: RealCrestSpec; code: string
 
   const borderW = spec.ring ? Math.max(3, Math.round(bw * 0.1)) : 2;
   const fill = { position: 'absolute' as const, top: 0, left: 0, right: 0, bottom: 0 };
+  const busyField = field !== 'solid';
 
   const renderField = () => {
     if (field === 'stripes_v' || field === 'hoops') {
@@ -4654,7 +4455,7 @@ function RealClubCrest({ spec, code, w, h }: { spec: RealCrestSpec; code: string
     if (field === 'band_mid') {
       return (
         <View style={[fill, { justifyContent: 'center' }]}>
-          <View style={{ height: Math.max(6, Math.round(bh * 0.34)), backgroundColor: s, justifyContent: 'center' }}>
+          <View style={{ height: Math.max(6, Math.round(bh * 0.3)), backgroundColor: s, justifyContent: 'center' }}>
             {t.toUpperCase() !== s.toUpperCase() && t.toUpperCase() !== p.toUpperCase() && (
               <View style={{ height: Math.max(1.5, Math.round(bh * 0.06)), backgroundColor: t }} />
             )}
@@ -4665,7 +4466,7 @@ function RealClubCrest({ spec, code, w, h }: { spec: RealCrestSpec; code: string
     if (field === 'center_stripe') {
       return (
         <View style={[fill, { alignItems: 'center' }]}>
-          <View style={{ width: Math.max(6, Math.round(bw * 0.34)), height: '100%', backgroundColor: s }} />
+          <View style={{ width: Math.max(5, Math.round(bw * 0.3)), height: '100%', backgroundColor: s }} />
         </View>
       );
     }
@@ -4691,64 +4492,40 @@ function RealClubCrest({ spec, code, w, h }: { spec: RealCrestSpec; code: string
     return null;
   };
 
+  // Figür ve yazı boyutları
   const bandH = spec.band ? Math.max(8, Math.round(bh * (shape === 'round' ? 0.32 : 0.3))) : 0;
   const hasEmblem = emblem !== 'none';
   const emSize = Math.round(Math.min(bw, bh) * (hasEmblem && !spec.band ? 0.34 : 0.3));
   const topSize = Math.max(6, Math.round(Math.min(bw, bh) * 0.24));
-  const baseFont = code.length >= 4 ? Math.max(7, Math.round(w * 0.175)) : Math.max(8, Math.round(w * 0.215));
-  const codeFont = hasEmblem ? Math.max(6.5, Math.round(baseFont * 0.85)) : baseFont;
+  const baseFont = code.length >= 4 ? Math.max(6.5, Math.round(w * 0.16)) : Math.max(7.5, Math.round(w * 0.2));
+  const codeFont = hasEmblem ? Math.max(6, Math.round(baseFont * 0.82)) : baseFont;
 
   const mainBg = p;
   const emblemColor = spec.ec || rcContrast(mainBg, [t, s, '#FFFFFF']);
   const topColor = spec.band ? rcContrast(spec.band, [p, t, s]) : spec.ec || rcContrast(mainBg, [t, s]);
 
   const codeInBand = !!spec.band && top === 'none';
-  const plainCodeColor = spec.cc || rcContrast(p, [t, s, '#FFFFFF']);
-  const shadowClr = rcIsLight(plainCodeColor) ? 'rgba(11, 17, 32, 0.92)' : 'rgba(255, 255, 255, 0.88)';
+  const usePill = !codeInBand && (busyField || spec.band !== undefined);
+  const plainCodeColor = rcContrast(p, [t, s, '#FFFFFF']);
 
   const codeEl = (onBand: boolean) => {
-    if (spec.bjkTri) {
-      const bjkLetters = (code || 'BJK').slice(0, 3).split('');
-      return (
-        <View style={{ flexDirection: 'row', width: '100%', alignItems: 'center', justifyContent: 'center' }}>
-          <View style={{ flex: 1 }} />
-          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-            <Text style={{ color: '#141416', fontSize: Math.max(8, Math.round(w * 0.21)), fontWeight: '900' }}>
-              {bjkLetters[0] || 'B'}
-            </Text>
-          </View>
-          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-            <Text style={{ color: '#FFFFFF', fontSize: Math.max(8, Math.round(w * 0.21)), fontWeight: '900' }}>
-              {bjkLetters[1] || 'J'}
-            </Text>
-          </View>
-          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-            <Text style={{ color: '#141416', fontSize: Math.max(8, Math.round(w * 0.21)), fontWeight: '900' }}>
-              {bjkLetters[2] || 'K'}
-            </Text>
-          </View>
-          <View style={{ flex: 1 }} />
-        </View>
-      );
-    }
-
     if (onBand && spec.band) {
-      const bandTxtColor = rcContrast(spec.band, [p, t, s, '#FFFFFF']);
       return (
-        <Text
-          numberOfLines={1}
-          style={{
-            color: bandTxtColor,
-            fontSize: Math.max(6.5, Math.round(codeFont * 0.94)),
-            fontWeight: '900',
-            letterSpacing: 0.4,
-          }}
-        >
+        <Text numberOfLines={1} style={{ color: rcContrast(spec.band, [p, t, s]), fontSize: Math.max(6, Math.round(codeFont * 0.92)), fontWeight: '900', letterSpacing: 0.4 }}>
           {code}
         </Text>
       );
     }
-
+    if (usePill) {
+      const lightPill = rcIsLight(p) && rcIsLight(s);
+      return (
+        <View style={{ backgroundColor: lightPill ? 'rgba(255,255,255,0.88)' : 'rgba(11,17,32,0.78)', borderWidth: 1, borderColor: t, borderRadius: 4, paddingHorizontal: 3, paddingVertical: 0.5, marginTop: hasEmblem ? 1 : 0 }}>
+          <Text numberOfLines={1} style={{ color: lightPill ? '#0B1120' : '#FFFFFF', fontSize: codeFont, fontWeight: '900', letterSpacing: 0.3 }}>
+            {code}
+          </Text>
+        </View>
+      );
+    }
     return (
       <Text
         numberOfLines={1}
@@ -4756,11 +4533,11 @@ function RealClubCrest({ spec, code, w, h }: { spec: RealCrestSpec; code: string
           color: plainCodeColor,
           fontSize: codeFont,
           fontWeight: '900',
-          letterSpacing: 0.45,
+          letterSpacing: 0.4,
           marginTop: hasEmblem ? 1 : 0,
-          textShadowColor: shadowClr,
+          textShadowColor: rcIsLight(plainCodeColor) ? 'rgba(11,17,32,0.55)' : 'rgba(255,255,255,0.35)',
           textShadowOffset: { width: 0, height: 1 },
-          textShadowRadius: 2.2,
+          textShadowRadius: 1.2,
         }}
       >
         {code}
@@ -4790,12 +4567,6 @@ function RealClubCrest({ spec, code, w, h }: { spec: RealCrestSpec; code: string
         }}
       >
         {renderField()}
-        {spec.bottomSplit && (
-          <View style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: '48%', flexDirection: 'row' }}>
-            <View style={{ flex: 1, backgroundColor: spec.bottomSplit[0] }} />
-            <View style={{ flex: 1, backgroundColor: spec.bottomSplit[1] }} />
-          </View>
-        )}
         {spec.band && (
           <View style={{ position: 'absolute', top: 0, left: 0, right: 0, height: bandH, backgroundColor: spec.band, alignItems: 'center', justifyContent: 'center' }}>
             {!isDiamond && (codeInBand ? codeEl(true) : <RealCrestEmblemView kind={top} size={topSize} color={topColor} bg={spec.band} />)}
@@ -4805,8 +4576,8 @@ function RealClubCrest({ spec, code, w, h }: { spec: RealCrestSpec; code: string
           style={{
             ...fill,
             alignItems: 'center',
-            justifyContent: spec.bottomSplit ? 'flex-start' : 'center',
-            paddingTop: spec.bottomSplit ? (spec.band ? bandH + 2 : 3) : (spec.band && !isDiamond ? bandH : 0),
+            justifyContent: 'center',
+            paddingTop: spec.band && !isDiamond ? bandH : 0,
             transform: isDiamond ? [{ rotate: '-45deg' }] : undefined,
           }}
         >
@@ -4822,6 +4593,7 @@ function RealClubCrest({ spec, code, w, h }: { spec: RealCrestSpec; code: string
     </View>
   );
 }
+
 function getTeamTheme(teamName: string, leagueId?: string): CrestTheme {
   const realCrest = getRealClubCrest(teamName);
   if (realCrest) return { primary: realCrest.p, secondary: realCrest.s, trim: realCrest.t, styleId: 'c64_real_club_crest' };
@@ -4878,14 +4650,16 @@ function getTeamShortCode(teamName: string): string {
 function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?: number; leagueId?: string }) {
   const theme = getTeamTheme(teamName, leagueId);
   const code = getTeamShortCode(teamName);
-  const w = Math.max(36, Math.round(size * 1.18));
-  const h = Math.round(w * 1.14);
+  const w = Math.max(32, Math.round(size * 1.12));
+  const h = Math.round(w * 1.12);
 
+  // DİĞER LİGLER — Gerçek kulüp renk & arma formuna uyarlanmış özel logolar
   if (theme.styleId === 'c64_real_club_crest') {
     const realSpec = getRealClubCrest(teamName);
     if (realSpec) return <RealClubCrest spec={realSpec} code={code} w={w} h={h} />;
   }
 
+  // 1. BLUE MANCHESTER (MCI)
   if (theme.styleId === 'c31_mci_crest') {
     const d = w;
     const ringInset = Math.max(2, Math.round(d * 0.055));
@@ -4896,14 +4670,87 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
 
     return (
       <View style={{ width: Math.round(w * 1.15), height: h, alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-        <View style={{ width: d, height: d, borderRadius: Math.round(d * 0.5), backgroundColor: '#6CABDD', borderWidth: 1.5, borderColor: '#1C2C5B', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', shadowColor: '#000000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.4, shadowRadius: 3, elevation: 3 }}>
-          <View style={{ position: 'absolute', top: ringInset, bottom: ringInset, left: ringInset, right: ringInset, borderRadius: Math.round(d * 0.5), borderWidth: ringBorder, borderColor: '#FFFFFF' }} />
-          <View style={{ width: shieldW, height: shieldH, borderTopLeftRadius: Math.max(3, Math.round(shieldW * 0.14)), borderTopRightRadius: Math.max(3, Math.round(shieldW * 0.14)), borderBottomLeftRadius: Math.round(shieldW * 0.52), borderBottomRightRadius: Math.round(shieldW * 0.52), borderWidth: 1.5, borderColor: '#FFFFFF', overflow: 'hidden', backgroundColor: '#1C2C5B' }}>
-            <View style={{ height: topBandH, width: '100%', backgroundColor: '#F6C915', borderBottomWidth: 1, borderBottomColor: '#1C2C5B', alignItems: 'center', justifyContent: 'center' }}>
-              <Text numberOfLines={1} style={{ color: '#FFFFFF', fontSize: Math.max(8, Math.round(d * 0.17)), fontWeight: '900', letterSpacing: 0.4, textShadowColor: 'rgba(11, 17, 32, 0.75)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2 }}>{code}</Text>
+        <View
+          style={{
+            width: d,
+            height: d,
+            borderRadius: Math.round(d * 0.5),
+            backgroundColor: '#6CABDD',
+            borderWidth: 1.5,
+            borderColor: '#1C2C5B',
+            alignItems: 'center',
+            justifyContent: 'center',
+            overflow: 'hidden',
+            shadowColor: '#000000',
+            shadowOffset: { width: 0, height: 2 },
+            shadowOpacity: 0.4,
+            shadowRadius: 3,
+            elevation: 3,
+          }}
+        >
+          <View
+            style={{
+              position: 'absolute',
+              top: ringInset,
+              bottom: ringInset,
+              left: ringInset,
+              right: ringInset,
+              borderRadius: Math.round(d * 0.5),
+              borderWidth: ringBorder,
+              borderColor: '#FFFFFF',
+            }}
+          />
+
+          <View
+            style={{
+              width: shieldW,
+              height: shieldH,
+              borderTopLeftRadius: Math.max(3, Math.round(shieldW * 0.14)),
+              borderTopRightRadius: Math.max(3, Math.round(shieldW * 0.14)),
+              borderBottomLeftRadius: Math.round(shieldW * 0.52),
+              borderBottomRightRadius: Math.round(shieldW * 0.52),
+              borderWidth: 1.5,
+              borderColor: '#FFFFFF',
+              overflow: 'hidden',
+              backgroundColor: '#1C2C5B',
+            }}
+          >
+            <View
+              style={{
+                height: topBandH,
+                width: '100%',
+                backgroundColor: '#F6C915',
+                borderBottomWidth: 1,
+                borderBottomColor: '#1C2C5B',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Text
+                numberOfLines={1}
+                style={{
+                  color: '#FFFFFF',
+                  fontSize: Math.max(8, Math.round(d * 0.17)),
+                  fontWeight: '900',
+                  letterSpacing: 0.4,
+                  textShadowColor: 'rgba(11, 17, 32, 0.75)',
+                  textShadowOffset: { width: 0, height: 1 },
+                  textShadowRadius: 2,
+                }}
+              >
+                {code}
+              </Text>
             </View>
+
             <View style={{ flex: 1, overflow: 'hidden', backgroundColor: '#1C2C5B', alignItems: 'center', justifyContent: 'center' }}>
-              <View style={{ width: shieldW * 2.1, height: shieldH * 1.7, flexDirection: 'row', transform: [{ rotate: '-32deg' }] }}>
+              <View
+                style={{
+                  width: shieldW * 2.1,
+                  height: shieldH * 1.7,
+                  flexDirection: 'row',
+                  transform: [{ rotate: '-32deg' }],
+                }}
+              >
                 <View style={{ flex: 1, backgroundColor: '#6CABDD' }} />
                 <View style={{ flex: 1, backgroundColor: '#1C2C5B' }} />
                 <View style={{ flex: 1, backgroundColor: '#6CABDD' }} />
@@ -4918,21 +4765,88 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
     );
   }
 
+  // 2. NORTH LONDON GUNNERS (ARS) — Dış çerçeve altın, sağda ve solda daha ince lacivert çizgi, orta kısım kırmızı, altın ARS kırmızı alanın üst kısmına doğru, tam ortada altın top
   if (theme.styleId === 'c32_ars_crest') {
     const goldBorder = Math.max(2.5, Math.round(w * 0.075));
     const navySideW = Math.max(3, Math.round(w * 0.095));
     const ballSz = Math.max(9, Math.round(w * 0.25));
-    const outerRadius = { borderTopLeftRadius: Math.round(w * 0.16), borderTopRightRadius: Math.round(w * 0.16), borderBottomLeftRadius: Math.round(w * 0.54), borderBottomRightRadius: Math.round(w * 0.54) };
-    const innerRadius = { borderTopLeftRadius: Math.max(2, Math.round(w * 0.11)), borderTopRightRadius: Math.max(2, Math.round(w * 0.11)), borderBottomLeftRadius: Math.round(w * 0.48), borderBottomRightRadius: Math.round(w * 0.48) };
+    const outerRadius = {
+      borderTopLeftRadius: Math.round(w * 0.16),
+      borderTopRightRadius: Math.round(w * 0.16),
+      borderBottomLeftRadius: Math.round(w * 0.54),
+      borderBottomRightRadius: Math.round(w * 0.54),
+    };
+    const innerRadius = {
+      borderTopLeftRadius: Math.max(2, Math.round(w * 0.11)),
+      borderTopRightRadius: Math.max(2, Math.round(w * 0.11)),
+      borderBottomLeftRadius: Math.round(w * 0.48),
+      borderBottomRightRadius: Math.round(w * 0.48),
+    };
 
     return (
       <View style={{ width: Math.round(w * 1.15), height: h, alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-        <View style={{ width: w, height: h, ...outerRadius, backgroundColor: '#D4AF37', padding: goldBorder, overflow: 'hidden', shadowColor: '#000000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.4, shadowRadius: 3, elevation: 3 }}>
-          <View style={{ flex: 1, ...innerRadius, flexDirection: 'row', overflow: 'hidden', backgroundColor: '#EF0107' }}>
+        <View
+          style={{
+            width: w,
+            height: h,
+            ...outerRadius,
+            backgroundColor: '#D4AF37',
+            padding: goldBorder,
+            overflow: 'hidden',
+            shadowColor: '#000000',
+            shadowOffset: { width: 0, height: 2 },
+            shadowOpacity: 0.4,
+            shadowRadius: 3,
+            elevation: 3,
+          }}
+        >
+          <View
+            style={{
+              flex: 1,
+              ...innerRadius,
+              flexDirection: 'row',
+              overflow: 'hidden',
+              backgroundColor: '#EF0107',
+            }}
+          >
             <View style={{ width: navySideW, height: '100%', backgroundColor: '#063672' }} />
-            <View style={{ flex: 1, backgroundColor: '#EF0107', alignItems: 'center', justifyContent: 'flex-start', paddingTop: Math.max(2, Math.round(h * 0.06)) }}>
-              <Text numberOfLines={1} style={{ color: '#FACC15', fontSize: Math.max(8, Math.round(w * 0.195)), fontWeight: '900', letterSpacing: 0.4, textShadowColor: 'rgba(11, 17, 32, 0.75)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 1.5 }}>{code}</Text>
-              <View style={{ position: 'absolute', top: Math.round(h * 0.44), width: ballSz, height: ballSz, borderRadius: Math.round(ballSz * 0.5), backgroundColor: '#FACC15', borderWidth: 1.3, borderColor: '#063672', alignItems: 'center', justifyContent: 'center' }}>
+            <View
+              style={{
+                flex: 1,
+                backgroundColor: '#EF0107',
+                alignItems: 'center',
+                justifyContent: 'flex-start',
+                paddingTop: Math.max(2, Math.round(h * 0.06)),
+              }}
+            >
+              <Text
+                numberOfLines={1}
+                style={{
+                  color: '#FACC15',
+                  fontSize: Math.max(8, Math.round(w * 0.195)),
+                  fontWeight: '900',
+                  letterSpacing: 0.4,
+                  textShadowColor: 'rgba(11, 17, 32, 0.75)',
+                  textShadowOffset: { width: 0, height: 1 },
+                  textShadowRadius: 1.5,
+                }}
+              >
+                {code}
+              </Text>
+              <View
+                style={{
+                  position: 'absolute',
+                  top: Math.round(h * 0.44),
+                  width: ballSz,
+                  height: ballSz,
+                  borderRadius: Math.round(ballSz * 0.5),
+                  backgroundColor: '#FACC15',
+                  borderWidth: 1.3,
+                  borderColor: '#063672',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
                 <View style={{ width: Math.max(3, Math.round(ballSz * 0.36)), height: Math.max(3, Math.round(ballSz * 0.36)), borderRadius: 999, backgroundColor: '#063672' }} />
               </View>
             </View>
@@ -4943,26 +4857,75 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
     );
   }
 
+  // BLACK & WHITE CASTLE (NEW) — Dışı altın çerçeveli, 5 parçalı siyah-beyaz-siyah-beyaz-siyah, 1/3 kısımda beyaz=N, siyah=E, beyaz=W (mavi)
   if (theme.styleId === 'c62_new_crest') {
     const letters = (code || 'NEW').slice(0, 3).split('');
     const bandTop = Math.max(2, Math.round(h * 0.14));
     const bandH = Math.max(12, Math.round(h * 0.32));
-    const shapeRadius = { borderTopLeftRadius: Math.round(w * 0.14), borderTopRightRadius: Math.round(w * 0.14), borderBottomLeftRadius: Math.round(w * 0.52), borderBottomRightRadius: Math.round(w * 0.52) };
-    const innerRadius = { borderTopLeftRadius: Math.max(2, Math.round(w * 0.1)), borderTopRightRadius: Math.max(2, Math.round(w * 0.1)), borderBottomLeftRadius: Math.round(w * 0.47), borderBottomRightRadius: Math.round(w * 0.47) };
+    const shapeRadius = {
+      borderTopLeftRadius: Math.round(w * 0.14),
+      borderTopRightRadius: Math.round(w * 0.14),
+      borderBottomLeftRadius: Math.round(w * 0.52),
+      borderBottomRightRadius: Math.round(w * 0.52),
+    };
+    const innerRadius = {
+      borderTopLeftRadius: Math.max(2, Math.round(w * 0.1)),
+      borderTopRightRadius: Math.max(2, Math.round(w * 0.1)),
+      borderBottomLeftRadius: Math.round(w * 0.47),
+      borderBottomRightRadius: Math.round(w * 0.47),
+    };
     return (
       <View style={{ width: Math.round(w * 1.15), height: h, alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-        <View style={{ width: w, height: h, ...shapeRadius, backgroundColor: '#D4AF37', padding: Math.max(2.5, Math.round(w * 0.075)), overflow: 'hidden', shadowColor: '#000000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.4, shadowRadius: 3, elevation: 3 }}>
+        <View
+          style={{
+            width: w,
+            height: h,
+            ...shapeRadius,
+            backgroundColor: '#D4AF37',
+            padding: Math.max(2.5, Math.round(w * 0.075)),
+            overflow: 'hidden',
+            shadowColor: '#000000',
+            shadowOffset: { width: 0, height: 2 },
+            shadowOpacity: 0.4,
+            shadowRadius: 3,
+            elevation: 3,
+          }}
+        >
           <View style={{ flex: 1, ...innerRadius, overflow: 'hidden', flexDirection: 'row' }}>
             <View style={{ flex: 0.85, backgroundColor: '#141416' }} />
             <View style={{ flex: 1.1, backgroundColor: '#FFFFFF' }} />
             <View style={{ flex: 1.1, backgroundColor: '#141416' }} />
             <View style={{ flex: 1.1, backgroundColor: '#FFFFFF' }} />
             <View style={{ flex: 0.85, backgroundColor: '#141416' }} />
-            <View style={{ position: 'absolute', top: bandTop, left: 0, right: 0, height: bandH, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
+
+            <View
+              style={{
+                position: 'absolute',
+                top: bandTop,
+                left: 0,
+                right: 0,
+                height: bandH,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
               <View style={{ flex: 0.85 }} />
-              <View style={{ flex: 1.1, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: '#1D4ED8', fontSize: Math.max(9, Math.round(w * 0.22)), fontWeight: '900' }}>{letters[0] || 'N'}</Text></View>
-              <View style={{ flex: 1.1, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: '#2563EB', fontSize: Math.max(9, Math.round(w * 0.22)), fontWeight: '900' }}>{letters[1] || 'E'}</Text></View>
-              <View style={{ flex: 1.1, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: '#1D4ED8', fontSize: Math.max(9, Math.round(w * 0.22)), fontWeight: '900' }}>{letters[2] || 'W'}</Text></View>
+              <View style={{ flex: 1.1, alignItems: 'center', justifyContent: 'center' }}>
+                <Text style={{ color: '#1D4ED8', fontSize: Math.max(9, Math.round(w * 0.22)), fontWeight: '900' }}>
+                  {letters[0] || 'N'}
+                </Text>
+              </View>
+              <View style={{ flex: 1.1, alignItems: 'center', justifyContent: 'center' }}>
+                <Text style={{ color: '#2563EB', fontSize: Math.max(9, Math.round(w * 0.22)), fontWeight: '900' }}>
+                  {letters[1] || 'E'}
+                </Text>
+              </View>
+              <View style={{ flex: 1.1, alignItems: 'center', justifyContent: 'center' }}>
+                <Text style={{ color: '#1D4ED8', fontSize: Math.max(9, Math.round(w * 0.22)), fontWeight: '900' }}>
+                  {letters[2] || 'W'}
+                </Text>
+              </View>
               <View style={{ flex: 0.85 }} />
             </View>
           </View>
@@ -4971,35 +4934,107 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
     );
   }
 
+  // 3. MERSEYSIDE REDS (LIV)
   if (theme.styleId === 'c33_liv_crest') {
     const outerBorder = Math.max(2.5, Math.round(w * 0.075));
     const bandHeight = Math.max(15, Math.round(h * 0.34));
     const bandTop = Math.max(4, Math.round(h * 0.11));
-    const shapeRadius = { borderTopLeftRadius: Math.round(w * 0.14), borderTopRightRadius: Math.round(w * 0.14), borderBottomLeftRadius: Math.round(w * 0.52), borderBottomRightRadius: Math.round(w * 0.52) };
+    const shapeRadius = {
+      borderTopLeftRadius: Math.round(w * 0.14),
+      borderTopRightRadius: Math.round(w * 0.14),
+      borderBottomLeftRadius: Math.round(w * 0.52),
+      borderBottomRightRadius: Math.round(w * 0.52),
+    };
 
     return (
       <View style={{ width: Math.round(w * 1.15), height: h, alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-        <View style={{ width: w, height: h, ...shapeRadius, backgroundColor: '#C8102E', borderWidth: outerBorder, borderColor: '#00B2A9', overflow: 'hidden', shadowColor: '#000000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.4, shadowRadius: 3, elevation: 3 }}>
-          <View style={{ position: 'absolute', top: bandTop, left: 0, right: 0, height: bandHeight, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' }}>
-            <Text numberOfLines={1} style={{ color: '#008F87', fontSize: Math.max(9, Math.round(w * 0.22)), fontWeight: '900', letterSpacing: 0.6 }}>{code}</Text>
+        <View
+          style={{
+            width: w,
+            height: h,
+            ...shapeRadius,
+            backgroundColor: '#C8102E',
+            borderWidth: outerBorder,
+            borderColor: '#00B2A9',
+            overflow: 'hidden',
+            shadowColor: '#000000',
+            shadowOffset: { width: 0, height: 2 },
+            shadowOpacity: 0.4,
+            shadowRadius: 3,
+            elevation: 3,
+          }}
+        >
+          <View
+            style={{
+              position: 'absolute',
+              top: bandTop,
+              left: 0,
+              right: 0,
+              height: bandHeight,
+              backgroundColor: '#FFFFFF',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <Text
+              numberOfLines={1}
+              style={{
+                color: '#008F87',
+                fontSize: Math.max(9, Math.round(w * 0.22)),
+                fontWeight: '900',
+                letterSpacing: 0.6,
+              }}
+            >
+              {code}
+            </Text>
           </View>
         </View>
       </View>
     );
   }
 
+  // 4. WEST LONDON BLUES (CHE)
   if (theme.styleId === 'c34_che_crest') {
     const d = w;
     const ringThick = Math.max(5, Math.round(d * 0.15));
+
     return (
       <View style={{ width: Math.round(w * 1.15), height: h, alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-        <View style={{ width: d, height: d, borderRadius: Math.round(d * 0.5), backgroundColor: '#FFFFFF', borderWidth: ringThick, borderColor: '#034694', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', shadowColor: '#000000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.4, shadowRadius: 3, elevation: 3 }}>
-          <Text numberOfLines={1} style={{ color: '#034694', fontSize: Math.max(10, Math.round(d * 0.24)), fontWeight: '900', letterSpacing: 0.5 }}>{code}</Text>
+        <View
+          style={{
+            width: d,
+            height: d,
+            borderRadius: Math.round(d * 0.5),
+            backgroundColor: '#FFFFFF',
+            borderWidth: ringThick,
+            borderColor: '#034694',
+            alignItems: 'center',
+            justifyContent: 'center',
+            overflow: 'hidden',
+            shadowColor: '#000000',
+            shadowOffset: { width: 0, height: 2 },
+            shadowOpacity: 0.4,
+            shadowRadius: 3,
+            elevation: 3,
+          }}
+        >
+          <Text
+            numberOfLines={1}
+            style={{
+              color: '#034694',
+              fontSize: Math.max(10, Math.round(d * 0.24)),
+              fontWeight: '900',
+              letterSpacing: 0.5,
+            }}
+          >
+            {code}
+          </Text>
         </View>
       </View>
     );
   }
 
+  // 5. RED DEVILS FC (MUN)
   if (theme.styleId === 'c35_mun_crest') {
     const d = w;
     const rimThick = Math.max(3, Math.round(d * 0.085));
@@ -5009,11 +5044,62 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
 
     return (
       <View style={{ width: Math.round(w * 1.15), height: h, alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-        <View style={{ width: d, height: d, borderRadius: Math.round(d * 0.5), backgroundColor: '#1C1917', borderWidth: rimThick, borderColor: '#DA291C', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', shadowColor: '#000000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.4, shadowRadius: 3, elevation: 3 }}>
-          <View style={{ width: shieldW, height: shieldH, borderTopLeftRadius: Math.max(3, Math.round(shieldW * 0.14)), borderTopRightRadius: Math.max(3, Math.round(shieldW * 0.14)), borderBottomLeftRadius: Math.round(shieldW * 0.52), borderBottomRightRadius: Math.round(shieldW * 0.52), borderWidth: 1.5, borderColor: '#FBE122', overflow: 'hidden', backgroundColor: '#FBE122' }}>
-            <View style={{ height: topH, width: '100%', backgroundColor: '#DA291C', alignItems: 'center', justifyContent: 'center', borderBottomWidth: 1, borderBottomColor: '#141416' }}>
-              <Text numberOfLines={1} style={{ color: '#09090B', fontSize: Math.max(8, Math.round(d * 0.165)), fontWeight: '900', letterSpacing: 0.4 }}>{code}</Text>
+        <View
+          style={{
+            width: d,
+            height: d,
+            borderRadius: Math.round(d * 0.5),
+            backgroundColor: '#1C1917',
+            borderWidth: rimThick,
+            borderColor: '#DA291C',
+            alignItems: 'center',
+            justifyContent: 'center',
+            overflow: 'hidden',
+            shadowColor: '#000000',
+            shadowOffset: { width: 0, height: 2 },
+            shadowOpacity: 0.4,
+            shadowRadius: 3,
+            elevation: 3,
+          }}
+        >
+          <View
+            style={{
+              width: shieldW,
+              height: shieldH,
+              borderTopLeftRadius: Math.max(3, Math.round(shieldW * 0.14)),
+              borderTopRightRadius: Math.max(3, Math.round(shieldW * 0.14)),
+              borderBottomLeftRadius: Math.round(shieldW * 0.52),
+              borderBottomRightRadius: Math.round(shieldW * 0.52),
+              borderWidth: 1.5,
+              borderColor: '#FBE122',
+              overflow: 'hidden',
+              backgroundColor: '#FBE122',
+            }}
+          >
+            <View
+              style={{
+                height: topH,
+                width: '100%',
+                backgroundColor: '#DA291C',
+                alignItems: 'center',
+                justifyContent: 'center',
+                borderBottomWidth: 1,
+                borderBottomColor: '#141416',
+              }}
+            >
+              <Text
+                numberOfLines={1}
+                style={{
+                  color: '#09090B',
+                  fontSize: Math.max(8, Math.round(d * 0.165)),
+                  fontWeight: '900',
+                  letterSpacing: 0.4,
+                }}
+              >
+                {code}
+              </Text>
             </View>
+
             <View style={{ flex: 1, backgroundColor: '#FBE122', alignItems: 'center', justifyContent: 'center' }}>
               <View style={{ width: Math.round(shieldW * 0.52), height: Math.round(shieldH * 0.44), alignItems: 'center', justifyContent: 'flex-start' }}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', width: '100%', height: Math.round(shieldH * 0.14) }}>
@@ -5031,69 +5117,190 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
     );
   }
 
+  // 6. NORTH LONDON SPURS (TOT) — Çapraz kare, sarı TOT, kutusuz aynı yerde
   if (theme.styleId === 'c36_tot_crest') {
     const sq = Math.max(24, Math.round(w * 0.74));
     return (
       <View style={{ width: Math.round(w * 1.15), height: h, alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-        <View style={{ width: sq, height: sq, borderRadius: 4, backgroundColor: '#FFFFFF', borderWidth: 2.2, borderColor: '#132257', transform: [{ rotate: '45deg' }], alignItems: 'center', justifyContent: 'center', overflow: 'hidden', shadowColor: '#000000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.4, shadowRadius: 3, elevation: 3 }}>
+        <View
+          style={{
+            width: sq,
+            height: sq,
+            borderRadius: 4,
+            backgroundColor: '#FFFFFF',
+            borderWidth: 2.2,
+            borderColor: '#132257',
+            transform: [{ rotate: '45deg' }],
+            alignItems: 'center',
+            justifyContent: 'center',
+            overflow: 'hidden',
+            shadowColor: '#000000',
+            shadowOffset: { width: 0, height: 2 },
+            shadowOpacity: 0.4,
+            shadowRadius: 3,
+            elevation: 3,
+          }}
+        >
           <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: '50%', backgroundColor: '#132257' }} />
           <View style={{ transform: [{ rotate: '-45deg' }], alignItems: 'center', justifyContent: 'center' }}>
-            <Text numberOfLines={1} style={{ color: '#FACC15', fontSize: Math.max(8.5, Math.round(sq * 0.29)), fontWeight: '900', textShadowColor: 'rgba(11, 17, 32, 0.85)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 1.5 }}>{code}</Text>
+            <Text
+              numberOfLines={1}
+              style={{
+                color: '#FACC15',
+                fontSize: Math.max(8.5, Math.round(sq * 0.29)),
+                fontWeight: '900',
+                textShadowColor: 'rgba(11, 17, 32, 0.85)',
+                textShadowOffset: { width: 0, height: 1 },
+                textShadowRadius: 1.5,
+              }}
+            >
+              {code}
+            </Text>
           </View>
         </View>
       </View>
     );
   }
 
+  // 7. BIRMINGHAM LIONS (AVL) — Alttaki gök mavisi kısımda bordo LIONS
   if (theme.styleId === 'c37_avl_crest') {
     const topH = Math.max(12, Math.round(h * 0.42));
     return (
       <View style={{ width: Math.round(w * 1.15), height: h, alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-        <View style={{ width: w, height: h, borderTopLeftRadius: Math.round(w * 0.16), borderTopRightRadius: Math.round(w * 0.16), borderBottomLeftRadius: Math.round(w * 0.54), borderBottomRightRadius: Math.round(w * 0.54), borderWidth: 2, borderColor: '#670E36', overflow: 'hidden', backgroundColor: '#95BFE5', shadowColor: '#000000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.4, shadowRadius: 3, elevation: 3 }}>
-          <View style={{ height: topH, width: '100%', backgroundColor: '#670E36', alignItems: 'center', justifyContent: 'center', borderBottomWidth: 1.5, borderBottomColor: '#FEE505' }}>
-            <Text numberOfLines={1} style={{ color: '#FEE505', fontSize: Math.max(8, Math.round(w * 0.2)), fontWeight: '900', letterSpacing: 0.4 }}>{code}</Text>
+        <View
+          style={{
+            width: w,
+            height: h,
+            borderTopLeftRadius: Math.round(w * 0.16),
+            borderTopRightRadius: Math.round(w * 0.16),
+            borderBottomLeftRadius: Math.round(w * 0.54),
+            borderBottomRightRadius: Math.round(w * 0.54),
+            borderWidth: 2,
+            borderColor: '#670E36',
+            overflow: 'hidden',
+            backgroundColor: '#95BFE5',
+            shadowColor: '#000000',
+            shadowOffset: { width: 0, height: 2 },
+            shadowOpacity: 0.4,
+            shadowRadius: 3,
+            elevation: 3,
+          }}
+        >
+          <View
+            style={{
+              height: topH,
+              width: '100%',
+              backgroundColor: '#670E36',
+              alignItems: 'center',
+              justifyContent: 'center',
+              borderBottomWidth: 1.5,
+              borderBottomColor: '#FEE505',
+            }}
+          >
+            <Text numberOfLines={1} style={{ color: '#FEE505', fontSize: Math.max(8, Math.round(w * 0.2)), fontWeight: '900', letterSpacing: 0.4 }}>
+              {code}
+            </Text>
           </View>
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingBottom: 3 }}>
-            <Text numberOfLines={1} style={{ color: '#670E36', fontSize: Math.max(7, Math.round(w * 0.17)), fontWeight: '900', letterSpacing: 0.4 }}>LIONS</Text>
+            <Text numberOfLines={1} style={{ color: '#670E36', fontSize: Math.max(7, Math.round(w * 0.17)), fontWeight: '900', letterSpacing: 0.4 }}>
+              LIONS
+            </Text>
           </View>
         </View>
       </View>
     );
   }
 
+  // 8. AFC TIGERS (HUL) — Alttaki turuncu kısımda siyah TIGERS
   if (theme.styleId === 'c38_hul_crest') {
     const topH = Math.max(12, Math.round(h * 0.42));
     return (
       <View style={{ width: Math.round(w * 1.15), height: h, alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-        <View style={{ width: w, height: h, borderTopLeftRadius: Math.round(w * 0.16), borderTopRightRadius: Math.round(w * 0.16), borderBottomLeftRadius: Math.round(w * 0.54), borderBottomRightRadius: Math.round(w * 0.54), borderWidth: 2, borderColor: '#141416', overflow: 'hidden', backgroundColor: '#F5A12D', shadowColor: '#000000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.4, shadowRadius: 3, elevation: 3 }}>
-          <View style={{ height: topH, width: '100%', backgroundColor: '#141416', alignItems: 'center', justifyContent: 'center', borderBottomWidth: 1.5, borderBottomColor: '#F5A12D' }}>
-            <Text numberOfLines={1} style={{ color: '#FFFFFF', fontSize: Math.max(8, Math.round(w * 0.2)), fontWeight: '900', letterSpacing: 0.4 }}>{code}</Text>
+        <View
+          style={{
+            width: w,
+            height: h,
+            borderTopLeftRadius: Math.round(w * 0.16),
+            borderTopRightRadius: Math.round(w * 0.16),
+            borderBottomLeftRadius: Math.round(w * 0.54),
+            borderBottomRightRadius: Math.round(w * 0.54),
+            borderWidth: 2,
+            borderColor: '#141416',
+            overflow: 'hidden',
+            backgroundColor: '#F5A12D',
+            shadowColor: '#000000',
+            shadowOffset: { width: 0, height: 2 },
+            shadowOpacity: 0.4,
+            shadowRadius: 3,
+            elevation: 3,
+          }}
+        >
+          <View
+            style={{
+              height: topH,
+              width: '100%',
+              backgroundColor: '#141416',
+              alignItems: 'center',
+              justifyContent: 'center',
+              borderBottomWidth: 1.5,
+              borderBottomColor: '#F5A12D',
+            }}
+          >
+            <Text numberOfLines={1} style={{ color: '#FFFFFF', fontSize: Math.max(8, Math.round(w * 0.2)), fontWeight: '900', letterSpacing: 0.4 }}>
+              {code}
+            </Text>
           </View>
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingBottom: 3 }}>
-            <Text numberOfLines={1} style={{ color: '#141416', fontSize: Math.max(7, Math.round(w * 0.17)), fontWeight: '900', letterSpacing: 0.4 }}>TIGERS</Text>
+            <Text numberOfLines={1} style={{ color: '#141416', fontSize: Math.max(7, Math.round(w * 0.17)), fontWeight: '900', letterSpacing: 0.4 }}>
+              TIGERS
+            </Text>
           </View>
         </View>
       </View>
     );
   }
 
+  // 9. SHERWOOD REDS (NFO) — Yeni özel logo (kırmızı kalkan, iki yıldız, beyaz orta bant)
   if (theme.styleId === 'c39_nfo_crest') {
     const starSz = Math.max(4, Math.round(w * 0.1));
     return (
       <View style={{ width: Math.round(w * 1.15), height: h, alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-        <View style={{ width: w, height: h, borderTopLeftRadius: Math.round(w * 0.24), borderTopRightRadius: Math.round(w * 0.24), borderBottomLeftRadius: Math.round(w * 0.5), borderBottomRightRadius: Math.round(w * 0.5), borderWidth: 2, borderColor: '#FFFFFF', backgroundColor: '#DD0000', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', shadowColor: '#000000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.4, shadowRadius: 3, elevation: 3 }}>
+        <View
+          style={{
+            width: w,
+            height: h,
+            borderTopLeftRadius: Math.round(w * 0.24),
+            borderTopRightRadius: Math.round(w * 0.24),
+            borderBottomLeftRadius: Math.round(w * 0.5),
+            borderBottomRightRadius: Math.round(w * 0.5),
+            borderWidth: 2,
+            borderColor: '#FFFFFF',
+            backgroundColor: '#DD0000',
+            alignItems: 'center',
+            justifyContent: 'center',
+            overflow: 'hidden',
+            shadowColor: '#000000',
+            shadowOffset: { width: 0, height: 2 },
+            shadowOpacity: 0.4,
+            shadowRadius: 3,
+            elevation: 3,
+          }}
+        >
           <View style={{ flexDirection: 'row', gap: 4, marginBottom: 2 }}>
             <View style={{ width: starSz, height: starSz, borderRadius: 999, backgroundColor: '#FACC15' }} />
             <View style={{ width: starSz, height: starSz, borderRadius: 999, backgroundColor: '#FACC15' }} />
           </View>
           <View style={{ width: '100%', backgroundColor: '#FFFFFF', paddingVertical: 1, alignItems: 'center', justifyContent: 'center' }}>
-            <Text numberOfLines={1} style={{ color: '#DD0000', fontSize: Math.max(8, Math.round(w * 0.2)), fontWeight: '900', letterSpacing: 0.4 }}>{code}</Text>
+            <Text numberOfLines={1} style={{ color: '#DD0000', fontSize: Math.max(8, Math.round(w * 0.2)), fontWeight: '900', letterSpacing: 0.4 }}>
+              {code}
+            </Text>
           </View>
         </View>
       </View>
     );
   }
 
+  // 10-16. ALT LİGLER (İNGİLTERE, ALMANYA, FRANSA, İTALYA, İSPANYA 2. LİG) ÖZEL LOGOLARI
   if (
     theme.styleId === 'c40_div2_round_ring' ||
     theme.styleId === 'c41_div2_shield_band' ||
@@ -5111,20 +5318,41 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
     const shapeBox = isRound
       ? { width: w, height: w, borderRadius: Math.round(w * 0.5) }
       : isEllipse
-      ? { width: Math.round(w * 1.08), height: Math.round(h * 0.86), borderRadius: Math.round(w * 0.54) }
-      : isDiamond
-      ? { width: Math.round(w * 0.8), height: Math.round(w * 0.8), borderRadius: 5, transform: [{ rotate: '45deg' }] }
-      : isHex
-      ? { width: w, height: h, borderRadius: Math.round(w * 0.28) }
-      : { width: w, height: h, borderTopLeftRadius: Math.round(w * 0.14), borderTopRightRadius: Math.round(w * 0.14), borderBottomLeftRadius: Math.round(w * 0.52), borderBottomRightRadius: Math.round(w * 0.52) };
-
-    const div2CodeColor = rcContrast(theme.primary, [theme.trim, theme.secondary, '#FFFFFF']);
-    const div2Shadow = rcIsLight(div2CodeColor) ? 'rgba(11, 17, 32, 0.92)' : 'rgba(255, 255, 255, 0.9)';
+        ? { width: Math.round(w * 1.08), height: Math.round(h * 0.86), borderRadius: Math.round(w * 0.54) }
+        : isDiamond
+          ? { width: Math.round(w * 0.8), height: Math.round(w * 0.8), borderRadius: 5, transform: [{ rotate: '45deg' }] }
+          : isHex
+            ? { width: w, height: h, borderRadius: Math.round(w * 0.28) }
+            : {
+                width: w,
+                height: h,
+                borderTopLeftRadius: Math.round(w * 0.14),
+                borderTopRightRadius: Math.round(w * 0.14),
+                borderBottomLeftRadius: Math.round(w * 0.52),
+                borderBottomRightRadius: Math.round(w * 0.52),
+              };
 
     return (
       <View style={{ width: Math.round(w * 1.15), height: h, alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-        <View style={{ ...shapeBox, backgroundColor: theme.primary, borderWidth: 2, borderColor: theme.trim, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', shadowColor: '#000000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.4, shadowRadius: 3, elevation: 3 }}>
-          {theme.styleId === 'c41_div2_shield_band' && <View style={{ position: 'absolute', top: 0, left: 0, right: 0, height: Math.max(8, Math.round(h * 0.34)), backgroundColor: theme.secondary }} />}
+        <View
+          style={{
+            ...shapeBox,
+            backgroundColor: theme.primary,
+            borderWidth: 2,
+            borderColor: theme.trim,
+            alignItems: 'center',
+            justifyContent: 'center',
+            overflow: 'hidden',
+            shadowColor: '#000000',
+            shadowOffset: { width: 0, height: 2 },
+            shadowOpacity: 0.4,
+            shadowRadius: 3,
+            elevation: 3,
+          }}
+        >
+          {theme.styleId === 'c41_div2_shield_band' && (
+            <View style={{ position: 'absolute', top: 0, left: 0, right: 0, height: Math.max(8, Math.round(h * 0.34)), backgroundColor: theme.secondary }} />
+          )}
           {theme.styleId === 'c42_div2_shield_stripes' && (
             <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, flexDirection: 'row' }}>
               <View style={{ flex: 1, backgroundColor: theme.primary }} />
@@ -5134,33 +5362,89 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
             </View>
           )}
           {theme.styleId === 'c46_div2_sash_shield' && (
-            <View style={{ position: 'absolute', width: w * 1.8, height: Math.max(6, Math.round(h * 0.24)), backgroundColor: theme.secondary, transform: [{ rotate: '-35deg' }] }} />
+            <View
+              style={{
+                position: 'absolute',
+                width: w * 1.8,
+                height: Math.max(6, Math.round(h * 0.24)),
+                backgroundColor: theme.secondary,
+                transform: [{ rotate: '-35deg' }],
+              }}
+            />
           )}
-          <View style={{ transform: isDiamond ? [{ rotate: '-45deg' }] : undefined }}>
-            <Text numberOfLines={1} style={{ color: div2CodeColor, fontSize: code.length >= 4 ? Math.max(8, Math.round(w * 0.19)) : Math.max(9, Math.round(w * 0.23)), fontWeight: '900', letterSpacing: 0.4, textShadowColor: div2Shadow, textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2.2 }}>{code}</Text>
+          <View
+            style={{
+              transform: isDiamond ? [{ rotate: '-45deg' }] : undefined,
+              backgroundColor: 'rgba(11, 17, 32, 0.78)',
+              borderWidth: 1,
+              borderColor: theme.secondary,
+              borderRadius: 4,
+              paddingHorizontal: 3,
+              paddingVertical: 0.5,
+            }}
+          >
+            <Text
+              numberOfLines={1}
+              style={{
+                color: '#FFFFFF',
+                fontSize: code.length >= 4 ? Math.max(7.5, Math.round(w * 0.18)) : Math.max(8.5, Math.round(w * 0.22)),
+                fontWeight: '900',
+                letterSpacing: 0.3,
+              }}
+            >
+              {code}
+            </Text>
           </View>
         </View>
       </View>
     );
   }
 
+  // MERSEYSIDE BLUES (EVE) — Renkler ters çevrilmiş: dış beyaz çerçeve, iç mavi zemin, beyaz kule figürü ve EVE yazısı
   if (theme.styleId === 'c52_eve_crest') {
     const d = w;
     const ringBorder = Math.max(3.5, Math.round(d * 0.11));
-    const towerW = Math.max(12, Math.round(d * 0.38));
-    const towerH = Math.max(15, Math.round(d * 0.48));
+    const towerW = Math.max(10, Math.round(d * 0.34));
+    const towerH = Math.max(14, Math.round(d * 0.46));
     const crownH = Math.max(3, Math.round(towerH * 0.22));
     return (
       <View style={{ width: Math.round(w * 1.15), height: h, alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-        <View style={{ width: d, height: d, borderRadius: Math.round(d * 0.5), backgroundColor: '#003399', borderWidth: ringBorder, borderColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', shadowColor: '#000000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.4, shadowRadius: 3, elevation: 3 }}>
+        <View
+          style={{
+            width: d,
+            height: d,
+            borderRadius: Math.round(d * 0.5),
+            backgroundColor: '#003399',
+            borderWidth: ringBorder,
+            borderColor: '#FFFFFF',
+            alignItems: 'center',
+            justifyContent: 'center',
+            overflow: 'hidden',
+            shadowColor: '#000000',
+            shadowOffset: { width: 0, height: 2 },
+            shadowOpacity: 0.4,
+            shadowRadius: 3,
+            elevation: 3,
+          }}
+        >
           <View style={{ width: towerW, height: towerH, alignItems: 'center', justifyContent: 'space-between' }}>
             <View style={{ width: '100%', height: crownH, flexDirection: 'row', justifyContent: 'space-between' }}>
               <View style={{ width: Math.max(2, Math.round(towerW * 0.22)), height: '100%', backgroundColor: '#FFFFFF' }} />
               <View style={{ width: Math.max(2, Math.round(towerW * 0.22)), height: '100%', backgroundColor: '#FFFFFF' }} />
               <View style={{ width: Math.max(2, Math.round(towerW * 0.22)), height: '100%', backgroundColor: '#FFFFFF' }} />
             </View>
-            <View style={{ flex: 1, width: '86%', backgroundColor: '#FFFFFF', borderBottomLeftRadius: 2, borderBottomRightRadius: 2, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 1 }}>
-              <Text numberOfLines={1} style={{ color: '#003399', fontSize: Math.max(7.5, Math.round(d * 0.145)), fontWeight: '900', letterSpacing: 0.2 }}>{code}</Text>
+            <View style={{ flex: 1, width: '78%', backgroundColor: '#FFFFFF', borderBottomLeftRadius: 2, borderBottomRightRadius: 2, alignItems: 'center', justifyContent: 'center' }}>
+              <Text
+                numberOfLines={1}
+                style={{
+                  color: '#003399',
+                  fontSize: Math.max(6.5, Math.round(d * 0.13)),
+                  fontWeight: '900',
+                  letterSpacing: 0.2,
+                }}
+              >
+                {code}
+              </Text>
             </View>
           </View>
         </View>
@@ -5168,11 +5452,30 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
     );
   }
 
+  // AFC BLACK CATS (SUN) — Kırmızı-beyaz çubuklu kalkan, altında siyah zemin üzerinde altın/beyaz SUN
   if (theme.styleId === 'c53_sun_crest') {
     const baseBandH = Math.max(10, Math.round(h * 0.34));
     return (
       <View style={{ width: Math.round(w * 1.15), height: h, alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-        <View style={{ width: w, height: h, borderTopLeftRadius: Math.round(w * 0.14), borderTopRightRadius: Math.round(w * 0.14), borderBottomLeftRadius: Math.round(w * 0.52), borderBottomRightRadius: Math.round(w * 0.52), borderWidth: 2, borderColor: '#141416', overflow: 'hidden', backgroundColor: '#FFFFFF', shadowColor: '#000000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.4, shadowRadius: 3, elevation: 3 }}>
+        <View
+          style={{
+            width: w,
+            height: h,
+            borderTopLeftRadius: Math.round(w * 0.14),
+            borderTopRightRadius: Math.round(w * 0.14),
+            borderBottomLeftRadius: Math.round(w * 0.52),
+            borderBottomRightRadius: Math.round(w * 0.52),
+            borderWidth: 2,
+            borderColor: '#141416',
+            overflow: 'hidden',
+            backgroundColor: '#FFFFFF',
+            shadowColor: '#000000',
+            shadowOffset: { width: 0, height: 2 },
+            shadowOpacity: 0.4,
+            shadowRadius: 3,
+            elevation: 3,
+          }}
+        >
           <View style={{ flex: 1, flexDirection: 'row' }}>
             <View style={{ flex: 1, backgroundColor: '#EB172B' }} />
             <View style={{ flex: 1, backgroundColor: '#FFFFFF' }} />
@@ -5180,55 +5483,225 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
             <View style={{ flex: 1, backgroundColor: '#FFFFFF' }} />
             <View style={{ flex: 1, backgroundColor: '#EB172B' }} />
           </View>
-          <View style={{ height: baseBandH, width: '100%', backgroundColor: '#141416', borderTopWidth: 1.5, borderTopColor: '#D4AF37', alignItems: 'center', justifyContent: 'center' }}>
-            <Text numberOfLines={1} style={{ color: '#FACC15', fontSize: Math.max(8, Math.round(w * 0.2)), fontWeight: '900', letterSpacing: 0.5 }}>{code}</Text>
+          <View
+            style={{
+              height: baseBandH,
+              width: '100%',
+              backgroundColor: '#141416',
+              borderTopWidth: 1.5,
+              borderTopColor: '#D4AF37',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <Text
+              numberOfLines={1}
+              style={{
+                color: '#FACC15',
+                fontSize: Math.max(8, Math.round(w * 0.2)),
+                fontWeight: '900',
+                letterSpacing: 0.5,
+              }}
+            >
+              {code}
+            </Text>
           </View>
         </View>
       </View>
     );
   }
 
+  // SKY BLUES FC (COV) — Beyaz şeritlerden birinde COV diğerinde SKY BLUES
   if (theme.styleId === 'c54_cov_crest') {
     const ballSz = Math.max(12, Math.round(w * 0.36));
     const ribbonH = Math.max(7, Math.round(h * 0.2));
     const towerBarH = Math.max(6, Math.round(h * 0.18));
     return (
       <View style={{ width: Math.round(w * 1.15), height: h, alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-        <View style={{ width: w, height: h, borderRadius: Math.round(w * 0.22), backgroundColor: '#0B1120', borderWidth: 1.5, borderColor: '#77C5E8', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 2, overflow: 'hidden', shadowColor: '#000000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.4, shadowRadius: 3, elevation: 3 }}>
-          <View style={{ width: '94%', height: ribbonH, backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: '#DC2626', borderRadius: 999, alignItems: 'center', justifyContent: 'center' }}>
-            <Text numberOfLines={1} style={{ color: '#141416', fontSize: Math.max(7, Math.round(w * 0.145)), fontWeight: '900', letterSpacing: 0.4 }}>{code}</Text>
+        <View
+          style={{
+            width: w,
+            height: h,
+            borderRadius: Math.round(w * 0.22),
+            backgroundColor: '#0B1120',
+            borderWidth: 1.5,
+            borderColor: '#77C5E8',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            paddingVertical: 2,
+            overflow: 'hidden',
+            shadowColor: '#000000',
+            shadowOffset: { width: 0, height: 2 },
+            shadowOpacity: 0.4,
+            shadowRadius: 3,
+            elevation: 3,
+          }}
+        >
+          <View
+            style={{
+              width: '94%',
+              height: ribbonH,
+              backgroundColor: '#FFFFFF',
+              borderWidth: 1.5,
+              borderColor: '#DC2626',
+              borderRadius: 999,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <Text
+              numberOfLines={1}
+              style={{
+                color: '#141416',
+                fontSize: Math.max(6.5, Math.round(w * 0.14)),
+                fontWeight: '900',
+                letterSpacing: 0.4,
+              }}
+            >
+              {code}
+            </Text>
           </View>
+
           <View style={{ alignItems: 'center', justifyContent: 'center', flex: 1 }}>
             <View style={{ flexDirection: 'row', gap: 2, height: towerBarH, alignItems: 'flex-end' }}>
               <View style={{ width: 3.5, height: '100%', backgroundColor: '#D4AF37', borderTopLeftRadius: 1, borderTopRightRadius: 1 }} />
               <View style={{ width: 3.5, height: '100%', backgroundColor: '#D4AF37', borderTopLeftRadius: 1, borderTopRightRadius: 1 }} />
               <View style={{ width: 3.5, height: '100%', backgroundColor: '#D4AF37', borderTopLeftRadius: 1, borderTopRightRadius: 1 }} />
             </View>
-            <View style={{ width: ballSz, height: ballSz, borderRadius: Math.round(ballSz * 0.5), backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: '#38BDF8', alignItems: 'center', justifyContent: 'center', marginTop: 1 }}>
+            <View
+              style={{
+                width: ballSz,
+                height: ballSz,
+                borderRadius: Math.round(ballSz * 0.5),
+                backgroundColor: '#FFFFFF',
+                borderWidth: 1.5,
+                borderColor: '#38BDF8',
+                alignItems: 'center',
+                justifyContent: 'center',
+                marginTop: 1,
+              }}
+            >
               <View style={{ width: Math.round(ballSz * 0.42), height: Math.round(ballSz * 0.42), borderRadius: 999, backgroundColor: '#38BDF8' }} />
             </View>
           </View>
-          <View style={{ width: '94%', height: ribbonH, backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: '#DC2626', borderRadius: 999, alignItems: 'center', justifyContent: 'center' }}>
-            <Text numberOfLines={1} style={{ color: '#141416', fontSize: Math.max(5.5, Math.round(w * 0.105)), fontWeight: '900', letterSpacing: 0.15 }}>SKY BLUES</Text>
+
+          <View
+            style={{
+              width: '94%',
+              height: ribbonH,
+              backgroundColor: '#FFFFFF',
+              borderWidth: 1.5,
+              borderColor: '#DC2626',
+              borderRadius: 999,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <Text
+              numberOfLines={1}
+              style={{
+                color: '#141416',
+                fontSize: Math.max(5.5, Math.round(w * 0.105)),
+                fontWeight: '900',
+                letterSpacing: 0.15,
+              }}
+            >
+              SKY BLUES
+            </Text>
           </View>
         </View>
       </View>
     );
   }
 
+  // PEACOCKS WHITES (LEE) — Sarı çerçeveli mavi-sarı çapraz şeritli kalkan ve ortada dikey beyaz kabartmalı LEE
   if (theme.styleId === 'c55_lee_crest') {
     const roseSz = Math.max(7, Math.round(w * 0.2));
     const pillW = Math.max(12, Math.round(w * 0.34));
     const pillH = Math.max(18, Math.round(h * 0.52));
     return (
       <View style={{ width: Math.round(w * 1.15), height: h, alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-        <View style={{ width: w, height: h, borderTopLeftRadius: Math.round(w * 0.16), borderTopRightRadius: Math.round(w * 0.16), borderBottomLeftRadius: Math.round(w * 0.54), borderBottomRightRadius: Math.round(w * 0.54), borderWidth: Math.max(2.5, Math.round(w * 0.08)), borderColor: '#FFCD00', backgroundColor: '#1D428A', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', shadowColor: '#000000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.4, shadowRadius: 3, elevation: 3 }}>
-          <View style={{ position: 'absolute', width: w * 1.8, height: Math.max(4, Math.round(h * 0.13)), backgroundColor: '#FFCD00', transform: [{ rotate: '35deg' }] }} />
-          <View style={{ position: 'absolute', width: w * 1.8, height: Math.max(4, Math.round(h * 0.13)), backgroundColor: '#FFCD00', transform: [{ rotate: '-35deg' }] }} />
-          <View style={{ position: 'absolute', top: Math.max(2, Math.round(h * 0.06)), width: roseSz, height: roseSz, borderRadius: Math.round(roseSz * 0.5), backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#1D428A' }} />
-          <View style={{ width: pillW, height: pillH, backgroundColor: '#FFFFFF', borderWidth: 1.2, borderColor: '#1D428A', borderRadius: 4, alignItems: 'center', justifyContent: 'center', paddingVertical: 1, shadowColor: '#000000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.35, shadowRadius: 1.5, elevation: 2 }}>
+        <View
+          style={{
+            width: w,
+            height: h,
+            borderTopLeftRadius: Math.round(w * 0.16),
+            borderTopRightRadius: Math.round(w * 0.16),
+            borderBottomLeftRadius: Math.round(w * 0.54),
+            borderBottomRightRadius: Math.round(w * 0.54),
+            borderWidth: Math.max(2.5, Math.round(w * 0.08)),
+            borderColor: '#FFCD00',
+            backgroundColor: '#1D428A',
+            alignItems: 'center',
+            justifyContent: 'center',
+            overflow: 'hidden',
+            shadowColor: '#000000',
+            shadowOffset: { width: 0, height: 2 },
+            shadowOpacity: 0.4,
+            shadowRadius: 3,
+            elevation: 3,
+          }}
+        >
+          <View
+            style={{
+              position: 'absolute',
+              width: w * 1.8,
+              height: Math.max(4, Math.round(h * 0.13)),
+              backgroundColor: '#FFCD00',
+              transform: [{ rotate: '35deg' }],
+            }}
+          />
+          <View
+            style={{
+              position: 'absolute',
+              width: w * 1.8,
+              height: Math.max(4, Math.round(h * 0.13)),
+              backgroundColor: '#FFCD00',
+              transform: [{ rotate: '-35deg' }],
+            }}
+          />
+          <View
+            style={{
+              position: 'absolute',
+              top: Math.max(2, Math.round(h * 0.06)),
+              width: roseSz,
+              height: roseSz,
+              borderRadius: Math.round(roseSz * 0.5),
+              backgroundColor: '#FFFFFF',
+              borderWidth: 1,
+              borderColor: '#1D428A',
+            }}
+          />
+          <View
+            style={{
+              width: pillW,
+              height: pillH,
+              backgroundColor: '#FFFFFF',
+              borderWidth: 1.2,
+              borderColor: '#1D428A',
+              borderRadius: 4,
+              alignItems: 'center',
+              justifyContent: 'center',
+              paddingVertical: 1,
+              shadowColor: '#000000',
+              shadowOffset: { width: 0, height: 1 },
+              shadowOpacity: 0.35,
+              shadowRadius: 1.5,
+              elevation: 2,
+            }}
+          >
             {code.split('').map((ch, idx) => (
-              <Text key={`${ch}-${idx}`} style={{ color: '#1D428A', fontSize: Math.max(6.5, Math.round(pillH / Math.max(3, code.length) * 0.85)), lineHeight: Math.max(7.5, Math.round(pillH / Math.max(3, code.length) * 0.95)), fontWeight: '900' }}>{ch}</Text>
+              <Text
+                key={`${ch}-${idx}`}
+                style={{
+                  color: '#1D428A',
+                  fontSize: Math.max(6.5, Math.round(pillH / Math.max(3, code.length) * 0.85)),
+                  lineHeight: Math.max(7.5, Math.round(pillH / Math.max(3, code.length) * 0.95)),
+                  fontWeight: '900',
+                }}
+              >
+                {ch}
+              </Text>
             ))}
           </View>
         </View>
@@ -5236,6 +5709,7 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
     );
   }
 
+  // SOUTH COAST SEAGULLS (BHA) — Mavi iç daire, beyaz halka, mavi çerçeve, martı ve BHA (alttaki ALBION yazısı kaldırıldı)
   if (theme.styleId === 'c56_bha_crest') {
     const d = w;
     const outerRing = Math.max(2, Math.round(d * 0.055));
@@ -5243,9 +5717,48 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
     const gullW = Math.max(18, Math.round(d * 0.52));
     return (
       <View style={{ width: Math.round(w * 1.15), height: h, alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-        <View style={{ width: d, height: d, borderRadius: Math.round(d * 0.5), backgroundColor: '#FFFFFF', borderWidth: outerRing, borderColor: '#0057B8', padding: whiteRing, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', shadowColor: '#000000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.4, shadowRadius: 3, elevation: 3 }}>
-          <View style={{ flex: 1, width: '100%', borderRadius: Math.round(d * 0.5), backgroundColor: '#0057B8', alignItems: 'center', justifyContent: 'center', gap: 2, paddingVertical: Math.max(2, Math.round(d * 0.04)) }}>
-            <Text numberOfLines={1} style={{ color: '#FFFFFF', fontSize: Math.max(7, Math.round(d * 0.14)), fontWeight: '900', letterSpacing: 0.3 }}>{code}</Text>
+        <View
+          style={{
+            width: d,
+            height: d,
+            borderRadius: Math.round(d * 0.5),
+            backgroundColor: '#FFFFFF',
+            borderWidth: outerRing,
+            borderColor: '#0057B8',
+            padding: whiteRing,
+            alignItems: 'center',
+            justifyContent: 'center',
+            overflow: 'hidden',
+            shadowColor: '#000000',
+            shadowOffset: { width: 0, height: 2 },
+            shadowOpacity: 0.4,
+            shadowRadius: 3,
+            elevation: 3,
+          }}
+        >
+          <View
+            style={{
+              flex: 1,
+              width: '100%',
+              borderRadius: Math.round(d * 0.5),
+              backgroundColor: '#0057B8',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 2,
+              paddingVertical: Math.max(2, Math.round(d * 0.04)),
+            }}
+          >
+            <Text
+              numberOfLines={1}
+              style={{
+                color: '#FFFFFF',
+                fontSize: Math.max(6.5, Math.round(d * 0.13)),
+                fontWeight: '900',
+                letterSpacing: 0.3,
+              }}
+            >
+              {code}
+            </Text>
             <View style={{ width: gullW, height: Math.max(6, Math.round(d * 0.18)), alignItems: 'center', justifyContent: 'center' }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', width: '100%' }}>
                 <View style={{ flex: 1, height: 2.5, backgroundColor: '#FFFFFF', borderRadius: 2, transform: [{ rotate: '-10deg' }] }} />
@@ -5259,37 +5772,103 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
     );
   }
 
+  // SOUTH LONDON EAGLES (CRY) — Mavi-beyaz kartal, kule hatları, kırmızı top ve altta CRYSTAL PALACE / CRY şeridi
   if (theme.styleId === 'c57_cry_crest') {
     const ribbonH = Math.max(10, Math.round(h * 0.26));
     const ballSz = Math.max(8, Math.round(w * 0.22));
     return (
       <View style={{ width: Math.round(w * 1.15), height: h, alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-        <View style={{ width: w, height: h, borderTopLeftRadius: Math.round(w * 0.22), borderTopRightRadius: Math.round(w * 0.22), borderBottomLeftRadius: Math.round(w * 0.45), borderBottomRightRadius: Math.round(w * 0.45), borderWidth: 1.5, borderColor: '#1B458F', backgroundColor: '#0B1120', alignItems: 'center', justifyContent: 'space-between', overflow: 'hidden', paddingTop: 2, shadowColor: '#000000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.4, shadowRadius: 3, elevation: 3 }}>
+        <View
+          style={{
+            width: w,
+            height: h,
+            borderTopLeftRadius: Math.round(w * 0.22),
+            borderTopRightRadius: Math.round(w * 0.22),
+            borderBottomLeftRadius: Math.round(w * 0.45),
+            borderBottomRightRadius: Math.round(w * 0.45),
+            borderWidth: 1.5,
+            borderColor: '#1B458F',
+            backgroundColor: '#0B1120',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            overflow: 'hidden',
+            paddingTop: 2,
+            shadowColor: '#000000',
+            shadowOffset: { width: 0, height: 2 },
+            shadowOpacity: 0.4,
+            shadowRadius: 3,
+            elevation: 3,
+          }}
+        >
           <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 2, flex: 1, paddingBottom: 2 }}>
             <View style={{ width: 3, height: '65%', backgroundColor: '#CBD5E1' }} />
-            <View style={{ width: Math.max(10, Math.round(w * 0.28)), height: '85%', backgroundColor: '#1B458F', borderWidth: 1, borderColor: '#FFFFFF', borderRadius: 3, alignItems: 'center', justifyContent: 'center' }}><View style={{ width: 4, height: 4, borderRadius: 999, backgroundColor: '#FFFFFF' }} /></View>
+            <View style={{ width: Math.max(10, Math.round(w * 0.28)), height: '85%', backgroundColor: '#1B458F', borderWidth: 1, borderColor: '#FFFFFF', borderRadius: 3, alignItems: 'center', justifyContent: 'center' }}>
+              <View style={{ width: 4, height: 4, borderRadius: 999, backgroundColor: '#FFFFFF' }} />
+            </View>
             <View style={{ width: ballSz, height: ballSz, borderRadius: Math.round(ballSz * 0.5), backgroundColor: '#C4122E', borderWidth: 1, borderColor: '#FFFFFF' }} />
-            <View style={{ width: Math.max(10, Math.round(w * 0.28)), height: '85%', backgroundColor: '#1B458F', borderWidth: 1, borderColor: '#FFFFFF', borderRadius: 3, alignItems: 'center', justifyContent: 'center' }}><View style={{ width: 4, height: 4, borderRadius: 999, backgroundColor: '#FFFFFF' }} /></View>
+            <View style={{ width: Math.max(10, Math.round(w * 0.28)), height: '85%', backgroundColor: '#1B458F', borderWidth: 1, borderColor: '#FFFFFF', borderRadius: 3, alignItems: 'center', justifyContent: 'center' }}>
+              <View style={{ width: 4, height: 4, borderRadius: 999, backgroundColor: '#FFFFFF' }} />
+            </View>
             <View style={{ width: 3, height: '65%', backgroundColor: '#CBD5E1' }} />
           </View>
-          <View style={{ width: '100%', height: ribbonH, backgroundColor: '#1B458F', borderTopWidth: 1.5, borderTopColor: '#C4122E', alignItems: 'center', justifyContent: 'center' }}>
-            <Text numberOfLines={1} style={{ color: '#FFFFFF', fontSize: Math.max(7.5, Math.round(w * 0.18)), fontWeight: '900', letterSpacing: 0.4 }}>{code}</Text>
+          <View
+            style={{
+              width: '100%',
+              height: ribbonH,
+              backgroundColor: '#1B458F',
+              borderTopWidth: 1.5,
+              borderTopColor: '#C4122E',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <Text
+              numberOfLines={1}
+              style={{
+                color: '#FFFFFF',
+                fontSize: Math.max(7.5, Math.round(w * 0.18)),
+                fontWeight: '900',
+                letterSpacing: 0.4,
+              }}
+            >
+              {code}
+            </Text>
           </View>
         </View>
       </View>
     );
   }
 
+  // BEEHIVE FC (BRE) — Kırmızı dış halka, üstte BRE, iç beyaz dairede sarı-siyah arı ve altta 18 • 89
   if (theme.styleId === 'c58_bre_crest') {
     const d = w;
-    const outerRing = Math.max(6, Math.round(d * 0.17));
+    const outerRing = Math.max(5, Math.round(d * 0.15));
     const beeW = Math.max(10, Math.round(d * 0.28));
-    const beeH = Math.max(13, Math.round(d * 0.35));
+    const beeH = Math.max(14, Math.round(d * 0.38));
     return (
       <View style={{ width: Math.round(w * 1.15), height: h, alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-        <View style={{ width: d, height: d, borderRadius: Math.round(d * 0.5), backgroundColor: '#FFFFFF', borderWidth: outerRing, borderColor: '#E30613', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', shadowColor: '#000000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.4, shadowRadius: 3, elevation: 3 }}>
-          <View style={{ position: 'absolute', top: 0, left: 0, right: 0, alignItems: 'center' }}>
-            <Text numberOfLines={1} style={{ color: '#FFFFFF', fontSize: Math.max(6.5, Math.round(d * 0.125)), fontWeight: '900', letterSpacing: 0.3 }}>BRE</Text>
+        <View
+          style={{
+            width: d,
+            height: d,
+            borderRadius: Math.round(d * 0.5),
+            backgroundColor: '#FFFFFF',
+            borderWidth: outerRing,
+            borderColor: '#E30613',
+            alignItems: 'center',
+            justifyContent: 'center',
+            overflow: 'hidden',
+            shadowColor: '#000000',
+            shadowOffset: { width: 0, height: 2 },
+            shadowOpacity: 0.4,
+            shadowRadius: 3,
+            elevation: 3,
+          }}
+        >
+          <View style={{ position: 'absolute', top: 1, left: 0, right: 0, alignItems: 'center' }}>
+            <Text numberOfLines={1} style={{ color: '#FFFFFF', fontSize: Math.max(6, Math.round(d * 0.11)), fontWeight: '900', letterSpacing: 0.3 }}>
+              {code}
+            </Text>
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2 }}>
             <View style={{ width: Math.max(6, Math.round(beeW * 0.65)), height: 2, backgroundColor: '#141416' }} />
@@ -5299,22 +5878,47 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
             </View>
             <View style={{ width: Math.max(6, Math.round(beeW * 0.65)), height: 2, backgroundColor: '#141416' }} />
           </View>
-          <View style={{ position: 'absolute', bottom: 0, left: 0, right: 0, alignItems: 'center' }}>
-            <Text numberOfLines={1} style={{ color: '#FFFFFF', fontSize: Math.max(5, Math.round(d * 0.09)), fontWeight: '900' }}>18 • 89</Text>
+          <View style={{ position: 'absolute', bottom: 1, left: 0, right: 0, alignItems: 'center' }}>
+            <Text numberOfLines={1} style={{ color: '#FFFFFF', fontSize: Math.max(5, Math.round(d * 0.09)), fontWeight: '900' }}>
+              18 • 89
+            </Text>
           </View>
         </View>
       </View>
     );
   }
 
+  // TRACTOR BOYS FC (IPS) — Kırmızı çerçeveli kalkan, üstte mavi IPS bandı, ortada beyaz at & top, altta dalgalı şerit
   if (theme.styleId === 'c59_ips_crest') {
     const topBandH = Math.max(10, Math.round(h * 0.24));
     const waveBandH = Math.max(6, Math.round(h * 0.15));
     return (
       <View style={{ width: Math.round(w * 1.15), height: h, alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-        <View style={{ width: w, height: h, borderTopLeftRadius: Math.round(w * 0.12), borderTopRightRadius: Math.round(w * 0.12), borderBottomLeftRadius: Math.round(w * 0.45), borderBottomRightRadius: Math.round(w * 0.45), borderWidth: Math.max(2.5, Math.round(w * 0.08)), borderColor: '#DC2626', backgroundColor: '#0044A9', overflow: 'hidden', alignItems: 'center', justifyContent: 'space-between', shadowColor: '#000000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.4, shadowRadius: 3, elevation: 3 }}>
+        <View
+          style={{
+            width: w,
+            height: h,
+            borderTopLeftRadius: Math.round(w * 0.12),
+            borderTopRightRadius: Math.round(w * 0.12),
+            borderBottomLeftRadius: Math.round(w * 0.45),
+            borderBottomRightRadius: Math.round(w * 0.45),
+            borderWidth: Math.max(2.5, Math.round(w * 0.08)),
+            borderColor: '#DC2626',
+            backgroundColor: '#0044A9',
+            overflow: 'hidden',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            shadowColor: '#000000',
+            shadowOffset: { width: 0, height: 2 },
+            shadowOpacity: 0.4,
+            shadowRadius: 3,
+            elevation: 3,
+          }}
+        >
           <View style={{ width: '100%', height: topBandH, backgroundColor: '#0044A9', borderBottomWidth: 1.5, borderBottomColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' }}>
-            <Text numberOfLines={1} style={{ color: '#FFFFFF', fontSize: Math.max(7.5, Math.round(w * 0.18)), fontWeight: '900', letterSpacing: 0.4 }}>{code}</Text>
+            <Text numberOfLines={1} style={{ color: '#FFFFFF', fontSize: Math.max(7.5, Math.round(w * 0.18)), fontWeight: '900', letterSpacing: 0.4 }}>
+              {code}
+            </Text>
           </View>
           <View style={{ flex: 1, width: '100%', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}>
             <View style={{ width: Math.max(14, Math.round(w * 0.44)), height: Math.max(10, Math.round(h * 0.26)), backgroundColor: '#FFFFFF', borderRadius: 4, alignItems: 'flex-end', justifyContent: 'flex-end', padding: 2 }}>
@@ -5330,24 +5934,69 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
     );
   }
 
+  // COTTAGERS WHITES (FUL) — Siyah beyaz kırmızı beyaz siyah 5 parçalı çubuklu, üst kısımda kırmızı F, beyaz U, kırmızı L
   if (theme.styleId === 'c60_ful_crest') {
     const letters = (code || 'FUL').slice(0, 3).split('');
     const bandTop = Math.max(2, Math.round(h * 0.14));
     const bandH = Math.max(12, Math.round(h * 0.32));
-    const shapeRadius = { borderTopLeftRadius: Math.round(w * 0.14), borderTopRightRadius: Math.round(w * 0.14), borderBottomLeftRadius: Math.round(w * 0.52), borderBottomRightRadius: Math.round(w * 0.52) };
+    const shapeRadius = {
+      borderTopLeftRadius: Math.round(w * 0.14),
+      borderTopRightRadius: Math.round(w * 0.14),
+      borderBottomLeftRadius: Math.round(w * 0.52),
+      borderBottomRightRadius: Math.round(w * 0.52),
+    };
     return (
       <View style={{ width: Math.round(w * 1.15), height: h, alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-        <View style={{ width: w, height: h, ...shapeRadius, borderWidth: 2, borderColor: '#141416', overflow: 'hidden', flexDirection: 'row', shadowColor: '#000000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.4, shadowRadius: 3, elevation: 3 }}>
+        <View
+          style={{
+            width: w,
+            height: h,
+            ...shapeRadius,
+            borderWidth: 2,
+            borderColor: '#141416',
+            overflow: 'hidden',
+            flexDirection: 'row',
+            shadowColor: '#000000',
+            shadowOffset: { width: 0, height: 2 },
+            shadowOpacity: 0.4,
+            shadowRadius: 3,
+            elevation: 3,
+          }}
+        >
           <View style={{ flex: 0.85, backgroundColor: '#141416' }} />
           <View style={{ flex: 1.1, backgroundColor: '#FFFFFF' }} />
           <View style={{ flex: 1.1, backgroundColor: '#DC2626' }} />
           <View style={{ flex: 1.1, backgroundColor: '#FFFFFF' }} />
           <View style={{ flex: 0.85, backgroundColor: '#141416' }} />
-          <View style={{ position: 'absolute', top: bandTop, left: 0, right: 0, height: bandH, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
+
+          <View
+            style={{
+              position: 'absolute',
+              top: bandTop,
+              left: 0,
+              right: 0,
+              height: bandH,
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
             <View style={{ flex: 0.85 }} />
-            <View style={{ flex: 1.1, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: '#DC2626', fontSize: Math.max(9, Math.round(w * 0.22)), fontWeight: '900' }}>{letters[0] || 'F'}</Text></View>
-            <View style={{ flex: 1.1, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: '#FFFFFF', fontSize: Math.max(9, Math.round(w * 0.22)), fontWeight: '900' }}>{letters[1] || 'U'}</Text></View>
-            <View style={{ flex: 1.1, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: '#DC2626', fontSize: Math.max(9, Math.round(w * 0.22)), fontWeight: '900' }}>{letters[2] || 'L'}</Text></View>
+            <View style={{ flex: 1.1, alignItems: 'center', justifyContent: 'center' }}>
+              <Text style={{ color: '#DC2626', fontSize: Math.max(9, Math.round(w * 0.22)), fontWeight: '900' }}>
+                {letters[0] || 'F'}
+              </Text>
+            </View>
+            <View style={{ flex: 1.1, alignItems: 'center', justifyContent: 'center' }}>
+              <Text style={{ color: '#FFFFFF', fontSize: Math.max(9, Math.round(w * 0.22)), fontWeight: '900' }}>
+                {letters[1] || 'U'}
+              </Text>
+            </View>
+            <View style={{ flex: 1.1, alignItems: 'center', justifyContent: 'center' }}>
+              <Text style={{ color: '#DC2626', fontSize: Math.max(9, Math.round(w * 0.22)), fontWeight: '900' }}>
+                {letters[2] || 'L'}
+              </Text>
+            </View>
             <View style={{ flex: 0.85 }} />
           </View>
         </View>
@@ -5355,13 +6004,52 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
     );
   }
 
+  // AFC CHERRY GROVE (BOU) — Kalkan formunda ortadan ikiye bölünmüş: sol kırmızı, sağ kırmızı-siyah çubuklu, sol üst-orta altın BOU
   if (theme.styleId === 'c61_bou_crest') {
-    const shapeRadius = { borderTopLeftRadius: Math.round(w * 0.14), borderTopRightRadius: Math.round(w * 0.14), borderBottomLeftRadius: Math.round(w * 0.52), borderBottomRightRadius: Math.round(w * 0.52) };
+    const shapeRadius = {
+      borderTopLeftRadius: Math.round(w * 0.14),
+      borderTopRightRadius: Math.round(w * 0.14),
+      borderBottomLeftRadius: Math.round(w * 0.52),
+      borderBottomRightRadius: Math.round(w * 0.52),
+    };
     return (
       <View style={{ width: Math.round(w * 1.15), height: h, alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-        <View style={{ width: w, height: h, ...shapeRadius, borderWidth: 2, borderColor: '#D4AF37', overflow: 'hidden', flexDirection: 'row', shadowColor: '#000000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.4, shadowRadius: 3, elevation: 3 }}>
-          <View style={{ flex: 1, backgroundColor: '#DA291C', alignItems: 'center', justifyContent: 'flex-start', paddingTop: Math.max(4, Math.round(h * 0.14)) }}>
-            <Text numberOfLines={1} style={{ color: '#FACC15', fontSize: Math.max(8, Math.round(w * 0.19)), fontWeight: '900', letterSpacing: 0.3 }}>{code}</Text>
+        <View
+          style={{
+            width: w,
+            height: h,
+            ...shapeRadius,
+            borderWidth: 2,
+            borderColor: '#D4AF37',
+            overflow: 'hidden',
+            flexDirection: 'row',
+            shadowColor: '#000000',
+            shadowOffset: { width: 0, height: 2 },
+            shadowOpacity: 0.4,
+            shadowRadius: 3,
+            elevation: 3,
+          }}
+        >
+          <View
+            style={{
+              flex: 1,
+              backgroundColor: '#DA291C',
+              alignItems: 'center',
+              justifyContent: 'flex-start',
+              paddingTop: Math.max(4, Math.round(h * 0.14)),
+            }}
+          >
+            <Text
+              numberOfLines={1}
+              style={{
+                color: '#FACC15',
+                fontSize: Math.max(8, Math.round(w * 0.19)),
+                fontWeight: '900',
+                letterSpacing: 0.3,
+              }}
+            >
+              {code}
+            </Text>
           </View>
           <View style={{ flex: 1, flexDirection: 'row' }}>
             <View style={{ flex: 1, backgroundColor: '#DA291C' }} />
@@ -5374,23 +6062,50 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
     );
   }
 
+  // DİĞER LİGLER İÇİN GERÇEK KULÜP RENK & FORMLARINA UYARLANMIŞ ÖZEL TASARIMLAR
   if (theme.styleId === 'c63_world_club_crest') {
     const hVal = hashStr(teamName);
     const variant = hVal % 6;
+    const isLight = (hex: string) => {
+      const c = hex.replace('#', '').trim();
+      if (c.length !== 6) return false;
+      const r = parseInt(c.slice(0, 2), 16);
+      const g = parseInt(c.slice(2, 4), 16);
+      const b = parseInt(c.slice(4, 6), 16);
+      return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.62;
+    };
+    const bothLight = isLight(theme.primary) && isLight(theme.secondary);
     const boxStyle =
-      variant === 0 ? { width: w, height: w, borderRadius: Math.round(w * 0.5) }
-      : variant === 1 ? { width: w, height: h, borderTopLeftRadius: Math.round(w * 0.15), borderTopRightRadius: Math.round(w * 0.15), borderBottomLeftRadius: Math.round(w * 0.52), borderBottomRightRadius: Math.round(w * 0.52) }
-      : variant === 2 ? { width: Math.round(w * 1.08), height: Math.round(h * 0.86), borderRadius: Math.round(w * 0.54) }
-      : variant === 3 ? { width: w, height: h, borderRadius: Math.round(w * 0.28) }
-      : variant === 4 ? { width: w, height: h, borderTopLeftRadius: Math.round(w * 0.44), borderTopRightRadius: Math.round(w * 0.44), borderBottomLeftRadius: 8, borderBottomRightRadius: 8 }
-      : { width: Math.round(w * 0.8), height: Math.round(w * 0.8), borderRadius: 5, transform: [{ rotate: '45deg' }] };
-
-    const worldCodeColor = rcContrast(theme.primary, [theme.trim, theme.secondary, '#FFFFFF']);
-    const worldShadow = rcIsLight(worldCodeColor) ? 'rgba(11,17,32,0.92)' : 'rgba(255,255,255,0.9)';
+      variant === 0
+        ? { width: w, height: w, borderRadius: Math.round(w * 0.5) }
+        : variant === 1
+          ? { width: w, height: h, borderTopLeftRadius: Math.round(w * 0.15), borderTopRightRadius: Math.round(w * 0.15), borderBottomLeftRadius: Math.round(w * 0.52), borderBottomRightRadius: Math.round(w * 0.52) }
+          : variant === 2
+            ? { width: Math.round(w * 1.08), height: Math.round(h * 0.86), borderRadius: Math.round(w * 0.54) }
+            : variant === 3
+              ? { width: w, height: h, borderRadius: Math.round(w * 0.28) }
+              : variant === 4
+                ? { width: w, height: h, borderTopLeftRadius: Math.round(w * 0.44), borderTopRightRadius: Math.round(w * 0.44), borderBottomLeftRadius: 8, borderBottomRightRadius: 8 }
+                : { width: Math.round(w * 0.8), height: Math.round(w * 0.8), borderRadius: 5, transform: [{ rotate: '45deg' }] };
 
     return (
       <View style={{ width: Math.round(w * 1.15), height: h, alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-        <View style={{ ...boxStyle, backgroundColor: theme.primary, borderWidth: 2, borderColor: theme.trim, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', shadowColor: '#000000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.4, shadowRadius: 3, elevation: 3 }}>
+        <View
+          style={{
+            ...boxStyle,
+            backgroundColor: theme.primary,
+            borderWidth: 2,
+            borderColor: theme.trim,
+            overflow: 'hidden',
+            alignItems: 'center',
+            justifyContent: 'center',
+            shadowColor: '#000000',
+            shadowOffset: { width: 0, height: 2 },
+            shadowOpacity: 0.4,
+            shadowRadius: 3,
+            elevation: 3,
+          }}
+        >
           {(hVal % 3 === 0) && (
             <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, flexDirection: 'row' }}>
               <View style={{ flex: 1, backgroundColor: theme.primary }} />
@@ -5408,13 +6123,44 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
           {(hVal % 3 === 2) && (
             <View style={{ position: 'absolute', top: 0, left: 0, right: 0, height: Math.max(7, Math.round(h * 0.3)), backgroundColor: theme.secondary }} />
           )}
-          <View style={{ transform: variant === 5 ? [{ rotate: '-45deg' }] : undefined }}>
-            <Text numberOfLines={1} style={{ color: worldCodeColor, fontSize: code.length >= 4 ? Math.max(8, Math.round(w * 0.19)) : Math.max(9, Math.round(w * 0.23)), fontWeight: '900', letterSpacing: 0.4, textShadowColor: worldShadow, textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2.2 }}>{code}</Text>
+
+          <View
+            style={{
+              transform: variant === 5 ? [{ rotate: '-45deg' }] : undefined,
+              backgroundColor: bothLight ? 'rgba(255,255,255,0.86)' : 'rgba(11,17,32,0.75)',
+              borderWidth: 1,
+              borderColor: theme.secondary,
+              borderRadius: 4,
+              paddingHorizontal: 3,
+              paddingVertical: 0.5,
+            }}
+          >
+            <Text
+              numberOfLines={1}
+              style={{
+                color: bothLight ? '#0B1120' : '#FFFFFF',
+                fontSize: code.length >= 4 ? Math.max(7.5, Math.round(w * 0.18)) : Math.max(8.5, Math.round(w * 0.22)),
+                fontWeight: '900',
+                letterSpacing: 0.3,
+              }}
+            >
+              {code}
+            </Text>
           </View>
         </View>
       </View>
     );
   }
+
+  const isLightHex = (hex: string) => {
+    const clean = hex.replace('#', '').trim();
+    if (clean.length !== 6) return false;
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    return luminance > 0.62;
+  };
 
   const isCircle = ['c01_round_classic', 'c02_round_double_ring', 'c03_round_split_v', 'c04_round_split_h', 'c05_round_stripes_v', 'c06_round_stripes_h', 'c29_medallion_belt'].includes(theme.styleId);
   const isEllipse = ['c12_ellipse_classic', 'c13_ellipse_split', 'c14_ellipse_frame', 'c15_ellipse_stripes'].includes(theme.styleId);
@@ -5433,11 +6179,19 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
     if (isTriangle) return { borderTopLeftRadius: 8, borderTopRightRadius: 8, borderBottomLeftRadius: Math.round(w * 0.6), borderBottomRightRadius: Math.round(w * 0.6) };
     if (isHexagon || isOctagon) return { borderRadius: Math.round(w * 0.28) };
     if (isArch) return { borderTopLeftRadius: Math.round(w * 0.45), borderTopRightRadius: Math.round(w * 0.45), borderBottomLeftRadius: 8, borderBottomRightRadius: 8 };
-    return { borderTopLeftRadius: Math.round(w * 0.14), borderTopRightRadius: Math.round(w * 0.14), borderBottomLeftRadius: Math.round(w * 0.52), borderBottomRightRadius: Math.round(w * 0.52) };
+    return {
+      borderTopLeftRadius: Math.round(w * 0.14),
+      borderTopRightRadius: Math.round(w * 0.14),
+      borderBottomLeftRadius: Math.round(w * 0.52),
+      borderBottomRightRadius: Math.round(w * 0.52),
+    };
   })();
 
-  const defaultCodeColor = rcContrast(theme.primary, [theme.trim, theme.secondary, '#FFFFFF']);
-  const defaultShadow = rcIsLight(defaultCodeColor) ? 'rgba(11,17,32,0.92)' : 'rgba(255,255,255,0.9)';
+  const primaryLight = isLightHex(theme.primary);
+  const secondaryLight = isLightHex(theme.secondary);
+  const useDarkText = primaryLight && secondaryLight;
+  const pillBg = useDarkText ? 'rgba(255,255,255,0.82)' : 'rgba(11,17,32,0.72)';
+  const pillBorder = theme.trim;
 
   const renderShapePattern = () => {
     switch (theme.styleId) {
@@ -5509,7 +6263,18 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
         return (
           <>
             <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: theme.primary }} />
-            <View style={{ position: 'absolute', top: 3, bottom: 3, left: 3, right: 3, borderWidth: 1.75, borderColor: theme.secondary, borderRadius: isCircle || isEllipse ? 999 : 6 }} />
+            <View
+              style={{
+                position: 'absolute',
+                top: 3,
+                bottom: 3,
+                left: 3,
+                right: 3,
+                borderWidth: 1.75,
+                borderColor: theme.secondary,
+                borderRadius: isCircle || isEllipse ? 999 : 6,
+              }}
+            />
           </>
         );
       case 'c20_pennant_dual':
@@ -5525,24 +6290,75 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
           </View>
         );
       default:
-        return <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: theme.primary }} />;
+        return (
+          <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: theme.primary }} />
+        );
     }
   };
 
   return (
     <View style={{ width: Math.round(w * 1.15), height: h, alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-      <View style={{ width: w, height: h, ...outerShape, borderWidth: 2, borderColor: theme.trim, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', shadowColor: '#000000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.4, shadowRadius: 3, elevation: 3 }}>
+      <View
+        style={{
+          width: w,
+          height: h,
+          ...outerShape,
+          borderWidth: 2,
+          borderColor: theme.trim,
+          overflow: 'hidden',
+          alignItems: 'center',
+          justifyContent: 'center',
+          shadowColor: '#000000',
+          shadowOffset: { width: 0, height: 2 },
+          shadowOpacity: 0.4,
+          shadowRadius: 3,
+          elevation: 3,
+        }}
+      >
         {renderShapePattern()}
-        <View style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '38%', backgroundColor: 'rgba(255,255,255,0.14)' }} />
-        <View style={{ transform: isDiamond ? [{ rotate: '-45deg' }] : undefined }}>
-          <Text numberOfLines={1} style={{ color: defaultCodeColor, fontSize: code.length >= 4 ? Math.max(8, Math.round(w * 0.195)) : code.length === 3 ? Math.max(9, Math.round(w * 0.235)) : Math.max(10.5, Math.round(w * 0.28)), fontWeight: '900', letterSpacing: 0.4, textShadowColor: defaultShadow, textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2.2 }}>{code}</Text>
+        <View
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            height: '38%',
+            backgroundColor: 'rgba(255,255,255,0.14)',
+          }}
+        />
+        <View
+          style={{
+            transform: isDiamond ? [{ rotate: '-45deg' }] : undefined,
+            backgroundColor: pillBg,
+            borderWidth: 1,
+            borderColor: pillBorder,
+            borderRadius: 5,
+            paddingHorizontal: w >= 36 ? 4 : 3,
+            paddingVertical: 1,
+          }}
+        >
+          <Text
+            numberOfLines={1}
+            style={{
+              color: useDarkText ? '#0B1120' : '#FFFFFF',
+              fontSize:
+                code.length >= 4
+                  ? Math.max(7.5, Math.round(w * 0.19))
+                  : code.length === 3
+                    ? Math.max(8.5, Math.round(w * 0.23))
+                    : Math.max(10, Math.round(w * 0.28)),
+              fontWeight: '900',
+              letterSpacing: 0.4,
+            }}
+          >
+            {code}
+          </Text>
         </View>
       </View>
     </View>
   );
 }
-
-// ---------- GELİŞİM VE TEKNİK EKİP ETKİSİ ----------
+   // ---------- GELİŞİM VE TEKNİK EKİP ETKİSİ ----------
 function getTrainingMeta(focus?: TrainingFocus) {
   return TRAINING_PROGRAMS.find((t) => t.focus === (focus || 'Dengeli')) || TRAINING_PROGRAMS[0];
 }
@@ -5617,34 +6433,6 @@ function applyBalancedGrowth(p: Player, gain: number): { player: Player; leveled
 const eff = (p: Player) => p.rating + (p.form - 5) * 0.8 + (p.morale - 70) * 0.05;
 const isAvailable = (p?: Player) => !!p && p.inj === 0 && p.susp === 0 && p.loanStatus !== 'loaned_out';
 const onYellowEdge = (p: Player) => p.yellows > 0 && p.yellows % 4 === 3;
-
-function getInjuryDetailLabel(p: Player, lang: LangCode = 'tr'): string {
-  if (!p.inj || p.inj <= 0) return '';
-  const kindsTr = ['Kas Zorlanması', 'Adale Gerilmesi', 'Ayak Bileği Burkulması', 'Bağ Esnemesi', 'Hamstring Zorlanması'];
-  const kindsEn = ['Muscle Strain', 'Groin Pull', 'Ankle Sprain', 'Ligament Strain', 'Hamstring Strain'];
-  const kindsAr = ['شد عضلي', 'إجهاد عضلي', 'التواء الكاحل', 'تمدد أربطة', 'إجهاد العضلة الخلفية'];
-  const idx = hashStr(`${p.id}-${p.inj}`) % 5;
-  const kind = lang === 'tr' ? kindsTr[idx] : lang === 'ar_ma' ? kindsAr[idx] : kindsEn[idx];
-  const wkU = trText(lang, 'wkUnit');
-  if (lang === 'tr') return `${kind} (${p.inj} ${wkU} / ~${p.inj} maç)`;
-  if (lang === 'ar_ma') return `${kind} (${p.inj} ${wkU} / ~${p.inj} مباراة)`;
-  return `${kind} (${p.inj} ${wkU} / ~${p.inj} matches)`;
-}
-
-function getSuspensionDetailLabel(p: Player, lang: LangCode = 'tr'): string {
-  if (!p.susp || p.susp <= 0) return '';
-  const reason = p.reds > 0
-    ? (lang === 'tr' ? 'Kırmızı Kart' : lang === 'ar_ma' ? 'بطاقة حمراء' : 'Red Card')
-    : (lang === 'tr' ? '4 Sarı Kart' : lang === 'ar_ma' ? '4 بطاقات صفراء' : '4 Yellow Cards');
-  if (lang === 'tr') return `${reason} — ${p.susp} maç cezalı`;
-  if (lang === 'ar_ma') return `${reason} — موقوف ${p.susp} مباراة`;
-  return `${reason} — ${p.susp} match ban`;
-}
-
-function getConditionPct(p: Player): number {
-  const base = 100 - (p.inj > 0 ? 35 : 0) - ((p.form - 5) * -3) - ((100 - p.morale) * 0.25);
-  return Math.round(clamp(base, 35, 100));
-}
 
 const SEC_POS_MAP: Record<Pos, Pos[]> = {
   KL: [],
@@ -5834,164 +6622,178 @@ function buildXI(players: Player[], f: string, keep: string[] = []): string[] {
   return out;
 }
 
-// ---------- KADRO LİSTELERİ & LİG .TXT DOSYASI PARSER ----------
+// ---------- KADRO LİSTELERİ ----------
 const EXTRA_SQUADS: Record<string, RealPlayerSeed[]> = {};
 const REAL_SQUADS: Record<string, RealPlayerSeed[]> = {};
-let DYNAMIC_DRIVE_SQUADS: Record<string, RealPlayerSeed[]> = {};
 
-function splitTupleCells(cellsRaw: string): string[] {
-  const parts: string[] = [];
-  let cur = '';
-  let quote: '"' | "'" | null = null;
-  for (let i = 0; i < cellsRaw.length; i++) {
-    const ch = cellsRaw[i];
-    const prev = i > 0 ? cellsRaw[i - 1] : '';
-    if (quote) {
-      if (ch === quote && prev !== '\\') {
-        quote = null;
-      } else {
-        cur += ch;
+const getCustomSquadSeeds = (teamName: string): RealPlayerSeed[] | undefined => {
+  const extra = EXTRA_SQUADS?.[teamName];
+  if (extra && extra.length > 0) return extra;
+  const real = REAL_SQUADS?.[teamName];
+  if (real && real.length > 0) return real;
+  return undefined;
+};
+
+// ---------- GOOGLE DRIVE'DAN KADRO ÇEKME ----------
+// Drive'daki kadrolar dosyasının (ya da .txt dosyalarını içeren klasörün) paylaşım linki.
+// Dosya/klasör "Bağlantıya sahip olan herkes görüntüleyebilir" olarak paylaşılmalıdır.
+// Link boşsa veya internet yoksa son indirilen kadrolar (önbellek) kullanılır.
+const SQUADS_DRIVE_LINK = 'https://drive.google.com/drive/folders/1_IW9yqt0G66iB-Sv9UI94CgghKIWTWta';
+const SQUADS_CACHE_KEY = 'futbol-menajer-squads-cache-v1';
+
+function driveIdFromLink(link: string): { id: string; folder: boolean } | null {
+  const l = (link || '').trim();
+  if (!l) return null;
+  const folder = /\/folders\//.test(l);
+  const m = l.match(/\/(?:file\/d|folders)\/([a-zA-Z0-9_-]{10,})/) || l.match(/[?&]id=([a-zA-Z0-9_-]{10,})/);
+  if (m) return { id: m[1], folder };
+  if (/^[a-zA-Z0-9_-]{20,}$/.test(l)) return { id: l, folder: false };
+  return null;
+}
+
+// Kadro dosyası formatı: 'Takım Adı': [ ['Oyuncu', 'MO', 80, 25, 180, 75, 'OO', 84, 'Sol', 'Türkiye'], ... ],
+// JSON formatı da desteklenir: { "Takım Adı": [[...], ...] }
+function parseSquadText(text: string): Record<string, RealPlayerSeed[]> {
+  const out: Record<string, RealPlayerSeed[]> = {};
+  let i = 0;
+  const n = text.length;
+  const skip = () => {
+    while (i < n) {
+      const ch = text[i];
+      if (ch === '/' && text[i + 1] === '/') { while (i < n && text[i] !== '\n') i++; continue; }
+      if (ch === '/' && text[i + 1] === '*') { const e = text.indexOf('*/', i + 2); i = e < 0 ? n : e + 2; continue; }
+      if (ch === ' ' || ch === '\n' || ch === '\r' || ch === '\t' || ch === ',' || ch === ';') { i++; continue; }
+      break;
+    }
+  };
+  const readStr = (): string => {
+    const q = text[i++];
+    let r = '';
+    while (i < n && text[i] !== q) {
+      if (text[i] === '\\' && i + 1 < n) { r += text[i + 1]; i += 2; continue; }
+      r += text[i++];
+    }
+    i++;
+    return r;
+  };
+  const readVal = (): any => {
+    skip();
+    const ch = text[i];
+    if (ch === "'" || ch === '"') return readStr();
+    if (ch === '[') {
+      i++;
+      const arr: any[] = [];
+      for (;;) {
+        skip();
+        if (i >= n) break;
+        if (text[i] === ']') { i++; break; }
+        arr.push(readVal());
       }
-    } else if (ch === '"' || ch === "'") {
-      quote = ch;
-    } else if (ch === ',') {
-      parts.push(cur.trim());
-      cur = '';
-    } else {
-      cur += ch;
+      return arr;
     }
+    const m = text.slice(i, i + 40).match(/^(-?\d+(?:\.\d+)?|null|undefined|true|false)/);
+    if (m) {
+      i += m[1].length;
+      if (m[1] === 'null') return null;
+      if (m[1] === 'undefined') return undefined;
+      if (m[1] === 'true') return true;
+      if (m[1] === 'false') return false;
+      return Number(m[1]);
+    }
+    i++;
+    return undefined;
+  };
+  while (i < n) {
+    skip();
+    if (i >= n) break;
+    const ch = text[i];
+    if (ch === "'" || ch === '"') {
+      const key = readStr();
+      skip();
+      if (text[i] === ':') {
+        i++;
+        skip();
+        if (text[i] === '[') {
+          const val = readVal();
+          if (Array.isArray(val)) {
+            const rows = val.filter(
+              (r: any) => Array.isArray(r) && typeof r[0] === 'string' && typeof r[1] === 'string' && typeof r[2] === 'number' && typeof r[3] === 'number'
+            ) as RealPlayerSeed[];
+            if (rows.length >= 11) out[key] = rows;
+          }
+        }
+      }
+      continue;
+    }
+    i++;
   }
-  if (cur.trim().length > 0 || parts.length > 0) parts.push(cur.trim());
-  return parts;
+  return out;
 }
 
-function parseSquadTextToMap(rawText: string): Record<string, RealPlayerSeed[]> {
-  const parsed: Record<string, RealPlayerSeed[]> = {};
-  if (!rawText || typeof rawText !== 'string') return parsed;
-
-  const normalized = rawText.replace(/\r\n/g, '\n').replace(/\r/g, '\n').replace(/^\uFEFF/, '');
-  if (normalized.trim().startsWith('<!DOCTYPE html') || normalized.trim().startsWith('<html')) {
-    return parsed;
-  }
-
-  const teamBlockRegex = /['"]([^'"]+)['"]\s*:\s*\[([\s\S]*?)\n\s*\],?/g;
-  const rowRegex = /\[([^\[\]]+)\]/g;
-
-  let tMatch: RegExpExecArray | null;
-  while ((tMatch = teamBlockRegex.exec(normalized)) !== null) {
-    const teamName = tMatch[1].trim();
-    const blockBody = tMatch[2];
-    const rows: RealPlayerSeed[] = [];
-
-    let rMatch: RegExpExecArray | null;
-    while ((rMatch = rowRegex.exec(blockBody)) !== null) {
-      const cellsRaw = rMatch[1].trim();
-      if (!cellsRaw) continue;
-      const parts = splitTupleCells(cellsRaw);
-
-      const unq = (v?: string) => {
-        if (!v) return null;
-        const s = v.trim();
-        if (!s || s === 'null' || s === 'undefined') return null;
-        return s.replace(/^['"]|['"]$/g, '').replace(/\\'/g, "'");
-      };
-      const numOrNull = (v?: string): number | null => {
-        const clean = unq(v);
-        if (!clean) return null;
-        const n = Number(clean);
-        return Number.isFinite(n) ? n : null;
-      };
-
-      const pName = unq(parts[0]);
-      const pPosRaw = unq(parts[1]);
-      const pRating = numOrNull(parts[2]);
-      const pAge = numOrNull(parts[3]);
-      if (!pName || !pPosRaw || pRating === null || pAge === null) continue;
-      if (!POS.includes(pPosRaw as Pos)) continue;
-
-      const pHeight = numOrNull(parts[4]);
-      const pWeight = numOrNull(parts[5]);
-      const pPos2Raw = unq(parts[6]);
-      const pPos2: Pos | null = pPos2Raw && POS.includes(pPos2Raw as Pos) ? (pPos2Raw as Pos) : null;
-      const pPotNum = numOrNull(parts[7]);
-      const pFootRaw = unq(parts[8]);
-      const pFoot: Foot | null = pFootRaw === 'Sağ' || pFootRaw === 'Sol' || pFootRaw === 'Çift' ? pFootRaw : null;
-      const pNation = unq(parts[9]);
-
-      rows.push([
-        pName,
-        pPosRaw as Pos,
-        pRating,
-        pAge,
-        pHeight,
-        pWeight,
-        pPos2,
-        pPotNum ?? undefined,
-        pFoot,
-        pNation,
-      ]);
-    }
-
-    if (rows.length > 0) {
-      parsed[teamName] = rows;
-    }
-  }
-  return parsed;
-}
-
-async function fetchSingleTxtFileText(fileId: string): Promise<string | null> {
-  const candidates = [
-    `https://drive.google.com/uc?export=download&id=${fileId}`,
-    `https://docs.google.com/uc?export=download&id=${fileId}`,
+async function fetchDriveText(id: string): Promise<string | null> {
+  const urls = [
+    `https://drive.usercontent.google.com/download?id=${id}&export=download&confirm=t`,
+    `https://drive.google.com/uc?export=download&id=${id}`,
   ];
-  for (const url of candidates) {
+  for (const u of urls) {
     try {
-      const resp = await fetch(url);
-      if (!resp.ok) continue;
-      const text = await resp.text();
-      if (!text || text.trim().length < 10) continue;
-      const trimmed = text.trimStart();
-      if (trimmed.startsWith('<!DOCTYPE html') || trimmed.startsWith('<html')) continue;
-      return text;
+      const res = await fetch(u);
+      if (!res.ok) continue;
+      const txt = await res.text();
+      if (txt && !/^\s*<(!doctype|html)/i.test(txt)) return txt;
     } catch (e) {}
   }
   return null;
 }
 
-async function fetchDriveSquadsFromFolder(): Promise<{ squads: Record<string, RealPlayerSeed[]>; loadedFiles: number }> {
+async function fetchDriveSquads(link: string): Promise<Record<string, RealPlayerSeed[]>> {
+  const ref = driveIdFromLink(link);
+  if (!ref) return {};
   const merged: Record<string, RealPlayerSeed[]> = {};
-  let loadedFiles = 0;
-
-  await Promise.all(
-    DRIVE_SQUAD_FILES.map(async (f) => {
-      try {
-        const text = await fetchSingleTxtFileText(f.fileId);
-        if (!text) return;
-        const teamMap = parseSquadTextToMap(text);
-        const keys = Object.keys(teamMap);
-        if (keys.length > 0) {
-          loadedFiles += 1;
-          keys.forEach((k) => {
-            merged[k] = teamMap[k];
-          });
-        }
-      } catch (e) {}
-    })
-  );
-
-  return { squads: merged, loadedFiles };
+  let fileIds: string[] = [ref.id];
+  if (ref.folder) {
+    try {
+      const res = await fetch(`https://drive.google.com/embeddedfolderview?id=${ref.id}`);
+      const html = await res.text();
+      const ids = Array.from(html.matchAll(/\/file\/d\/([a-zA-Z0-9_-]{10,})/g)).map((m) => m[1]);
+      fileIds = Array.from(new Set(ids));
+    } catch (e) {
+      fileIds = [];
+    }
+  }
+  for (const fid of fileIds) {
+    const txt = await fetchDriveText(fid);
+    if (txt) Object.assign(merged, parseSquadText(txt));
+  }
+  return merged;
 }
 
-const getCustomSquadSeeds = (teamName: string): RealPlayerSeed[] | undefined => {
-  const extra = EXTRA_SQUADS?.[teamName];
-  if (extra && extra.length > 0) return extra;
-  const drive = DYNAMIC_DRIVE_SQUADS?.[teamName];
-  if (drive && drive.length > 0) return drive;
-  const real = REAL_SQUADS?.[teamName];
-  if (real && real.length > 0) return real;
-  return undefined;
-};
-// ---------- GERÇEKÇİ TAKIM SEZON HEDEFİ, YÖNETİM BEKLENTİLERİ & KOVULMA MOTORU ----------
+let REMOTE_SQUADS_READY = false;
+async function ensureRemoteSquads(): Promise<number> {
+  if (REMOTE_SQUADS_READY) return Object.keys(REAL_SQUADS).length;
+  let squads: Record<string, RealPlayerSeed[]> = {};
+  if (SQUADS_DRIVE_LINK) {
+    try {
+      squads = await Promise.race([
+        fetchDriveSquads(SQUADS_DRIVE_LINK),
+        new Promise<Record<string, RealPlayerSeed[]>>((resolve) => setTimeout(() => resolve({}), 20000)),
+      ]);
+    } catch (e) {}
+  }
+  if (Object.keys(squads).length > 0) {
+    try { await AsyncStorage.setItem(SQUADS_CACHE_KEY, JSON.stringify(squads)); } catch (e) {}
+  } else {
+    try {
+      const cached = await AsyncStorage.getItem(SQUADS_CACHE_KEY);
+      if (cached) squads = JSON.parse(cached) || {};
+    } catch (e) {}
+  }
+  Object.assign(REAL_SQUADS, squads);
+  REMOTE_SQUADS_READY = Object.keys(squads).length > 0;
+  return Object.keys(squads).length;
+}
+
+// ---------- GERÇEKÇİ TAKIM SEZON HEDEFİ & KOVULMA DEĞERLENDİRME MOTORU ----------
 function computeTeamSeasonTarget(league: League, seed: TeamSeed, quota: QuotaEntry): SeasonTargetSpec {
   const sortedByRating = [...league.teams].sort((a, b) => b.rating - a.rating);
   const rankByStrength = Math.max(1, sortedByRating.findIndex((x) => x.name === seed.name) + 1);
@@ -6000,7 +6802,7 @@ function computeTeamSeasonTarget(league: League, seed: TeamSeed, quota: QuotaEnt
   const euroTotal = quota.ucl + quota.uel + quota.uecl;
 
   if (league.isSecondDiv) {
-    const directCount = Math.min(2, Math.max(1, Math.floor(league.rel)));
+    const directCount = 3; // ilk 3 üst lige yükselir
     const playoffCount = Math.min(totalTeams - directCount, directCount + 2);
     if (rankByStrength <= directCount || seed.rating >= maxRating - 1) {
       return {
@@ -6075,158 +6877,82 @@ function computeTeamSeasonTarget(league: League, seed: TeamSeed, quota: QuotaEnt
   };
 }
 
-function buildDetailedBoardExpectations(
-  league: League,
-  seed: TeamSeed,
-  quota: QuotaEntry,
-  lang: LangCode
-): { label: string; detail: string }[] {
-  const spec = computeTeamSeasonTarget(league, seed, quota);
-  const cupName = tLeagueCupName(lang, league);
-  const euroCup = fixedSeason1CupForTeam(seed.name) || cupForRank(quota, 1);
-  const isTr = lang === 'tr';
-
-  const items: { label: string; detail: string }[] = [
-    {
-      label: tLeagueName(lang, league),
-      detail: `${tSeasonTargetLabel(lang, spec)} (#${spec.targetRank})`,
-    },
-  ];
-
-  if (spec.category === 'title') {
-    items.push({
-      label: cupName,
-      detail: isTr ? 'Final oynamak ve kupayı müzeye getirmek' : 'Reach the Final and challenge for the trophy',
-    });
-  } else if (spec.category === 'euro' || spec.category === 'promotion') {
-    items.push({
-      label: cupName,
-      detail: isTr ? 'En az Yarı Final görmek' : 'Reach at least the Semi-Finals',
-    });
-  } else {
-    items.push({
-      label: cupName,
-      detail: isTr ? 'Çeyrek Final aşamasına yükselmek' : 'Progress to the Quarter-Finals',
-    });
-  }
-
-  if (euroCup) {
-    const eName = tCupName(lang, euroCup);
-    if (seed.rating >= 85) {
-      items.push({
-        label: eName,
-        detail: isTr ? 'Final oynamak ve kıta şampiyonluğu için savaşmak' : 'Reach the Final and fight for continental glory',
-      });
-    } else if (seed.rating >= 80) {
-      items.push({
-        label: eName,
-        detail: isTr ? 'En az Yarı Final aşamasına kalmak' : 'Reach at least the Semi-Finals',
-      });
-    } else {
-      items.push({
-        label: eName,
-        detail: isTr ? 'Lig aşamasını geçip eleme turlarına kalmak' : 'Advance past the League Phase into knockouts',
-      });
-    }
-  }
-
-  items.push({
-    label: isTr ? 'Mali Disiplin & Kadro' : 'Financial & Squad Policy',
-    detail: isTr
-      ? 'Maaş bütçesini dengede tutmak ve genç yeteneklere süre vermek'
-      : 'Keep wage bill balanced and integrate academy prospects',
-  });
-
-  return items;
-}
-
-function buildManagerAppointmentNewspaper(ctx: {
-  lang: LangCode;
-  country: string;
-  season: number;
-  teamName: string;
-  teamRating: number;
-  managerName: string;
-  managerStars: number;
-  trust: number;
-}): NewspaperIssue {
-  const isTr = ctx.lang === 'tr';
-  const myU = ctx.teamName.toUpperCase();
-  const mgr = ctx.managerName || (isTr ? 'Genç Menajer' : 'New Manager');
-  const mgrU = mgr.toUpperCase();
-  const teamStars = ratingToStars(ctx.teamRating);
-  const starGap = teamStars - ctx.managerStars;
-  const tierLabel = getClubTierLabel(ctx.teamRating, ctx.lang);
-  const [legend1, legend2] = pickClubLegends(ctx.teamName, ctx.country, ctx.season * 11 + 3);
-  const editionMeta = isTr
-    ? `SEZON ${ctx.season} • ÖZEL İMZA BASKISI • SAYI #${ctx.season * 100}`
-    : `SEASON ${ctx.season} • SPECIAL EDITION • ISSUE #${ctx.season * 100}`;
-  const legendRole = isTr ? `${ctx.teamName} Efsanesi` : `${ctx.teamName} Legend`;
-
-  if (starGap >= 1.5) {
-    return {
-      id: `np-appoint-${ctx.season}-${ctx.teamName}`,
-      phase: 'post',
-      reason: 'title_race',
-      reasonLabel: isTr ? 'FLAŞ TEKNİK DİREKTÖR İMZASI' : 'BREAKING APPOINTMENT',
-      tone: 'crisis',
-      editionMeta,
-      matchLine: `${ctx.teamName} • ${mgr}`,
-      headline: isTr
-        ? `${myU}, ${mgrU} İLE ANLAŞTI!`
-        : `${myU} APPOINT ${mgrU} AS NEW MANAGER!`,
-      subhead: isTr
-        ? `${tierLabel} ${ctx.teamName}, tecrübesiz teknik direktör ${mgr} ile sözleşme imzaladı; kulüp efsaneleri ve taraftarlar yönetimin bu tercihini sert sözlerle sorguluyor.`
-        : `${tierLabel} ${ctx.teamName} appointed inexperienced head coach ${mgr}; club legends and supporters are questioning the board's decision.`,
-      legendName: legend1,
-      legendRole,
-      legendQuote: isTr
-        ? `"${ctx.teamName} gibi her kulvarda kupa hedefleyen bir camiada tecrübesiz teknik direktör tercihi büyük risk taşır. Sahada hemen sonuç gelmezse baskı kısa sürede büyür."`
-        : `"For a club of ${ctx.teamName}'s ambitions, turning to an inexperienced head coach is a major gamble. Pressure will mount quickly without early results."`,
-      secondLegendName: legend2,
-      secondLegendQuote: isTr
-        ? `"Soyunma odasındaki yüksek beklentiyi yönetmek kolay değil. ${mgr} bu eleştirileri ancak sahadaki oyun ve galibiyetlerle aşabilir."`
-        : `"Managing high expectations in the dressing room takes time. ${mgr} will have to win over doubts through performances and results."`,
-      fanQuote: isTr
-        ? `"Büyük hedefler koyduğumuz sezonda tecrübesiz teknik direktör hamlesi tribünlerde endişe yarattı; sahada hemen karşılık görmek istiyoruz!"`
-        : `"Bringing in an inexperienced head coach ahead of an ambitious season has raised eyebrows in the stands—we want to see fight on the pitch right away!"`,
-      trustSnapshot: Math.round(ctx.trust),
-    };
-  }
-
-  return {
-    id: `np-appoint-${ctx.season}-${ctx.teamName}`,
-    phase: 'post',
-    reason: 'title_race',
-    reasonLabel: isTr ? 'YENİ DÖNEM BAŞLIYOR' : 'NEW ERA BEGINS',
-    tone: 'preview',
-    editionMeta,
-    matchLine: `${ctx.teamName} • ${mgr}`,
-    headline: isTr
-      ? `${myU}, ${mgrU} İLE SÖZLEŞME İMZALADI!`
-      : `${myU} UNVEIL ${mgrU} AS NEW BOSS!`,
-    subhead: isTr
-      ? `${ctx.teamName} yönetimi yeni sezonda takımın başına tecrübesiz teknik direktör ${mgr}'i getirdi. Camia yeni dönemin ilk adımlarını merakla bekliyor.`
-      : `${ctx.teamName} have named inexperienced head coach ${mgr} to lead the side into the new campaign.`,
-    legendName: legend1,
-    legendRole,
-    legendQuote: isTr
-      ? `"${mgr} için önemli bir sınav. Kulübün mücadele geleneğine sadık kalır ve sahada net bir oyun kurarsa taraftar desteğini alır."`
-      : `"An important test for ${mgr}. Stay true to the club's identity and show clear conviction on the pitch and the fans will back you."`,
-    secondLegendName: legend2,
-    secondLegendQuote: isTr
-      ? `"Sezona dengeli ve istekli başlamak özgüveni artırır. Kadro hedefler için gereken kaliteye sahip."`
-      : `"Starting the campaign with clarity and hunger will build confidence quickly."`,
-    fanQuote: isTr
-      ? `"Yeni hocamıza başarılar diliyoruz; sahada terinin son damlasına kadar mücadele eden bir ${ctx.teamName} görmek istiyoruz!"`
-      : `"Wishing the new boss all the best—give us committed football from the first whistle!"`,
-    trustSnapshot: Math.round(ctx.trust),
-  };
-}
-
 function formatBoardGoalForTeam(league: League, seed: TeamSeed, quota: QuotaEntry, lang: LangCode = 'tr'): string {
   const spec = computeTeamSeasonTarget(league, seed, quota);
   return `${tSeasonTargetLabel(lang, spec)} (#${spec.targetRank})`;
+}
+
+
+// ---------- KARİYER BAŞI YÖNETİM BEKLENTİLERİ ----------
+type BoardExpectItem = { icon: string; title: string; detail: string; level: 'must' | 'target' | 'bonus' };
+
+function computeBoardExpectations(league: League, seed: TeamSeed, quota: QuotaEntry, lang: LangCode = 'tr'): BoardExpectItem[] {
+  const tr = lang === 'tr';
+  const spec = computeTeamSeasonTarget(league, seed, quota);
+  const sorted = [...league.teams].sort((a, b) => b.rating - a.rating);
+  const strengthRank = Math.max(1, sorted.findIndex((x) => x.name === seed.name) + 1);
+  const items: BoardExpectItem[] = [];
+
+  items.push({
+    icon: '🏆',
+    title: tr ? 'Lig hedefi' : 'League target',
+    detail: `${tSeasonTargetLabel(lang, spec)} (#${spec.targetRank})`,
+    level: 'must',
+  });
+
+  if (!league.isSecondDiv) {
+    let cupStage: string | null = null;
+    if (spec.category === 'title') cupStage = strengthRank === 1 ? 'Final' : 'Yarı Final';
+    else if (spec.category === 'euro') cupStage = 'Çeyrek Final';
+    else if (spec.category === 'top_half') cupStage = 'Son 16';
+    const stageEn: Record<string, string> = { 'Final': 'the Final', 'Yarı Final': 'the Semi-final', 'Çeyrek Final': 'the Quarter-final', 'Son 16': 'the Round of 16' };
+    const stageTr: Record<string, string> = { 'Final': 'finaline', 'Yarı Final': 'yarı finaline', 'Çeyrek Final': 'çeyrek finaline', 'Son 16': 'son 16 turuna' };
+    items.push({
+      icon: '🥇',
+      title: tr ? 'Federasyon Kupası' : 'Domestic Cup',
+      detail: cupStage
+        ? (tr ? `Kupada ${stageTr[cupStage]} ulaşmak` : `Reach ${stageEn[cupStage]} of the cup`)
+        : (tr ? 'Kupa baskısı yok; sürpriz bir yürüyüş bonus sayılır' : 'No cup pressure; a surprise run is a bonus'),
+      level: cupStage ? (cupStage === 'Final' ? 'must' : 'target') : 'bonus',
+    });
+  }
+
+  const cup = fixedSeason1CupForTeam(seed.name);
+  if (cup) {
+    let stage: string;
+    if (cup === 'UCL') stage = strengthRank === 1 ? 'Final' : strengthRank <= 3 ? 'Yarı Final' : 'Son 16';
+    else if (cup === 'UEL') stage = strengthRank <= 2 ? 'Yarı Final' : 'Çeyrek Final';
+    else stage = strengthRank <= 2 ? 'Çeyrek Final' : 'Son 16';
+    const cupName = cup === 'UCL' ? (tr ? 'Şampiyonlar Ligi' : 'Champions League') : cup === 'UEL' ? (tr ? 'Avrupa Ligi' : 'Europa League') : (tr ? 'Konferans Ligi' : 'Conference League');
+    const stageEn: Record<string, string> = { 'Final': 'the Final', 'Yarı Final': 'the Semi-final', 'Çeyrek Final': 'the Quarter-final', 'Son 16': 'the Round of 16' };
+    const stageTr: Record<string, string> = { 'Final': 'finaline', 'Yarı Final': 'yarı finaline', 'Çeyrek Final': 'çeyrek finaline', 'Son 16': 'son 16 turuna' };
+    items.push({
+      icon: '🌍',
+      title: tr ? 'Avrupa Kupası' : 'European Cup',
+      detail: tr ? `${cupName}'nde ${stageTr[stage]} ulaşmak` : `Reach ${stageEn[stage]} in the ${cupName}`,
+      level: stage === 'Final' ? 'must' : 'target',
+    });
+  }
+
+  const startBudget = Math.max(3, Math.round(Math.pow(Math.max(1, seed.rating - 55), 2) / 6));
+  items.push({
+    icon: '💶',
+    title: tr ? 'Mali disiplin' : 'Financial discipline',
+    detail: tr
+      ? `Başlangıç bütçesi ${startBudget} M. Bütçeyi eksiye sürükleme; kurul -4 M altına inen harcama taleplerini reddeder`
+      : `Starting budget ${startBudget} M. Do not run into the red; the board rejects spending that takes the budget below -4 M`,
+    level: 'must',
+  });
+
+  items.push({
+    icon: '🤝',
+    title: tr ? 'Yönetim güveni' : 'Board trust',
+    detail: tr
+      ? 'Hedefleri tutturmak güveni artırır; kaçırmak azaltır. Güven sıfıra inerse kovulursun'
+      : 'Meeting targets raises trust; missing them lowers it. If trust hits zero you are sacked',
+    level: 'target',
+  });
+  return items;
 }
 
 function evaluateSeasonTargetOutcome(
@@ -6242,7 +6968,6 @@ function evaluateSeasonTargetOutcome(
   missedBadly: boolean;
   trustDelta: number;
   shouldFire: boolean;
-  grade: SeasonGrade;
   summary: string;
 } {
   const spec = computeTeamSeasonTarget(league, { name: myTeam.name, rating: myTeam.rating }, quota);
@@ -6279,25 +7004,11 @@ function evaluateSeasonTargetOutcome(
   const projectedTrust = clamp(currentTrust + trustDelta, 0, 100);
   const shouldFire = projectedTrust <= 0 || (missedBadly && projectedTrust < 40);
 
-  const wonAnyTrophy = finalRank === 1 || !!cupState?.champion || !!euroState?.champion;
-  let grade: SeasonGrade = 'C';
-  if (wonAnyTrophy || (metMainTarget && finalRank <= Math.max(1, spec.targetRank - 1))) {
-    grade = 'A';
-  } else if (metMainTarget) {
-    grade = 'B';
-  } else if (shouldFire || finalRank > totalTeams - league.rel || rankMiss >= 6) {
-    grade = 'F';
-  } else if (missedBadly || rankMiss >= 3) {
-    grade = 'D';
-  } else {
-    grade = 'C';
-  }
-
   const summary = metMainTarget
-    ? `Hedef tamamlandı (#${finalRank} / Hedef #${spec.targetRank}) • Not: ${grade}`
-    : `Hedef kaçırıldı (#${finalRank} / Hedef #${spec.targetRank}) • Not: ${grade}`;
+    ? `Hedef tamamlandı (#${finalRank} / Hedef #${spec.targetRank})`
+    : `Hedef kaçırıldı (#${finalRank} / Hedef #${spec.targetRank})`;
 
-  return { metMainTarget, missedBadly, trustDelta, shouldFire, grade, summary };
+  return { metMainTarget, missedBadly, trustDelta, shouldFire, summary };
 }
 
 function generateTeam(id: string, seed: TeamSeed, leagueObj?: League, quotaObj?: QuotaEntry, lang: LangCode = 'tr'): Team {
@@ -6353,8 +7064,6 @@ function generateTeam(id: string, seed: TeamSeed, leagueObj?: League, quotaObj?:
         targetRank: avgRating >= 82 ? 2 : avgRating >= 74 ? 5 : 14,
       });
 
-  const stadiumLevel = avgRating >= 85 ? 5 : avgRating >= 80 ? 4 : avgRating >= 74 ? 3 : avgRating >= 67 ? 2 : 1;
-
   return {
     id,
     name: seed.name,
@@ -6362,15 +7071,14 @@ function generateTeam(id: string, seed: TeamSeed, leagueObj?: League, quotaObj?:
     players,
     formation,
     style,
-    defenseAggression: 'Orta',
     xi,
     budget,
     setPieces: defaultSetPiecesForSquad(players),
     boardGoal,
     staff: defaultStaffForRating(avgRating),
     trainingFocus: 'Dengeli',
-    trainingFacilityLevel: stadiumLevel,
-    stadiumLevel,
+    trainingFacilityLevel: 1,
+    stadiumLevel: (() => { const st = teamStarRating(avgRating); return st >= 5 ? 5 : st >= 4.5 ? 4 : st >= 4 ? 3 : st >= 3 ? 2 : 1; })(),
   };
 }
 
@@ -6388,15 +7096,13 @@ function flagInitialRetirees(team: Team): { team: Team; names: string[] } {
 
 function genClubSaleList(allTeams: Team[], excludeTeamId: string): ClubListedPlayer[] {
   const list: ClubListedPlayer[] = [];
-  const seenPlayers = new Set<string>();
   const others = shuffle(allTeams.filter((t) => t.id !== excludeTeamId));
 
   for (const tm of others) {
     if (list.length >= 45) break;
-    const cands = tm.players.filter((p) => !p.retiring && p.loanStatus === 'none' && !seenPlayers.has(`${p.name.toLowerCase()}|${p.pos}|${p.age}`));
+    const cands = tm.players.filter((p) => !p.retiring && p.loanStatus === 'none');
     if (!cands.length) continue;
     const picked = pick(cands);
-    seenPlayers.add(`${picked.name.toLowerCase()}|${picked.pos}|${picked.age}`);
     const fee = Math.max(0.5, Math.round(picked.val * (0.9 + Math.random() * 0.25) * 10) / 10);
     list.push({
       player: { ...picked, forSale: true, forLoan: false },
@@ -6411,15 +7117,13 @@ function genClubSaleList(allTeams: Team[], excludeTeamId: string): ClubListedPla
 
 function genClubLoanList(allTeams: Team[], excludeTeamId: string): ClubListedPlayer[] {
   const list: ClubListedPlayer[] = [];
-  const seenPlayers = new Set<string>();
   const others = shuffle(allTeams.filter((t) => t.id !== excludeTeamId));
 
   for (const tm of others) {
     if (list.length >= 40) break;
-    const cands = tm.players.filter((p) => !p.retiring && p.loanStatus === 'none' && !seenPlayers.has(`${p.name.toLowerCase()}|${p.pos}|${p.age}`));
+    const cands = tm.players.filter((p) => !p.retiring && p.loanStatus === 'none');
     if (!cands.length) continue;
     const picked = pick(cands);
-    seenPlayers.add(`${picked.name.toLowerCase()}|${picked.pos}|${picked.age}`);
     const weeks = pick([12, 16, 20]);
     const fee = +(Math.max(0.2, Math.round(picked.val * 0.2 * 10) / 10)).toFixed(1);
     const buyOptionFee = Math.random() < 0.65
@@ -6449,22 +7153,40 @@ function genFreeAgents(): Player[] {
     .sort((a, b) => b.rating - a.rating);
 }
 
+function mapAnyTeam(game: Game, id: string, fn: (t: Team) => Team): Partial<Game> {
+  const out: Partial<Game> = {};
+  if (game.teams.some((x) => x.id === id)) out.teams = game.teams.map((x) => (x.id === id ? fn(x) : x));
+  else if ((game.worldTeams || []).some((x) => x.id === id)) out.worldTeams = (game.worldTeams || []).map((x) => (x.id === id ? fn(x) : x));
+  else if (game.euro && game.euro.rivals.some((x) => x.id === id)) out.euro = { ...game.euro, rivals: game.euro.rivals.map((x) => (x.id === id ? fn(x) : x)) };
+  else if (game.cup && game.cup.extraTeams.some((x) => x.id === id)) out.cup = { ...game.cup, extraTeams: game.cup.extraTeams.map((x) => (x.id === id ? fn(x) : x)) };
+  return out;
+}
+
+function recalcTeamRating(tm: Team): number {
+  const xiPl = tm.xi.map((id) => tm.players.find((p) => p.id === id)).filter(Boolean) as Player[];
+  if (xiPl.length < 11) return tm.rating;
+  return Math.round(xiPl.reduce((s, p) => s + p.rating, 0) / xiPl.length);
+}
+
 function simulateOpponentTransfers(game: Game, countOverride?: number): string[] {
-  const addedNews: string[] = [];
-  const allTeams = [...game.teams, ...(game.worldTeams || [])].filter((t) => t.id !== game.teamId);
-  if (allTeams.length < 4) return addedNews;
+  const candidatesNews: { score: number; text: string }[] = [];
+  // Oyuncunun kendi takımı hariç oyundaki tüm lig ve kulüpler (üst ligler, ikinci ligler, dünya ligleri)
+  const allTeams = [...game.teams, ...(game.worldTeams || [])].filter((t) => t.id !== game.teamId && t.players.length > 0);
+  if (allTeams.length < 4) return [];
 
   const isWindow = (game.phase || 'season') !== 'season';
-  const movesCount = countOverride ?? (isWindow ? rnd(3, 5) : Math.random() < 0.55 ? rnd(1, 2) : 0);
+  const base = isWindow ? Math.round(allTeams.length * 0.14) : Math.round(allTeams.length * 0.015);
+  const movesCount = countOverride !== undefined ? Math.max(countOverride, Math.round(base * 0.6)) : isWindow ? Math.max(rnd(3, 5), base) : Math.max(Math.random() < 0.55 ? rnd(1, 2) : 0, base);
 
   for (let m = 0; m < movesCount; m++) {
     const buyer = pick(allTeams);
-    const sellerPool = allTeams.filter((t) => t.id !== buyer.id && t.players.length > 16);
+    // Satıcı: alıcıya yakın seviyede kulüpler (alt/üst lig dahil)
+    const sellerPool = allTeams.filter((t) => t.id !== buyer.id && t.players.length > 16 && Math.abs(t.rating - buyer.rating) <= 14);
     const seller = sellerPool.length ? pick(sellerPool) : null;
     if (!seller) continue;
 
     const candidates = seller.players.filter(
-      (p) => !buyer.xi.includes(p.id) && p.loanStatus !== 'loaned_out' && !p.retiring
+      (p) => p.loanStatus !== 'loaned_out' && !p.retiring && p.rating <= buyer.rating + 6
     );
     if (!candidates.length) continue;
 
@@ -6473,9 +7195,13 @@ function simulateOpponentTransfers(game: Game, countOverride?: number): string[]
     const fee = isLoan
       ? +(Math.max(0.2, target.val * 0.12)).toFixed(1)
       : +(Math.max(0.5, target.val * (0.92 + Math.random() * 0.2))).toFixed(1);
+    if (buyer.budget < fee || buyer.players.length >= 35) continue;
+    game.clubSaleList = (game.clubSaleList || []).filter((x) => x.player.id !== target.id);
+    game.clubLoanList = (game.clubLoanList || []).filter((x) => x.player.id !== target.id);
 
     seller.players = seller.players.filter((x) => x.id !== target.id);
     seller.xi = buildXI(seller.players, seller.formation);
+    seller.rating = recalcTeamRating(seller);
     seller.budget = +(seller.budget + fee).toFixed(1);
 
     const movedPlayer: Player = {
@@ -6491,11 +7217,13 @@ function simulateOpponentTransfers(game: Game, countOverride?: number): string[]
 
     buyer.players.push(movedPlayer);
     buyer.xi = buildXI(buyer.players, buyer.formation);
+    buyer.rating = recalcTeamRating(buyer);
     buyer.budget = Math.max(0.2, +(buyer.budget - fee).toFixed(1));
 
-    addedNews.push(`TRANSFER: ${buyer.name} ← ${movedPlayer.name} (${seller.name}, ${fmt(fee)})`);
+    candidatesNews.push({ score: target.rating, text: `TRANSFER: ${buyer.name} ← ${movedPlayer.name} (${seller.name}, ${fmt(fee)})` });
   }
-  return addedNews;
+  // Haber akışı şişmesin: en dikkat çeken 6 transfer
+  return candidatesNews.sort((a, b) => b.score - a.score).slice(0, 6).map((x) => x.text);
 }
 
 const t = (s: string): TeamSeed[] =>
@@ -6652,7 +7380,19 @@ const LEAGUES: League[] = [
     secondDiv: t('Toros Kırmızı SK:58|Güneydoğu Mavi SK:57|Kuzey Anadolu SK:57|Batı Karadeniz SK:57'),
   },
 ];
+
 // ---------- 6 ÜST/ALT LİG ÇİFTİNİN VERİ BANKASI PUAN DURUMUNA GÖRE YÜKSELME / DÜŞME GEÇİŞİ ----------
+function getPairedSixLeague(leagueId: string): { topLeague: League; bottomLeague: League } | null {
+  for (const [topId, botId] of SIX_LEAGUE_PAIRS) {
+    if (leagueId === topId || leagueId === botId) {
+      const topLeague = LEAGUES.find((l) => l.id === topId);
+      const bottomLeague = LEAGUES.find((l) => l.id === botId);
+      if (topLeague && bottomLeague) return { topLeague, bottomLeague };
+    }
+  }
+  return null;
+}
+
 function getLeagueStandingsFromDataBank(
   lg: League,
   game: Game,
@@ -6972,15 +7712,51 @@ function euroLeagueTable(euro: EuroState, allTeams: Team[]): Row[] {
   return Array.from(map.values()).sort((x, y) => y.pts - x.pts || y.gd - x.gd || y.gf - x.gf || x.name.localeCompare(y.name));
 }
 
-function drawDomesticOpponent(stage: DomStage, teams: Team[], pool: TeamSeed[], myTeamId: string, usedIds: string[]): { oppId: string; extra?: Team } {
-  const leagueCands = teams.filter((tm) => tm.id !== myTeamId && !usedIds.includes(tm.id));
-  if (stage === 'Son 16' && pool.length > 0 && Math.random() < 0.4) {
-    const extra = generateTeam(`cup-ext-${uid()}`, pick(pool));
-    return { oppId: extra.id, extra };
-  }
-  const sorted = [...leagueCands].sort((a, b) => b.rating - a.rating);
-  const sliceSize = stage === 'Final' ? Math.min(4, sorted.length) : stage === 'Yarı Final' ? Math.min(7, sorted.length) : sorted.length;
-  return { oppId: pick(sorted.slice(0, Math.max(1, sliceSize))).id };
+// Ulusal kupa havuzu: seçilen ülkenin diğer tüm ligleri (örn. Süper Lig + 1. Lig)
+function countryCupPool(
+  league: League,
+  seedsById?: Record<string, TeamSeed[]>,
+  worldTeams?: Team[],
+  worldLeagues?: Record<string, WorldLeagueSnapshot>
+): TeamSeed[] {
+  const same = LEAGUES.filter((l) => l.country === league.country && l.id !== league.id);
+  if (!same.length) return [...(league.secondDiv || [])];
+  const out: TeamSeed[] = [];
+  same.forEach((l) => {
+    const rows = worldLeagues?.[l.id]?.rows;
+    const seeds = seedsById?.[l.id] || l.teams;
+    const names = rows && rows.length ? rows.map((r) => r.name) : seeds.map((sd) => sd.name);
+    names.forEach((nm) => {
+      const tm = worldTeams?.find((x) => x.name === nm);
+      const seedR = [...seeds, ...l.teams].find((sd) => sd.name === nm)?.rating;
+      out.push({ name: nm, rating: tm?.rating ?? seedR ?? 62 });
+    });
+  });
+  return out;
+}
+
+function drawDomesticOpponent(
+  stage: DomStage,
+  teams: Team[],
+  pool: TeamSeed[],
+  myTeamId: string,
+  usedIds: string[],
+  usedExtraNames: string[] = []
+): { oppId: string; extra?: Team } {
+  type Cand = { team?: Team; seed?: TeamSeed; rating: number };
+  const cands: Cand[] = [
+    ...teams.filter((tm) => tm.id !== myTeamId && !usedIds.includes(tm.id)).map((tm) => ({ team: tm, rating: tm.rating })),
+    ...pool.filter((sd) => !usedExtraNames.includes(sd.name) && !teams.some((tm) => tm.name === sd.name)).map((sd) => ({ seed: sd, rating: sd.rating })),
+  ];
+  const sorted = [...cands].sort((a, b) => b.rating - a.rating);
+  const sliceSize = stage === 'Final' ? Math.min(4, sorted.length)
+    : stage === 'Yarı Final' ? Math.min(7, sorted.length)
+    : stage === 'Çeyrek Final' ? Math.max(1, Math.round(sorted.length * 0.6))
+    : sorted.length;
+  const chosen = pick(sorted.slice(0, Math.max(1, sliceSize)));
+  if (chosen.team) return { oppId: chosen.team.id };
+  const extra = generateTeam(`cup-ext-${uid()}`, chosen.seed!);
+  return { oppId: extra.id, extra };
 }
 
 function makeTwoLegTie(stage: EuroStage | DomStage, weeks: number[], firstHomeId: string, firstAwayId: string): Match[] {
@@ -6992,7 +7768,7 @@ function makeTwoLegTie(stage: EuroStage | DomStage, weeks: number[], firstHomeId
 }
 
 function createDomesticCup(league: League, teams: Team[], pool: TeamSeed[], myTeamId: string): DomesticCupState {
-  const { oppId, extra } = drawDomesticOpponent('Son 16', teams, pool, myTeamId, []);
+  const { oppId, extra } = drawDomesticOpponent('Son 16', teams, pool, myTeamId, [], []);
   const iHostFirst = Math.random() < 0.5;
   return {
     name: league.cupName,
@@ -7040,6 +7816,27 @@ function createInitialWorldLeagues(
   return out;
 }
 
+function roundRobinPairs(ids: string[], week: number): [string, string][] {
+  const arr = [...ids].sort();
+  if (arr.length % 2) arr.push('__bye');
+  const m = arr.length;
+  const rounds = Math.max(1, m - 1);
+  const r = week % rounds;
+  const second = Math.floor(week / rounds) % 2 === 1;
+  const rest = arr.slice(1);
+  const rot = rest.map((_, i) => rest[(i - r + rest.length * 4) % rest.length]);
+  const list = [arr[0], ...rot];
+  const out: [string, string][] = [];
+  for (let i = 0; i < m / 2; i++) {
+    const x = list[i];
+    const y = list[m - 1 - i];
+    if (x === '__bye' || y === '__bye') continue;
+    const flip = (i === 0 ? r % 2 === 0 : i % 2 === 1) !== second;
+    out.push(flip ? [x, y] : [y, x]);
+  }
+  return out;
+}
+
 function advanceWorldLeaguesWeek(
   prev: Record<string, WorldLeagueSnapshot> | undefined,
   allWorldTeams: Team[],
@@ -7049,6 +7846,9 @@ function advanceWorldLeaguesWeek(
 ): Record<string, WorldLeagueSnapshot> {
   const base = prev && Object.keys(prev).length ? { ...prev } : createInitialWorldLeagues(allWorldTeams, myLeagueId, seedOverrides);
   const next: Record<string, WorldLeagueSnapshot> = {};
+  const teamById = new Map<string, Team>();
+  const teamByName = new Map<string, Team>();
+  allWorldTeams.forEach((tm) => { teamById.set(tm.id, tm); teamByName.set(tm.name, tm); });
 
   LEAGUES.forEach((lg) => {
     if (lg.id === myLeagueId) return;
@@ -7061,26 +7861,41 @@ function advanceWorldLeaguesWeek(
     }
 
     const rows = snap.rows.map((r) => ({ ...r }));
+    const rowById = new Map<string, Row>();
+    rows.forEach((r) => rowById.set(r.teamId, r));
     const statsMap = new Map<string, WorldLeaguePlayerStat>();
     snap.topStats.forEach((st) => statsMap.set(st.id, { ...st }));
+    const results = [...(snap.results || [])];
 
-    const ratingById = new Map<string, number>();
-    activeSeeds.forEach((seed, idx) => ratingById.set(`${lg.id}-${idx}`, seed.rating));
-    const statsByTeam = new Map<string, WorldLeaguePlayerStat[]>();
-    statsMap.forEach((st) => {
-      const arr = statsByTeam.get(st.teamName) || [];
-      arr.push(st);
-      statsByTeam.set(st.teamName, arr);
+    // Güncel kadrolara göre oyuncu havuzu (transferler yansısın)
+    const poolByTeam = new Map<string, WorldLeaguePlayerStat[]>();
+    const strengthById = new Map<string, number>();
+    rows.forEach((r, idx) => {
+      const seedIdx = Number(r.teamId.split('-').pop());
+      const seedR = activeSeeds[Number.isFinite(seedIdx) ? seedIdx : idx]?.rating ?? 70;
+      const tm = teamByName.get(r.name) || teamById.get(r.teamId);
+      strengthById.set(r.teamId, tm && tm.players.length >= 11 ? tm.rating : seedR);
+      const arr: WorldLeaguePlayerStat[] = [];
+      (tm?.players || []).forEach((pl) => {
+        if (pl.pos === 'KL') return;
+        let st = statsMap.get(pl.id);
+        if (!st) { st = { id: pl.id, name: pl.name, teamName: r.name, pos: pl.pos, goals: 0, assists: 0 }; statsMap.set(pl.id, st); }
+        else st.teamName = r.name;
+        arr.push(st);
+      });
+      poolByTeam.set(r.teamId, arr);
     });
 
-    const weeksToSim = Math.min(targetWeek, maxW) - snap.weekSimulated;
-    for (let w = 0; w < weeksToSim; w++) {
-      const shuffledRows = shuffle(rows);
-      for (let i = 0; i + 1 < shuffledRows.length; i += 2) {
-        const h = shuffledRows[i];
-        const a = shuffledRows[i + 1];
-        const hr = ratingById.get(h.teamId) || 70;
-        const ar = ratingById.get(a.teamId) || 70;
+    const from = snap.weekSimulated;
+    const to = Math.min(targetWeek, maxW);
+    for (let w = from; w < to; w++) {
+      const pairs = roundRobinPairs(rows.map((r) => r.teamId), w);
+      pairs.forEach(([hid, aid]) => {
+        const h = rowById.get(hid);
+        const a = rowById.get(aid);
+        if (!h || !a) return;
+        const hr = strengthById.get(hid) || 70;
+        const ar = strengthById.get(aid) || 70;
         const diff = (hr - ar) / 11;
         const hg = poisson(clamp(1.42 * Math.exp(diff * 0.48), 0.35, 3.6));
         const ag = poisson(clamp(1.12 * Math.exp(-diff * 0.48), 0.3, 3.3));
@@ -7091,13 +7906,15 @@ function advanceWorldLeaguesWeek(
         if (hg > ag) { h.w += 1; h.pts += 3; a.l += 1; }
         else if (hg < ag) { a.w += 1; a.pts += 3; h.l += 1; }
         else { h.d += 1; a.d += 1; h.pts += 1; a.pts += 1; }
+        results.push({ week: w, home: h.name, away: a.name, hg, ag });
 
-        const creditTeam = (teamName: string, goalsScored: number) => {
-          const pool = statsByTeam.get(teamName);
+        const creditTeam = (teamId: string, goalsScored: number) => {
+          const pool = poolByTeam.get(teamId);
           if (!pool || !pool.length) return;
           const attackers = pool.filter((x) => x.pos === 'ST' || x.pos === 'SĞK' || x.pos === 'SLK' || x.pos === 'OO');
           const creators = pool.filter((x) => x.pos === 'OO' || x.pos === 'MO' || x.pos === 'SĞK' || x.pos === 'SLK' || x.pos === 'SĞB' || x.pos === 'SLB');
           for (let gIdx = 0; gIdx < goalsScored; gIdx++) {
+            if (Math.random() < 0.035) continue; // kendi kalesine gol: kimseye yazılmaz
             const sc = attackers.length && Math.random() < 0.78 ? pick(attackers) : pick(pool);
             sc.goals += 1;
             if (Math.random() < 0.75) {
@@ -7106,9 +7923,9 @@ function advanceWorldLeaguesWeek(
             }
           }
         };
-        creditTeam(h.name, hg);
-        creditTeam(a.name, ag);
-      }
+        creditTeam(hid, hg);
+        creditTeam(aid, ag);
+      });
     }
 
     rows.sort((x, y) => y.pts - x.pts || y.gd - x.gd || y.gf - x.gf || x.name.localeCompare(y.name));
@@ -7116,377 +7933,6477 @@ function advanceWorldLeaguesWeek(
       leagueId: lg.id,
       rows,
       topStats: Array.from(statsMap.values()),
-      weekSimulated: Math.min(targetWeek, maxW),
+      weekSimulated: to,
+      results: results.slice(-120),
     };
   });
 
   return next;
 }
-  const updateMe = (patch: Partial<Team>) => {
-    const nextTeams = g.teams.map((x) => (x.id === me.id ? { ...x, ...patch } : x));
-    const nextGame: Game = { ...g, teams: nextTeams, savedAt: Date.now() };
-    setG(nextGame);
-    void saveToSlot(latestSlotRef.current ?? activeSlot ?? 0, nextGame);
+
+// ---------- GERÇEK FORMATTA DÜNYA KUPASI (48 TAKIM) & AVRUPA ŞAMPİYONASI (24 TAKIM) ----------
+const NATIONS_POOL: NationTeam[] = [
+  { id: 'nat-esp', countryKey: 'İspanya', flag: '🇪🇸', rating: 89, confed: 'UEFA' },
+  { id: 'nat-fra', countryKey: 'Fransa', flag: '🇫🇷', rating: 88, confed: 'UEFA' },
+  { id: 'nat-eng', countryKey: 'İngiltere', flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', rating: 87, confed: 'UEFA' },
+  { id: 'nat-ger', countryKey: 'Almanya', flag: '🇩🇪', rating: 86, confed: 'UEFA' },
+  { id: 'nat-por', countryKey: 'Portekiz', flag: '🇵🇹', rating: 86, confed: 'UEFA' },
+  { id: 'nat-ned', countryKey: 'Hollanda', flag: '🇳🇱', rating: 85, confed: 'UEFA' },
+  { id: 'nat-ita', countryKey: 'İtalya', flag: '🇮🇹', rating: 84, confed: 'UEFA' },
+  { id: 'nat-bel', countryKey: 'Belçika', flag: '🇧🇪', rating: 83, confed: 'UEFA' },
+  { id: 'nat-cro', countryKey: 'Hırvatistan', flag: '🇭🇷', rating: 82, confed: 'UEFA' },
+  { id: 'nat-tur', countryKey: 'Türkiye', flag: '🇹🇷', rating: 82, confed: 'UEFA' },
+  { id: 'nat-sui', countryKey: 'İsviçre', flag: '🇨🇭', rating: 81, confed: 'UEFA' },
+  { id: 'nat-den', countryKey: 'Danimarka', flag: '🇩🇰', rating: 81, confed: 'UEFA' },
+  { id: 'nat-aut', countryKey: 'Avusturya', flag: '🇦🇹', rating: 80, confed: 'UEFA' },
+  { id: 'nat-nor', countryKey: 'Norveç', flag: '🇳🇴', rating: 80, confed: 'UEFA' },
+  { id: 'nat-ukr', countryKey: 'Ukrayna', flag: '🇺🇦', rating: 79, confed: 'UEFA' },
+  { id: 'nat-pol', countryKey: 'Polonya', flag: '🇵🇱', rating: 79, confed: 'UEFA' },
+  { id: 'nat-swe', countryKey: 'İsveç', flag: '🇸🇪', rating: 79, confed: 'UEFA' },
+  { id: 'nat-srb', countryKey: 'Sırbistan', flag: '🇷🇸', rating: 79, confed: 'UEFA' },
+  { id: 'nat-cze', countryKey: 'Çekya', flag: '🇨🇿', rating: 78, confed: 'UEFA' },
+  { id: 'nat-hun', countryKey: 'Macaristan', flag: '🇭🇺', rating: 78, confed: 'UEFA' },
+  { id: 'nat-sco', countryKey: 'İskoçya', flag: '🏴󠁧󠁢󠁳󠁣󠁴󠁿', rating: 78, confed: 'UEFA' },
+  { id: 'nat-gre', countryKey: 'Yunanistan', flag: '🇬🇷', rating: 78, confed: 'UEFA' },
+  { id: 'nat-rou', countryKey: 'Romanya', flag: '🇷🇴', rating: 77, confed: 'UEFA' },
+  { id: 'nat-svk', countryKey: 'Slovakya', flag: '🇸🇰', rating: 77, confed: 'UEFA' },
+  { id: 'nat-wal', countryKey: 'Galler', flag: '🏴󠁧󠁢󠁷󠁬󠁳󠁿', rating: 77, confed: 'UEFA' },
+  { id: 'nat-svn', countryKey: 'Slovenya', flag: '🇸🇮', rating: 76, confed: 'UEFA' },
+  { id: 'nat-geo', countryKey: 'Gürcistan', flag: '🇬🇪', rating: 76, confed: 'UEFA' },
+  { id: 'nat-alb', countryKey: 'Arnavutluk', flag: '🇦🇱', rating: 75, confed: 'UEFA' },
+  { id: 'nat-irl', countryKey: 'İrlanda', flag: '🇮🇪', rating: 75, confed: 'UEFA' },
+  { id: 'nat-bih', countryKey: 'Bosna-Hersek', flag: '🇧🇦', rating: 74, confed: 'UEFA' },
+  { id: 'nat-fin', countryKey: 'Finlandiya', flag: '🇫🇮', rating: 74, confed: 'UEFA' },
+  { id: 'nat-isl', countryKey: 'İzlanda', flag: '🇮🇸', rating: 73, confed: 'UEFA' },
+  { id: 'nat-arg', countryKey: 'Arjantin', flag: '🇦🇷', rating: 89, confed: 'CONMEBOL' },
+  { id: 'nat-bra', countryKey: 'Brezilya', flag: '🇧🇷', rating: 87, confed: 'CONMEBOL' },
+  { id: 'nat-uru', countryKey: 'Uruguay', flag: '🇺🇾', rating: 84, confed: 'CONMEBOL' },
+  { id: 'nat-col', countryKey: 'Kolombiya', flag: '🇨🇴', rating: 83, confed: 'CONMEBOL' },
+  { id: 'nat-ecu', countryKey: 'Ekvador', flag: '🇪🇨', rating: 80, confed: 'CONMEBOL' },
+  { id: 'nat-par', countryKey: 'Paraguay', flag: '🇵🇾', rating: 77, confed: 'CONMEBOL' },
+  { id: 'nat-chi', countryKey: 'Şili', flag: '🇨🇱', rating: 77, confed: 'CONMEBOL' },
+  { id: 'nat-ven', countryKey: 'Venezuela', flag: '🇻🇪', rating: 76, confed: 'CONMEBOL' },
+  { id: 'nat-per', countryKey: 'Peru', flag: '🇵🇪', rating: 75, confed: 'CONMEBOL' },
+  { id: 'nat-usa', countryKey: 'ABD', flag: '🇺🇸', rating: 81, confed: 'CONCACAF' },
+  { id: 'nat-mex', countryKey: 'Meksika', flag: '🇲🇽', rating: 80, confed: 'CONCACAF' },
+  { id: 'nat-can', countryKey: 'Kanada', flag: '🇨🇦', rating: 79, confed: 'CONCACAF' },
+  { id: 'nat-pan', countryKey: 'Panama', flag: '🇵🇦', rating: 75, confed: 'CONCACAF' },
+  { id: 'nat-crc', countryKey: 'Kosta Rika', flag: '🇨🇷', rating: 75, confed: 'CONCACAF' },
+  { id: 'nat-jam', countryKey: 'Jamaika', flag: '🇯🇲', rating: 74, confed: 'CONCACAF' },
+  { id: 'nat-mar', countryKey: 'Fas', flag: '🇲🇦', rating: 84, confed: 'CAF' },
+  { id: 'nat-sen', countryKey: 'Senegal', flag: '🇸🇳', rating: 81, confed: 'CAF' },
+  { id: 'nat-egy', countryKey: 'Mısır', flag: '🇪🇬', rating: 80, confed: 'CAF' },
+  { id: 'nat-nga', countryKey: 'Nijerya', flag: '🇳🇬', rating: 80, confed: 'CAF' },
+  { id: 'nat-civ', countryKey: 'Fildişi Sahili', flag: '🇨🇮', rating: 80, confed: 'CAF' },
+  { id: 'nat-alg', countryKey: 'Cezayir', flag: '🇩🇿', rating: 79, confed: 'CAF' },
+  { id: 'nat-cmr', countryKey: 'Kamerun', flag: '🇨🇲', rating: 78, confed: 'CAF' },
+  { id: 'nat-tun', countryKey: 'Tunus', flag: '🇹🇳', rating: 77, confed: 'CAF' },
+  { id: 'nat-mli', countryKey: 'Mali', flag: '🇲🇱', rating: 76, confed: 'CAF' },
+  { id: 'nat-gha', countryKey: 'Gana', flag: '🇬🇭', rating: 76, confed: 'CAF' },
+  { id: 'nat-rsa', countryKey: 'Güney Afrika', flag: '🇿🇦', rating: 75, confed: 'CAF' },
+  { id: 'nat-jpn', countryKey: 'Japonya', flag: '🇯🇵', rating: 82, confed: 'AFC' },
+  { id: 'nat-kor', countryKey: 'Güney Kore', flag: '🇰🇷', rating: 80, confed: 'AFC' },
+  { id: 'nat-irn', countryKey: 'İran', flag: '🇮🇷', rating: 79, confed: 'AFC' },
+  { id: 'nat-aus', countryKey: 'Avustralya', flag: '🇦🇺', rating: 78, confed: 'AFC' },
+  { id: 'nat-ksa', countryKey: 'Suudi Arabistan', flag: '🇸🇦', rating: 76, confed: 'AFC' },
+  { id: 'nat-qat', countryKey: 'Katar', flag: '🇶🇦', rating: 75, confed: 'AFC' },
+  { id: 'nat-uzb', countryKey: 'Özbekistan', flag: '🇺🇿', rating: 75, confed: 'AFC' },
+  { id: 'nat-irq', countryKey: 'Irak', flag: '🇮🇶', rating: 74, confed: 'AFC' },
+  { id: 'nat-ple', countryKey: 'Filistin', flag: '🇵🇸', rating: 75, confed: 'AFC' },
+  { id: 'nat-nzl', countryKey: 'Yeni Zelanda', flag: '🇳🇿', rating: 73, confed: 'OFC' },
+];
+
+const NATION_BY_ID = new Map<string, NationTeam>(NATIONS_POOL.map((n) => [n.id, n]));
+const ALPHA_GROUPS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P'];
+
+function seasonEndYear(season: number): number {
+  return 2026 + season;
+}
+
+function cycleForSeason(season: number): { activeKind: IntlKind; targetYear: number } {
+  const endY = seasonEndYear(season);
+  const targetYear = endY % 2 === 0 ? endY : endY + 1;
+  const activeKind: IntlKind = targetYear % 4 === 0 ? 'EURO' : 'WC';
+  return { activeKind, targetYear };
+}
+
+function buildQualifyingSchedule(kind: IntlKind, targetYear: number): {
+  qualGroups: Record<string, string[]>;
+  qualMatches: QualMatch[];
+  totalQualMds: number;
+} {
+  const rawPool = kind === 'EURO'
+    ? NATIONS_POOL.filter((n) => n.confed === 'UEFA')
+    : NATIONS_POOL;
+
+  const groupCount = kind === 'EURO' ? 8 : 16;
+  const needed = groupCount * 4;
+  const sorted = [...rawPool].sort((a, b) => b.rating - a.rating).slice(0, needed);
+  const pot1 = shuffle(sorted.slice(0, groupCount));
+  const pot2 = shuffle(sorted.slice(groupCount, groupCount * 2));
+  const pot3 = shuffle(sorted.slice(groupCount * 2, groupCount * 3));
+  const pot4 = shuffle(sorted.slice(groupCount * 3, groupCount * 4));
+
+  const groupKeys = ALPHA_GROUPS.slice(0, groupCount);
+  const qualGroups: Record<string, string[]> = {};
+  groupKeys.forEach((grp, idx) => {
+    qualGroups[grp] = [pot1[idx].id, pot2[idx].id, pot3[idx].id, pot4[idx].id];
+  });
+
+  const roundPairs: [number, number][][] = [
+    [[0, 1], [2, 3]],
+    [[0, 2], [1, 3]],
+    [[0, 3], [1, 2]],
+    [[1, 0], [3, 2]],
+    [[2, 0], [3, 1]],
+    [[3, 0], [2, 1]],
+  ];
+
+  const qualMatches: QualMatch[] = [];
+  groupKeys.forEach((grp) => {
+    const ids = qualGroups[grp];
+    roundPairs.forEach((rd, mdIdx) => {
+      rd.forEach(([i, j], mIdx) => {
+        qualMatches.push({
+          id: `qm-${kind}-${targetYear}-${grp}-${mdIdx}-${mIdx}`,
+          md: mdIdx + 1,
+          group: grp,
+          home: ids[i],
+          away: ids[j],
+        });
+      });
+    });
+  });
+
+  return { qualGroups, qualMatches, totalQualMds: 6 };
+}
+
+function createInitialIntlCycle(season: number, prev?: IntlCycleState): IntlCycleState {
+  const { activeKind, targetYear } = cycleForSeason(season);
+  const { qualGroups, qualMatches, totalQualMds } = buildQualifyingSchedule(activeKind, targetYear);
+  return {
+    activeKind,
+    targetYear,
+    qualGroups,
+    qualMatches,
+    qualMdPlayed: 0,
+    totalQualMds,
+    euroHistory: prev?.euroHistory || [],
+    wcHistory: prev?.wcHistory || [],
+    callupReports: prev?.callupReports || [],
+    playedBreakWeeks: [],
   };
+}
 
-  const startGame = (leagueId: string, index: number) => {
-    const lg = LEAGUES.find((l) => l.id === leagueId) || LEAGUES[0];
-    const targetSlot = latestSlotRef.current ?? activeSlot ?? 0;
-    const { leagueSeedsById } = computeSixLeaguePairTransitions(g, buildTable(g.teams, g.matches));
-    const { teams, myId, allWorldTeams } = buildAllWorldTeams(lg, index, leagueSeedsById, lang);
-    const chosenTeam = teams.find((x) => x.id === myId) || teams[0];
-    const quotas = g.season === 1 ? season1LeagueQuotas() : computeNextSeasonQuotas(g.season, g.seasonCoeffHistory || {}, g.leagueQuotas || defaultLeagueQuotas());
-    const q = quotas[lg.id] ?? { ucl: lg.ucl, uel: lg.uel, uecl: lg.uecl };
-    const rank = Math.max(1, [...teams].sort((a, b) => b.rating - a.rating).findIndex((x) => x.id === chosenTeam.id) + 1);
-    const euroCup = g.season === 1 ? fixedSeason1CupForTeam(chosenTeam.name) : cupForRank(q, rank);
-    const euro = euroCup ? createEuro(euroCup, lg.id, chosenTeam.id, g.season === 1, chosenTeam.name, leagueSeedsById) : null;
-    const cup = createDomesticCup(lg, teams, g.pool, chosenTeam.id);
-    const worldLeagues = createInitialWorldLeagues(allWorldTeams, lg.id, leagueSeedsById);
-    const intlCycle = createInitialIntlCycle(g.season, g.intlCycle);
-    const cleanedIdentity: CareerProfileIdentity = {
-      firstName: careerIdentity.firstName.trim(),
-      lastName: careerIdentity.lastName.trim(),
-      age: clamp(careerIdentity.age || 35, 18, 75),
-      nationality: careerIdentity.nationality.trim() || lg.country,
+function hydrateIntlCycle(raw: any, season: number): IntlCycleState {
+  if (!raw || !raw.qualGroups || !Array.isArray(raw.qualMatches)) {
+    return createInitialIntlCycle(season);
+  }
+  const activeKind: IntlKind = raw.activeKind === 'WC' ? 'WC' : 'EURO';
+  const expectedGroups = activeKind === 'EURO' ? 8 : 16;
+  const currentGroupKeys = Object.keys(raw.qualGroups || {});
+  if (currentGroupKeys.length < expectedGroups) {
+    const fresh = createInitialIntlCycle(season);
+    return {
+      ...fresh,
+      euroHistory: Array.isArray(raw.euroHistory) ? raw.euroHistory : [],
+      wcHistory: Array.isArray(raw.wcHistory) ? raw.wcHistory : [],
+      callupReports: Array.isArray(raw.callupReports) ? raw.callupReports : [],
     };
-    const nextProfile: ManagerProfile = {
-      ...g.profile,
-      identity: cleanedIdentity,
-      stars: g.profile.stars ?? 2.5,
-      clubs: g.profile.clubs.includes(chosenTeam.name) ? g.profile.clubs : [...g.profile.clubs, chosenTeam.name],
-    };
-    const nextStars = computeManagerStars(nextProfile);
-    const nextGame: Game = {
-      ...g,
-      leagueId: lg.id,
-      teamId: chosenTeam.id,
-      teams,
-      worldTeams: allWorldTeams,
-      worldLeagues,
-      matches: makeSchedule(teams),
-      euro,
-      cup,
-      intlCycle,
-      leagueQuotas: quotas,
-      profile: nextProfile,
-      phase: 'summer',
-      breakWeeks: 2,
-      news: [tNews(lang, 'appointed', { team: chosenTeam.name, league: tLeagueName(lang, lg) }), ...g.news].slice(0, 60),
-      savedAt: Date.now(),
-    };
-    setG(nextGame);
-    setPendingSelect(null);
-    setPendingExpectationsTeam(null);
-    setShowPendingSquad(false);
-    setNewspaper(
-      buildManagerAppointmentNewspaper({
-        lang,
-        country: lg.country,
-        season: g.season,
-        teamName: chosenTeam.name,
-        teamRating: chosenTeam.rating,
-        managerName: `${cleanedIdentity.firstName} ${cleanedIdentity.lastName}`.trim(),
-        managerStars: nextStars,
-        trust: nextGame.trust,
-      })
-    );
-    void saveToSlot(targetSlot, nextGame);
+  }
+  return {
+    activeKind,
+    targetYear: typeof raw.targetYear === 'number' ? raw.targetYear : cycleForSeason(season).targetYear,
+    qualGroups: raw.qualGroups,
+    qualMatches: raw.qualMatches,
+    qualMdPlayed: typeof raw.qualMdPlayed === 'number' ? raw.qualMdPlayed : 0,
+    totalQualMds: typeof raw.totalQualMds === 'number' ? raw.totalQualMds : 6,
+    euroHistory: Array.isArray(raw.euroHistory) ? raw.euroHistory : [],
+    wcHistory: Array.isArray(raw.wcHistory) ? raw.wcHistory : [],
+    callupReports: Array.isArray(raw.callupReports) ? raw.callupReports : [],
+    playedBreakWeeks: Array.isArray(raw.playedBreakWeeks) ? raw.playedBreakWeeks : [],
   };
+}
 
-  const playIntlBreak = () => {
-    const cycle = hydrateIntlCycle(g.intlCycle, g.season);
-    const sim = simulateIntlBreakWindow(cycle, me, league.country, g.season, g.week, lang);
-    const nextTeams = g.teams.map((tm) => (tm.id === me.id ? { ...tm, players: sim.updatedPlayers } : tm));
-    const nextGame: Game = {
-      ...g,
-      teams: nextTeams,
-      intlCycle: sim.cycle,
-      phase: 'season',
-      breakWeeks: 0,
-      news: [...sim.news, ...g.news].slice(0, 60),
-      savedAt: Date.now(),
-    };
-    setG(nextGame);
-    void saveToSlot(latestSlotRef.current ?? activeSlot ?? 0, nextGame);
-  };
+function buildQualTable(teamIds: string[], matches: QualMatch[], group: string): QualRow[] {
+  const map = new Map<string, QualRow>();
+  teamIds.forEach((id) => map.set(id, { teamId: id, group, p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, gd: 0, pts: 0 }));
 
-  const advanceBreakWeek = () => {
-    const curBreak = g.breakWeeks ?? 0;
-    const nextBreak = Math.max(0, curBreak - 1);
-    const trMoves = simulateOpponentTransfers(g, 4);
-    const nextGame: Game = {
-      ...g,
-      phase: nextBreak > 0 ? g.phase : 'season',
-      breakWeeks: nextBreak,
-      news: [...trMoves, ...g.news].slice(0, 60),
-      savedAt: Date.now(),
-    };
-    setG(nextGame);
-    void saveToSlot(latestSlotRef.current ?? activeSlot ?? 0, nextGame);
-  };
+  matches
+    .filter((m) => m.group === group && m.hg !== undefined && m.ag !== undefined)
+    .forEach((m) => {
+      const h = map.get(m.home), a = map.get(m.away);
+      if (!h || !a) return;
+      h.p += 1; a.p += 1;
+      h.gf += m.hg!; h.ga += m.ag!; h.gd = h.gf - h.ga;
+      a.gf += m.ag!; a.ga += m.hg!; a.gd = a.gf - a.ga;
+      if (m.hg! > m.ag!) { h.w += 1; h.pts += 3; a.l += 1; }
+      else if (m.hg! < m.ag!) { a.w += 1; a.pts += 3; h.l += 1; }
+      else { h.d += 1; a.d += 1; h.pts += 1; a.pts += 1; }
+    });
 
-  const commitEuro = (res: LiveResult) => {
-    if (!live || !g.euro) return;
-    const m = live.match;
-    const myG = live.iAmHome ? res.hg : res.ag;
-    const opG = live.iAmHome ? res.ag : res.hg;
-    const won = myG > opG || (res.penH !== undefined && res.penA !== undefined && (live.iAmHome ? res.penH > res.penA : res.penA > res.penH));
-    const draw = myG === opG && res.penH === undefined;
+  return Array.from(map.values()).sort((x, y) => y.pts - x.pts || y.gd - x.gd || y.gf - x.gf || x.teamId.localeCompare(y.teamId));
+}
 
-    const myStats = res.playerRatings.find((pr) => pr.pid === res.motm?.pid && pr.isMine);
-    const motmTag = res.motm ? ` • MOTM: ${res.motm.name} (${res.motm.rating.toFixed(1)})` : '';
+function simNationMatch(homeId: string, awayId: string, knockout = false): { hg: number; ag: number; penH?: number; penA?: number } {
+  const h = NATION_BY_ID.get(homeId);
+  const a = NATION_BY_ID.get(awayId);
+  const diff = ((h?.rating || 78) - (a?.rating || 78)) / 10;
+  const hg = poisson(clamp(1.38 * Math.exp(diff * 0.45), 0.3, 3.6));
+  const ag = poisson(clamp(1.18 * Math.exp(-diff * 0.45), 0.3, 3.4));
+  let penH: number | undefined, penA: number | undefined;
+  if (knockout && hg === ag) {
+    penH = rnd(3, 5);
+    penA = rnd(3, 5);
+    while (penH === penA) {
+      if (Math.random() < 0.5) penH += 1;
+      else penA += 1;
+    }
+  }
+  return { hg, ag, penH, penA };
+}
 
-    const updatedPlayers = applyMatchStatsToPlayers(me.players, res, myG, opG, true, false);
-    const nextTeams = g.teams.map((tm) => (tm.id === me.id ? { ...tm, players: updatedPlayers } : tm));
-    const newNews: string[] = [
-      tNews(lang, won ? 'match_w' : draw ? 'match_d' : 'match_l', {
-        tag: tCupShort(lang, g.euro.cup),
-        home: nameOf(m.home),
-        hg: res.hg,
-        ag: res.ag,
-        away: nameOf(m.away),
-        motm: motmTag,
-      }),
-    ];
-    if (myStats && myStats.goals > 0) {
-      newNews.unshift(`${myStats.name} (${myStats.goals})`);
+function resolvePlayerNation(player: Player, clubCountry: string): NationTeam {
+  if (player.nationKey) {
+    const matched = NATIONS_POOL.find((n) => n.countryKey === player.nationKey);
+    if (matched) return matched;
+  }
+  const sameCountry = NATIONS_POOL.find((n) => n.countryKey === clubCountry);
+  if (sameCountry && hashStr(player.id) % 10 < 5) return sameCountry;
+  return NATIONS_POOL[hashStr(`${player.id}-${player.name}`) % NATIONS_POOL.length];
+}
+
+function isEligibleForNationalCallup(p: Player, week: number): boolean {
+  if (p.inj > 0) return false;
+  const scoreContribs = (p.goals || 0) + (p.assists || 0);
+  const appsCount = p.apps || 0;
+  const formVal = p.form ?? 5;
+
+  if (p.rating >= 80) {
+    if (formVal < 4.0) return false;
+    if (week >= 4 && appsCount === 0) return false;
+    return true;
+  }
+
+  if (p.rating >= 75) {
+    const hasRegularApps = week < 3 ? appsCount >= 0 : appsCount >= Math.max(2, Math.floor(week * 0.45));
+    return hasRegularApps && formVal >= 5.5;
+  }
+
+  const highScoreContrib = scoreContribs >= 4 || (appsCount > 0 && scoreContribs / appsCount >= 0.45 && scoreContribs >= 2);
+  return highScoreContrib && formVal >= 6.2;
+}
+
+function generateCallupReportsForWindow(
+  myTeam: Team,
+  clubCountry: string,
+  season: number,
+  week: number,
+  eventLabel: string,
+  matchesCount: number,
+  lang: LangCode,
+  recentQualMatches?: QualMatch[]
+): { updatedPlayers: Player[]; reports: IntlCallupReport[]; news: string[] } {
+  const eligible = myTeam.players
+    .filter((p) => isEligibleForNationalCallup(p, week))
+    .map((p) => ({
+      player: p,
+      score: p.rating + (p.form - 5) * 2.2 + ((p.goals || 0) * 1.6 + (p.assists || 0) * 1.2),
+    }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 8);
+
+  const reports: IntlCallupReport[] = [];
+  const news: string[] = [];
+  const reportByPlayer = new Map<string, { mins: number; g: number; a: number; apps: number }>();
+
+  eligible.forEach(({ player }) => {
+    const nat = resolvePlayerNation(player, clubCountry);
+    const nationLabel = tCountryName(lang, nat.countryKey);
+    let totalMins = 0, totalG = 0, totalA = 0, apps = 0;
+
+    for (let m = 0; m < matchesCount; m++) {
+      const qm = recentQualMatches?.find((x) => x.home === nat.id || x.away === nat.id);
+      const oppId = qm
+        ? (qm.home === nat.id ? qm.away : qm.home)
+        : pick(NATIONS_POOL.filter((x) => x.id !== nat.id)).id;
+      const oppNat = NATION_BY_ID.get(oppId) || pick(NATIONS_POOL.filter((x) => x.id !== nat.id));
+      const oppLabel = tCountryName(lang, oppNat.countryKey);
+
+      const simRes = qm && qm.hg !== undefined && qm.ag !== undefined
+        ? { hg: qm.hg, ag: qm.ag }
+        : simNationMatch(nat.id, oppNat.id, false);
+      const scoreLine = `${simRes.hg}-${simRes.ag}`;
+
+      const starterProb = clamp(0.55 + (player.rating - 75) * 0.04 + ((player.form ?? 5) - 5) * 0.05, 0.3, 0.95);
+      const mins = Math.random() < starterProb ? rnd(70, 90) : rnd(20, 45);
+      apps += 1;
+      totalMins += mins;
+
+      const isAttacker = player.pos === 'ST' || player.pos === 'SĞK' || player.pos === 'SLK' || player.pos === 'OO';
+      const isMid = player.pos === 'MO' || player.pos === 'ÖL' || player.pos === 'SĞB' || player.pos === 'SLB';
+      const goalProb = (isAttacker ? 0.36 : isMid ? 0.14 : player.pos === 'STP' ? 0.07 : 0.0) * (mins / 90);
+      const astProb = (isAttacker ? 0.26 : isMid ? 0.24 : player.pos === 'STP' ? 0.05 : 0.01) * (mins / 90);
+
+      let mGoals = 0;
+      let mAssists = 0;
+      if (Math.random() < goalProb) mGoals += Math.random() < 0.18 ? 2 : 1;
+      if (Math.random() < astProb) mAssists += 1;
+
+      totalG += mGoals;
+      totalA += mAssists;
+
+      const matchSummary = `${nat.flag} ${nationLabel} vs ${oppNat.flag} ${oppLabel} (${scoreLine}) • ${mins}' • ${mGoals} ${trText(lang, 'statGoals')} • ${mAssists} ${trText(lang, 'statAssists')}`;
+
+      reports.push({
+        id: `cr-${uid()}`,
+        season,
+        week,
+        eventLabel,
+        playerId: player.id,
+        playerName: player.name,
+        pos: player.pos,
+        nationKey: nat.countryKey,
+        nationFlag: nat.flag,
+        opponentKey: oppNat.countryKey,
+        opponentFlag: oppNat.flag,
+        scoreLine,
+        minutes: mins,
+        goals: mGoals,
+        assists: mAssists,
+        matchSummary,
+      });
+
+      news.push(
+        tNews(lang, 'intl_report', {
+          flag: nat.flag,
+          nation: `${nationLabel} vs ${oppNat.flag} ${oppLabel}`,
+          player: player.name,
+          label: eventLabel,
+          summary: `${mins}' • ${mGoals}G • ${mAssists}A (${scoreLine})`,
+        })
+      );
     }
 
-    const updatedLeagueMatches = g.euro.leagueMatches.map((x) => (x === m ? { ...x, hg: res.hg, ag: res.ag, events: res.events } : x));
-    const updatedKnockout = g.euro.knockout.map((x) => (x === m ? { ...x, hg: res.hg, ag: res.ag, penH: res.penH, penA: res.penA, events: res.events } : x));
-    let nextEuro: EuroState = { ...g.euro, leagueMatches: updatedLeagueMatches, knockout: updatedKnockout };
+    if (apps > 0) {
+      reportByPlayer.set(player.id, { mins: totalMins, g: totalG, a: totalA, apps });
+    }
+  });
 
-    const rules = EURO_COEFF_MATCH[g.euro.cup];
-    const matchPts = won ? rules.win : draw ? rules.draw : rules.loss;
-    const nextCountryPoints = { ...g.countryPoints, [league.id]: +((g.countryPoints[league.id] || 0) + matchPts).toFixed(2) };
-
-    const nextGame: Game = {
-      ...g,
-      teams: nextTeams,
-      euro: nextEuro,
-      countryPoints: nextCountryPoints,
-      news: [...newNews, ...g.news].slice(0, 60),
-      savedAt: Date.now(),
+  const updatedPlayers = myTeam.players.map((p) => {
+    const r = reportByPlayer.get(p.id);
+    if (!r) return p;
+    return {
+      ...p,
+      intlApps: (p.intlApps || 0) + r.apps,
+      intlGoals: (p.intlGoals || 0) + r.g,
+      intlAssists: (p.intlAssists || 0) + r.a,
+      intlMins: (p.intlMins || 0) + r.mins,
+      morale: clamp(p.morale + (r.g + r.a > 0 ? 4 : 2), 40, 100),
+      form: clamp(p.form + (r.g * 0.25 + r.a * 0.15), 1, 10),
     };
-    setG(nextGame);
-    setLive(null);
-    void saveToSlot(latestSlotRef.current ?? activeSlot ?? 0, nextGame);
+  });
+
+  return { updatedPlayers, reports, news };
+}
+
+function simulateIntlBreakWindow(
+  cycle: IntlCycleState,
+  myTeam: Team,
+  clubCountry: string,
+  season: number,
+  week: number,
+  lang: LangCode
+): { cycle: IntlCycleState; updatedPlayers: Player[]; news: string[] } {
+  const nextMd = cycle.qualMdPlayed + 1;
+  const news: string[] = [];
+  const label =
+    cycle.activeKind === 'EURO'
+      ? `${trText(lang, 'dbEuroChamp')} ${cycle.targetYear}`
+      : `${trText(lang, 'dbWorldCup')} ${cycle.targetYear}`;
+
+  let nextMatches = cycle.qualMatches;
+  let newMdPlayed = cycle.qualMdPlayed;
+  let mdPlayedMatches: QualMatch[] = [];
+
+  if (nextMd <= cycle.totalQualMds) {
+    nextMatches = cycle.qualMatches.map((m) => {
+      if (m.md !== nextMd || m.hg !== undefined) return m;
+      const res = simNationMatch(m.home, m.away, false);
+      const finishedMatch: QualMatch = { ...m, hg: res.hg, ag: res.ag };
+      mdPlayedMatches.push(finishedMatch);
+      return finishedMatch;
+    });
+    newMdPlayed = nextMd;
+    news.push(tNews(lang, 'intl_done', { label, md: nextMd }));
+  } else {
+    news.push(tNews(lang, 'intl_friendly', {}));
+  }
+
+  const callup = generateCallupReportsForWindow(myTeam, clubCountry, season, week, label, 1, lang, mdPlayedMatches);
+  const nextCycle: IntlCycleState = {
+    ...cycle,
+    qualMatches: nextMatches,
+    qualMdPlayed: newMdPlayed,
+    callupReports: [...callup.reports, ...cycle.callupReports].slice(0, 80),
+    playedBreakWeeks: cycle.playedBreakWeeks.includes(week) ? cycle.playedBreakWeeks : [...cycle.playedBreakWeeks, week],
   };
 
-  const commitCup = (res: LiveResult) => {
-    if (!live || !g.cup) return;
-    const m = live.match;
-    const myG = live.iAmHome ? res.hg : res.ag;
-    const opG = live.iAmHome ? res.ag : res.hg;
-    const won = myG > opG || (res.penH !== undefined && res.penA !== undefined && (live.iAmHome ? res.penH > res.penA : res.penA > res.penH));
+  return { cycle: nextCycle, updatedPlayers: callup.updatedPlayers, news: [...callup.news, ...news] };
+}
 
-    const updatedPlayers = applyMatchStatsToPlayers(me.players, res, myG, opG, false, true);
-    const nextTeams = g.teams.map((tm) => (tm.id === me.id ? { ...tm, players: updatedPlayers } : tm));
-    const updatedMatches = g.cup.matches.map((x) => (x === m ? { ...x, hg: res.hg, ag: res.ag, penH: res.penH, penA: res.penA, events: res.events } : x));
-    const nextCup: DomesticCupState = { ...g.cup, matches: updatedMatches };
+function runFinalsTournamentIfDue(
+  cycle: IntlCycleState,
+  myTeam: Team,
+  clubCountry: string,
+  endingSeason: number,
+  lang: LangCode
+): { cycle: IntlCycleState; updatedPlayers: Player[]; news: string[] } {
+  const endYear = seasonEndYear(endingSeason);
+  if (endYear < cycle.targetYear) {
+    return { cycle: { ...cycle, playedBreakWeeks: [] }, updatedPlayers: myTeam.players, news: [] };
+  }
 
-    const nextGame: Game = {
-      ...g,
-      teams: nextTeams,
-      cup: nextCup,
-      news: [tNews(lang, won ? 'match_w' : 'match_l', { tag: league.cupName, home: nameOf(m.home), hg: res.hg, ag: res.ag, away: nameOf(m.away), motm: '' }), ...g.news].slice(0, 60),
-      savedAt: Date.now(),
-    };
-    setG(nextGame);
-    setLive(null);
-    void saveToSlot(latestSlotRef.current ?? activeSlot ?? 0, nextGame);
+  const completedQual = cycle.qualMatches.map((m) => {
+    if (m.hg !== undefined) return m;
+    const res = simNationMatch(m.home, m.away, false);
+    return { ...m, hg: res.hg, ag: res.ag };
+  });
+
+  const finalSize = cycle.activeKind === 'EURO' ? 24 : 48;
+  const finalGroupCount = cycle.activeKind === 'EURO' ? 6 : 12;
+  const bestThirdsNeeded = cycle.activeKind === 'EURO' ? 4 : 8;
+
+  const qualGroupKeys = Object.keys(cycle.qualGroups).sort();
+  const qualified: string[] = [];
+  const thirdPlacedQual: QualRow[] = [];
+
+  qualGroupKeys.forEach((grp) => {
+    const tbl = buildQualTable(cycle.qualGroups[grp] || [], completedQual, grp);
+    tbl.slice(0, 2).forEach((r) => qualified.push(r.teamId));
+    if (tbl[2]) thirdPlacedQual.push(tbl[2]);
+  });
+
+  thirdPlacedQual
+    .sort((x, y) => y.pts - x.pts || y.gd - x.gd || y.gf - x.gf)
+    .forEach((r) => {
+      if (qualified.length < finalSize && !qualified.includes(r.teamId)) qualified.push(r.teamId);
+    });
+
+  const backupPool = cycle.activeKind === 'EURO'
+    ? NATIONS_POOL.filter((n) => n.confed === 'UEFA')
+    : NATIONS_POOL;
+  for (const n of backupPool) {
+    if (qualified.length >= finalSize) break;
+    if (!qualified.includes(n.id)) qualified.push(n.id);
+  }
+
+  const rankedFinalists = [...qualified.slice(0, finalSize)].sort(
+    (a, b) => (NATION_BY_ID.get(b)?.rating || 75) - (NATION_BY_ID.get(a)?.rating || 75)
+  );
+  const fGroupKeys = ALPHA_GROUPS.slice(0, finalGroupCount);
+  const p1 = shuffle(rankedFinalists.slice(0, finalGroupCount));
+  const p2 = shuffle(rankedFinalists.slice(finalGroupCount, finalGroupCount * 2));
+  const p3 = shuffle(rankedFinalists.slice(finalGroupCount * 2, finalGroupCount * 3));
+  const p4 = shuffle(rankedFinalists.slice(finalGroupCount * 3, finalGroupCount * 4));
+
+  const groups: Record<string, QualRow[]> = {};
+  const topTwoIds: string[] = [];
+  const thirdRows: QualRow[] = [];
+
+  fGroupKeys.forEach((grp, gIdx) => {
+    const gIds = [p1[gIdx], p2[gIdx], p3[gIdx], p4[gIdx]];
+    const gMatches: QualMatch[] = [];
+    const pairs: [number, number][] = [[0, 1], [2, 3], [0, 2], [1, 3], [0, 3], [1, 2]];
+    pairs.forEach(([i, j], mIdx) => {
+      const res = simNationMatch(gIds[i], gIds[j], false);
+      gMatches.push({ id: `fg-${grp}-${mIdx}`, md: 1, group: grp, home: gIds[i], away: gIds[j], hg: res.hg, ag: res.ag });
+    });
+    const table = buildQualTable(gIds, gMatches, grp);
+    groups[grp] = table;
+    topTwoIds.push(table[0].teamId, table[1].teamId);
+    if (table[2]) thirdRows.push(table[2]);
+  });
+
+  const bestThirds = thirdRows
+    .sort((x, y) => y.pts - x.pts || y.gd - x.gd || y.gf - x.gf)
+    .slice(0, bestThirdsNeeded)
+    .map((r) => r.teamId);
+
+  const koWinner = (m: FinalMatch) => (m.hg > m.ag ? m.home : m.ag > m.hg ? m.away : (m.penH ?? 0) >= (m.penA ?? 0) ? m.home : m.away);
+  const koLoser = (m: FinalMatch) => (koWinner(m) === m.home ? m.away : m.home);
+
+  const playKoRound = (ids: string[], stage: IntlFinalStage, prefix: string): FinalMatch[] => {
+    const out: FinalMatch[] = [];
+    for (let i = 0; i + 1 < ids.length; i += 2) {
+      out.push({ id: `${prefix}-${i / 2}`, stage, home: ids[i], away: ids[i + 1], ...simNationMatch(ids[i], ids[i + 1], true) });
+    }
+    return out;
   };
 
-  const commitLeague = (res: LiveResult) => {
-    if (!live) return;
-    const m = live.match;
-    const myG = live.iAmHome ? res.hg : res.ag;
-    const opG = live.iAmHome ? res.ag : res.hg;
-    const won = myG > opG;
-    const draw = myG === opG;
+  let curPool = shuffle([...topTwoIds, ...bestThirds]);
+  const knockout: FinalMatch[] = [];
 
-    const updatedMyPlayers = applyMatchStatsToPlayers(me.players, res, myG, opG, false, false);
-    const updatedMatches = g.matches.map((x) => (x === m ? { ...x, hg: res.hg, ag: res.ag, events: res.events } : x));
-    const nextWeek = g.week + 1;
-    const nextWorldLeagues = advanceWorldLeaguesWeek(g.worldLeagues, g.worldTeams || g.teams, league.id, nextWeek);
-    const nextPhase: Phase = INTL_BREAK_WEEKS.includes(nextWeek) && nextWeek < totalWeeks ? 'intl_break' : 'season';
+  if (curPool.length === 32) {
+    const r32 = playKoRound(curPool, 'Son 32', 'r32');
+    knockout.push(...r32);
+    curPool = r32.map(koWinner);
+  }
+  if (curPool.length === 16) {
+    const r16 = playKoRound(curPool, 'Son 16', 'r16');
+    knockout.push(...r16);
+    curPool = r16.map(koWinner);
+  }
+  const qfs = playKoRound(curPool, 'Çeyrek Final', 'qf');
+  knockout.push(...qfs);
+  const sfs = playKoRound(qfs.map(koWinner), 'Yarı Final', 'sf');
+  knockout.push(...sfs);
+  const fin = playKoRound(sfs.map(koWinner), 'Final', 'fin')[0];
+  knockout.push(fin);
 
-    const nextProfile: ManagerProfile = {
-      ...g.profile,
-      played: g.profile.played + 1,
-      w: g.profile.w + (won ? 1 : 0),
-      d: g.profile.d + (draw ? 1 : 0),
-      l: g.profile.l + (!won && !draw ? 1 : 0),
-      gf: g.profile.gf + myG,
-      ga: g.profile.ga + opG,
-    };
-
-    const nextGame: Game = {
-      ...g,
-      week: nextWeek,
-      phase: nextPhase,
-      matches: updatedMatches,
-      worldLeagues: nextWorldLeagues,
-      profile: nextProfile,
-      teams: g.teams.map((tm) => (tm.id === me.id ? { ...tm, players: updatedMyPlayers } : tm)),
-      news: [tNews(lang, won ? 'match_w' : draw ? 'match_d' : 'match_l', { tag: league.name, home: nameOf(m.home), hg: res.hg, ag: res.ag, away: nameOf(m.away), motm: '' }), ...g.news].slice(0, 60),
-      savedAt: Date.now(),
-    };
-    setG(nextGame);
-    setLive(null);
-    void saveToSlot(latestSlotRef.current ?? activeSlot ?? 0, nextGame);
+  const championId = koWinner(fin);
+  const runnerUpId = koLoser(fin);
+  const edition: IntlFinalEdition = {
+    kind: cycle.activeKind,
+    year: cycle.targetYear,
+    groups,
+    knockout,
+    championId,
+    runnerUpId,
   };
 
-  const newSeason = () => {
-    const cycle = hydrateIntlCycle(g.intlCycle, g.season);
-    const finalsRes = runFinalsTournamentIfDue(cycle, me, league.country, g.season, lang);
-    const nextSeasonNum = g.season + 1;
-    const nextQuotas = computeNextSeasonQuotas(nextSeasonNum, g.seasonCoeffHistory || {}, g.leagueQuotas || defaultLeagueQuotas());
-    const { leagueSeedsById } = computeSixLeaguePairTransitions(g, buildTable(g.teams, g.matches));
-    const { teams, myId, allWorldTeams } = buildAllWorldTeams(league, 0, leagueSeedsById, lang);
-    const chosenTeam = teams.find((x) => x.id === myId) || teams[0];
-    const nextGame: Game = {
-      ...g,
-      season: nextSeasonNum,
-      week: 0,
-      phase: 'summer',
-      breakWeeks: 2,
-      teams,
-      worldTeams: allWorldTeams,
-      worldLeagues: createInitialWorldLeagues(allWorldTeams, league.id, leagueSeedsById),
-      matches: makeSchedule(teams),
-      euro: createEuro('UCL', league.id, chosenTeam.id, false, chosenTeam.name, leagueSeedsById),
-      cup: createDomesticCup(league, teams, g.pool, chosenTeam.id),
-      intlCycle: finalsRes.cycle,
-      leagueQuotas: nextQuotas,
-      news: [...finalsRes.news, ...g.news].slice(0, 60),
-      savedAt: Date.now(),
+  const champNat = NATION_BY_ID.get(championId);
+  const runNat = NATION_BY_ID.get(runnerUpId);
+  const tournLabel =
+    cycle.activeKind === 'EURO'
+      ? `${trText(lang, 'dbEuroChamp')} ${cycle.targetYear}`
+      : `${trText(lang, 'dbWorldCup')} ${cycle.targetYear}`;
+
+  const callup = generateCallupReportsForWindow(myTeam, clubCountry, endingSeason, 38, tournLabel, 2, lang);
+  const champStr = `${champNat?.flag || ''} ${tCountryName(lang, champNat?.countryKey || '')} (${fin.hg}-${fin.ag} vs ${tCountryName(lang, runNat?.countryKey || '')})`;
+  const headline = tNews(lang, 'champ_win', { title: tournLabel.toUpperCase(), team: champStr, prize: '' });
+
+  const nextEuroHistory = cycle.activeKind === 'EURO' ? [edition, ...cycle.euroHistory] : cycle.euroHistory;
+  const nextWcHistory = cycle.activeKind === 'WC' ? [edition, ...cycle.wcHistory] : cycle.wcHistory;
+
+  const nextKind: IntlKind = cycle.activeKind === 'EURO' ? 'WC' : 'EURO';
+  const nextYear = cycle.targetYear + 2;
+  const nextSchedule = buildQualifyingSchedule(nextKind, nextYear);
+
+  return {
+    cycle: {
+      activeKind: nextKind,
+      targetYear: nextYear,
+      qualGroups: nextSchedule.qualGroups,
+      qualMatches: nextSchedule.qualMatches,
+      qualMdPlayed: 0,
+      totalQualMds: nextSchedule.totalQualMds,
+      euroHistory: nextEuroHistory,
+      wcHistory: nextWcHistory,
+      callupReports: [...callup.reports, ...cycle.callupReports].slice(0, 80),
+      playedBreakWeeks: [],
+    },
+    updatedPlayers: callup.updatedPlayers,
+    news: [headline, ...callup.news],
+  };
+}
+
+// ---------- KULÜP EFSANELERİ & ÇOK ÇEŞİTLİ BASIN YORUM HAVUZU ----------
+const CLUB_LEGENDS: Record<string, string[]> = {
+  'Beşiktaş 1903 F.C.': ['Ricardo Quaresma', 'Atiba Hutchinson', 'Oğuzhan Özyakup', 'Süleyman Seba', 'Hakkı Yeten', 'Metin Tekin', 'Feyyaz Uçar'],
+  'Galata 1905 F.C.': ['Metin Oktay', 'Gheorghe Hagi', 'Bülent Korkmaz', 'Fernando Muslera', 'Turgay Şeren', 'Wesley Sneijder', 'Hakan Şükür'],
+  'Fener 1907 F.C.': ['Lefter Küçükandonyadis', 'Alex de Souza', 'Can Bartu', 'Rıdvan Dilmen', 'Volkan Demirel', 'Aykut Kocaman', 'Tuncay Şanlı'],
+  'Trabzon 1967': ['Şenol Güneş', 'Hami Mandıralı', 'Özkan Sümer', 'Gökdeniz Karadeniz', 'Fatih Tekke', 'Ali Kemal Denizci', 'Ünal Karaman'],
+  'Başakşehir F.C.': ['Edin Višća', 'Mahmut Tekdemir', 'Emre Belözoğlu', 'Volkan Babacan', 'Alexandru Epureanu'],
+  'Samsun 1965 F.C.': ['Tanju Çolak', 'Ertuğrul Sağlam', 'Serkan Aykut', 'Celil Sağır', 'İlhan Mansız'],
+  'Göztepe 1925 F.C.': ['Gürsel Aksel', 'Fevzi Zemzem', 'Ali Artuner', 'Nevzat Güzelırmak', 'Halil Akbunar'],
+  'Dadaşlar 1968 F.C.': ['Kürşat Karakaş', 'Atilla Çelebi', 'Muzaffer Bilazer', 'Ari Rıza Salcı', 'Gabriel Obertan', 'Mert Nobre'],
+  [ERZURUM_GENCLER_TEAM]: ['Burak Kurt', 'Gökhan Kar', 'Ahmet Arif Ün', 'Serhat Kolcu'],
+  "Blue Manchester": ["Sergio Agüero", "David Silva", "Vincent Kompany", "Colin Bell", "Yaya Touré", "Kevin De Bruyne"],
+  "North London Gunners": ["Thierry Henry", "Dennis Bergkamp", "Tony Adams", "Patrick Vieira", "Ian Wright", "Robert Pirès"],
+  "Merseyside Reds": ["Steven Gerrard", "Kenny Dalglish", "Ian Rush", "Jamie Carragher", "John Barnes", "Graeme Souness"],
+  "West London Blues": ["Frank Lampard", "Didier Drogba", "John Terry", "Petr Čech", "Gianfranco Zola", "Eden Hazard"],
+  "Red Devils FC": ["Sir Bobby Charlton", "Eric Cantona", "Ryan Giggs", "Wayne Rooney", "Paul Scholes", "Roy Keane"],
+  "North London Spurs": ["Jimmy Greaves", "Glenn Hoddle", "Ledley King", "Harry Kane", "Gareth Bale", "Ossie Ardiles"],
+  "Black & White Castle": ["Alan Shearer", "Peter Beardsley", "Jackie Milburn", "Shay Given", "Les Ferdinand"],
+  "Birmingham Lions": ["Paul McGrath", "Gordon Cowans", "Peter Withe", "Gareth Barry", "Dennis Mortimer", "Brian Little"],
+  "South Coast Seagulls": ["Glenn Murray", "Bobby Zamora", "Steve Foster", "Gary Stevens", "Pascal Groß", "Lewis Dunk"],
+  "South London Eagles": ["Ian Wright", "Mark Bright", "Jim Cannon", "Vince Hilaire", "Wilfried Zaha", "Nigel Martyn"],
+  "AFC Cherry Grove": ["Steve Fletcher", "Ted MacDougall", "Eddie Howe", "Callum Wilson", "Simon Francis"],
+  "Beehive FC": ["Jim Towers", "Ken Coote", "Kevin O'Connor", "Ivan Toney", "Bryan Mbeumo"],
+  "Cottagers Whites": ["Johnny Haynes", "George Cohen", "Gordon Davies", "Louis Saha", "Brian McBride", "Clint Dempsey"],
+  "Merseyside Blues": ["Dixie Dean", "Neville Southall", "Kevin Ratcliffe", "Duncan Ferguson", "Graeme Sharp", "Alan Ball"],
+  "Sherwood Reds": ["Stuart Pearce", "John Robertson", "Kenny Burns", "Peter Shilton", "Garry Birtles", "Trevor Francis"],
+  "Peacocks Whites": ["Billy Bremner", "Jack Charlton", "Norman Hunter", "Johnny Giles", "Eddie Gray", "Lucas Radebe"],
+  "AFC Black Cats": ["Kevin Phillips", "Niall Quinn", "Charlie Hurley", "Bobby Gurney", "Jimmy Montgomery", "Raich Carter"],
+  "Tractor Boys FC": ["Mick Mills", "Paul Mariner", "Terry Butcher", "Kevin Beattie", "Alan Brazil", "John Wark"],
+  "Sky Blues FC": ["Dion Dublin", "Cyrille Regis", "Steve Ogrizovic", "Gary McAllister", "Ernie Hunt"],
+  "AFC Tigers": ["Chris Chilton", "Ken Wagstaff", "Andy Davidson", "Dean Windass", "Nick Barmby"],
+  "Leicester Foxes": ["Gary Lineker", "Emile Heskey", "Muzzy Izzet", "Jamie Vardy", "Kasper Schmeichel", "Steve Walsh"],
+  "West Ham Hammers": ["Bobby Moore", "Geoff Hurst", "Martin Peters", "Billy Bonds", "Trevor Brooking", "Paolo Di Canio"],
+  "Wolves Wanderers": ["Billy Wright", "Steve Bull", "Derek Dougan", "Peter Broadbent", "Kenny Hibbitt", "Bert Williams"],
+  "Sheffield Blades": ["Alan Hodgkinson", "Tony Currie", "Joe Shaw", "Billy Gillespie", "Brian Deane", "Paul Stancliffe"],
+  "Southampton Saints": ["Matt Le Tissier", "Mick Channon", "Terry Paine", "Francis Benali", "Claus Lundekvam", "Peter Shilton"],
+  "Burnley Clarets": ["Jimmy McIlroy", "Jimmy Adamson", "Ray Pointer", "George Beel", "Martin Dobson", "Sam Vokes"],
+  "Watford Hornets": ["Luther Blissett", "Tommy Mooney", "John Barnes", "Nigel Gibbs", "Troy Deeney", "Les Taylor"],
+  "West Brom Baggies": ["Tony Brown", "Jeff Astle", "Ronnie Allen", "Cyrille Regis", "Bryan Robson", "Derek Kevan"],
+  "Norwich Canaries": ["Kevin Drinkell", "Ken Brown", "Chris Sutton", "Darren Huckerby", "Grant Holt", "Bryan Gunn"],
+  "Middlesbrough Boro": ["Wilf Mannion", "George Camsell", "Brian Clough", "Juninho", "Graeme Souness", "Mark Schwarzer"],
+  "Millwall Lions": ["Barry Kitchener", "Neil Harris", "Teddy Sheringham", "Keith Weller", "Harry Cripps", "Tim Cahill"],
+  "Bristol Robins": ["John Atyeo", "Gerry Gow", "Trevor Tainton", "Brian Clark", "Louis Carey", "Geoff Merrick"],
+  "Blackburn Rovers": ["Alan Shearer", "Tim Sherwood", "Colin Hendry", "Tugay Kerimoğlu", "Bobby Langton", "Simon Garner"],
+  "Stoke Potters": ["Stanley Matthews", "Gordon Banks", "John Ritchie", "Terry Conroy", "Mike Pejic", "Mark Stein"],
+  "Swansea Swans": ["Ivor Allchurch", "Robbie James", "Leighton James", "Ashley Williams", "Alan Curtis"],
+  "Derby Rams": ["Steve Bloomer", "Kevin Hector", "Roy McFarland", "Dave Mackay", "Archie Gemmill", "Peter Shilton"],
+  "Preston Lilywhites": ["Tom Finney", "Bill Shankly", "Alex James", "Alan Kelly", "Tommy Thompson", "Willie Cunningham"],
+  "QPR Hoops": ["Stan Bowles", "Rodney Marsh", "Gerry Francis", "Les Ferdinand", "Clive Allen", "Ian Dawes"],
+  "Portsmouth Pompey": ["Jimmy Dickinson", "Peter Harris", "Alan Knight", "Linvoy Primus", "Kanu"],
+  "Sheffield Owls": ["Andrew Wilson", "Ron Springett", "Chris Waddle", "Redfern Froggatt", "Mel Sterland", "John Sheridan"],
+  "Oxford U's": ["Ron Atkinson", "Graham Atkinson", "John Aldridge", "Ray Houghton", "Joey Beauchamp", "Jim Magilton"],
+  "Charlton Addicks": ["Sam Bartram", "Derek Hales", "Clive Mendonca", "Mark Kinsella", "Alan Curbishley", "Chris Powell"],
+  "Wrexham Red Dragons": ["Mickey Thomas", "Dixie McNeil", "Joey Jones", "Bobby Shinton", "Arfon Griffiths"],
+  "Bolton Trotters": ["Nat Lofthouse", "Jay-Jay Okocha", "Jussi Jääskeläinen", "Gary Speed", "Eiður Guðjohnsen", "John McGinlay"],
+  "Royal Madrid CF": ["Alfredo Di Stéfano", "Raúl González", "Cristiano Ronaldo", "Iker Casillas", "Zinedine Zidane", "Sergio Ramos"],
+  "Barça F.C.": ["Lionel Messi", "Johan Cruyff", "Xavi Hernández", "Andrés Iniesta", "Carles Puyol", "Ronaldinho"],
+  "Atleti Colchoneros Madrid": ["Luis Aragonés", "Fernando Torres", "Diego Godín", "Paulo Futre", "Koke", "Diego Forlán"],
+  "Basque Lions FC": ["Telmo Zarra", "José Ángel Iribar", "Aritz Aduriz", "Joseba Etxeberria", "Julen Guerrero", "Rafael Alkorta"],
+  "La Real Txuri-Urdin": ["Luis Arconada", "Alberto Górriz", "Jesús Mari Satrústegui", "Xabi Prieto", "Jose Mari Bakero", "Roberto López Ufarte"],
+  "F.C. Villa Submari": ["Marcos Senna", "Juan Román Riquelme", "Diego Forlán", "Bruno Soriano", "Robert Pirès", "Santi Cazorla"],
+  "Los Beticos": ["Rafael Gordillo", "Joaquín", "Alfonso Pérez", "Julio Cardeñosa", "Rubén Castro", "Denílson"],
+  "F.C Nervion": ["Jesús Navas", "Antonio Puerta", "Frédéric Kanouté", "Juan Arza", "Ivan Rakitić", "Luis Fabiano"],
+  "València Murciélagos F.C.": ["Mario Kempes", "Gaizka Mendieta", "David Villa", "Santiago Cañizares", "Claudio López", "Roberto Ayala"],
+  "Vigo Celestes F.C.": ["Iago Aspas", "Aleksandr Mostovoi", "Valeri Karpin", "Gustavo López", "Michel Salgado", "Claude Makélélé"],
+  "Los Rojillos": ["Patxi Puñal", "Raúl García", "Nacho Monreal", "Javier Flaño", "Roberto Torres", "Pablo Orbaiz"],
+  "Los Azulones": ["Cata Díaz", "Manu del Moral", "Roberto Soldado", "Juan Albín", "Pedro León", "Jaime Gavilán"],
+  "Vallecas Rayito": ["Míchel", "Andoni Iraola", "Paco Jémez", "Laurie Cunningham", "David Cobeño", "Raúl de Tomás"],
+  "Los Pericos": ["Raúl Tamudo", "Ricardo Zamora", "Sergio García", "Daniel Jarque", "Mauricio Pochettino", "Iván de la Peña"],
+  "Los Albiazules": ["Jordi Cruyff", "Javi Moreno", "Iván Alonso", "Cosmin Contra", "Martín Astudillo", "Antonio Sivera"],
+  "Levante Granotas FC": ["Johan Cruyff", "Keylor Navas", "Jefferson Lerma", "José Luis Morales", "Roger Martí"],
+  "Elche Franjiverdes FC": ["Vicente Pahuet", "Pedro Bigas", "Fran Escribá", "Alfonso Fernández"],
+  "Santander F.C.": ["Quique Setién", "Pedro Munitis", "Milucho", "Sergio Canales", "Íñigo Sainz-Maza"],
+  "La Coruña 1906": ["Mauro Silva", "Fran", "Bebeto", "Roy Makaay", "Juan Carlos Valerón", "Djalminha"],
+  "F.C. Malaga 1904": ["Isco", "Joaquín", "Roque Santa Cruz", "Weligton", "Júlio Baptista", "Santi Cazorla"],
+  "Girona Blanquivermells FC": ["Cristhian Stuani", "Borja García", "Pere Pons", "Juanpe", "Migue"],
+  "Mallorca Bermellones FC": ["Samuel Eto'o", "Miguel Ángel Nadal", "Dani Güiza", "Pierre Webó", "Aritz Aduriz"],
+  "Las Palmas Amarillos FC": ["Pepín", "Juan Guedes", "Tonono", "Manolo Montes", "Jesé", "Kevin-Prince Boateng"],
+  "Granada Nazaríes FC": ["César Rodríguez", "Guillermo Ochoa", "Myrto Uzuni", "Ramón Carranza", "Antonio Bombillar"],
+  "Almería Indálicos FC": ["Álvaro Negredo", "Pablo Piatti", "Óscar Ustari", "Diego Alves"],
+  "Cádiz Submarino FC": ["Mágico González", "Pepe Mejías", "Raúl López", "Chico Linares", "Pollito Roldán"],
+  "Oviedo Carbayones FC": ["Isidro Lángara", "Herrerita", "Emilín", "Galé", "Marianín"],
+  "Sporting Rojiblancos FC": ["Quini", "Abelardo", "David Villa", "Antonio Maceda", "Enzo Ferrero", "Cundi"],
+  "Eibar Armeros FC": ["Dani García", "Borja Bastón", "Pedro León", "Kike García", "Gonzalo Escalante"],
+  "Tenerife Blanquiazules FC": ["Fernando Redondo", "Juan Antonio Pizzi", "Felipe Miñambres", "Hugo Morales", "Jesús de Miguel"],
+  "Los Pucelanos": ["Fernando Hierro", "Eusebio Sacristán", "Jorge da Silva", "Sergio Asenjo", "José Luis Saso"],
+  "El Lega": ["Unai Bustinza", "Rubén Pérez", "Martín Mantovani", "Nabil El Zhar", "Gabriel Pires"],
+  "Burgos Blanquinegros FC": ["Saúl Berjón", "Dani Pendín", "Antonio García Navajas", "Miguel Ángel Portugal"],
+  "Albacete Queso Mecánico": ["Andrés Iniesta", "Fernando Morientes", "Keylor Navas", "Carlos Roa", "Marco Etcheverry", "Antonio Pacheco"],
+  "Córdoba Califas FC": ["Juanín", "José Antonio Reyes", "Florin Andone", "Miguel Reina", "Paco Jémez"],
+  "Castellón Albinegros FC": ["Gaizka Mendieta", "Pablo Hernández", "Leonardo Ulloa", "Ángel Dealbert"],
+  "Pirineos Tricolors FC": ["Juanjo Camacho", "Andrés Fernández", "Álvaro Fernández", "Sandro Ramírez"],
+  "Sabadell Arlequinados FC": ["Isidro Sánchez", "Ramón Montesinos", "Pepe Martínez", "Ramón Marañón", "Josep Palau"],
+  "Celta Fortuna Celestes FC": ["Iago Aspas", "Aleksandr Mostovoi", "Valeri Karpin", "Gustavo López"],
+  "Real Sociedad Sanse FC": ["Luis Arconada", "Alberto Górriz", "Jesús Mari Satrústegui", "Xabi Prieto"],
+  "F.C. Bavyera Münih": ["Franz Beckenbauer", "Gerd Müller", "Lothar Matthäus", "Philipp Lahm", "Oliver Kahn", "Bastian Schweinsteiger"],
+  "BVB Yellow Wall": ["Marco Reus", "Michael Zorc", "Matthias Sammer", "Jürgen Kohler", "Roman Weidenfeller", "Lars Ricken"],
+  "RB Roten Bullen": ["Emil Forsberg", "Yussuf Poulsen", "Willi Orban", "Timo Werner", "Naby Keïta", "Péter Gulácsi"],
+  "Bayer Werkself 04": ["Rudi Völler", "Michael Ballack", "Ulf Kirsten", "Bernd Schneider", "Zé Roberto", "Lúcio"],
+  "VfB Schwaben 1893": ["Karl Allgöwer", "Guido Buchwald", "Hansi Müller", "Fredi Bobic", "Mario Gómez", "Cacau"],
+  "Frankfurt Eagles": ["Jürgen Grabowski", "Bernd Hölzenbein", "Karl-Heinz Körbel", "Anthony Yeboah", "Jay-Jay Okocha", "Alexander Meier"],
+  "SCF Black Forest Eagles": ["Nils Petersen", "Julian Schuster", "Christian Günter", "Joachim Löw", "Alain Sutter"],
+  "TSG Hoffe 1899": ["Sejad Salihović", "Vedad Ibišević", "Roberto Firmino", "Andrej Kramarić", "Luiz Gustavo", "Demba Ba"],
+  "Borussia Fohlen": ["Günter Netzer", "Berti Vogts", "Jupp Heynckes", "Allan Simonsen", "Lothar Matthäus", "Marco Reus"],
+  "FSV Karevalsverein 05": ["Nikolče Noveski", "Mohamed Zidan", "Jürgen Klopp", "Shinji Okazaki", "Andreas Ivanschitz"],
+  "SV Werderaner": ["Thomas Schaaf", "Claudio Pizarro", "Ailton", "Johan Micoud", "Torsten Frings", "Dieter Eilts", "Miroslav Klose"],
+  "F.C. Fugger 1907": ["Daniel Baier", "Sascha Mölders", "Halil Altıntop", "Jan-Ingwer Callsen-Bracker", "Ja-Cheol Koo", "Alfred Finnbogason"],
+  "Union Köpenick 1966": ["Torsten Mattuschka", "Christopher Trimmel", "Sebastian Polter", "Sören Brandy"],
+  "F.C. Effzeh 48": ["Wolfgang Overath", "Toni Schumacher", "Pierre Littbarski", "Lukas Podolski", "Anthony Modeste", "Hannes Löhr"],
+  "HSV Dino 1887": ["Uwe Seeler", "Kevin Keegan", "Felix Magath", "Manfred Kaltz", "Horst Hrubesch", "Rafael van der Vaart"],
+  "Knappen 04 F.C.": ["Klaus Fichtel", "Stan Libuda", "Olaf Thon", "Ebbe Sand", "Gerald Asamoah", "Raúl", "Manuel Neuer"],
+  "SC Ostwestfalen 07": ["Moritz Stoppelkamp", "Uwe Hünemeier", "Alban Meha", "Mario Vrančić"],
+  "SV Kaiserlinde 07": ["Luca Schnellbacher", "Manuel Feil", "Nicolas Sessa", "Maurice Neubauer"],
+  "Hertha Alte Dame FC": ["Pál Dárdai", "Michael Preetz", "Arne Friedrich", "Marcelinho", "Sebastian Deisler", "Marko Pantelić"],
+  "Nürnberg Clubberer FC": ["Max Morlock", "Andreas Köpke", "Raphael Schäfer", "Marek Mintál", "Dieter Eckstein"],
+  "Magdeburg Bördebauern FC": ["Jürgen Sparwasser", "Joachim Streich", "Martin Hoffmann", "Wolfgang Seguin", "Manfred Zapf"],
+  "Wolfsburg Wölfe SC": ["Diego Benaglio", "Edin Džeko", "Grafite", "Marcel Schäfer", "Bas Dost", "Kevin De Bruyne"],
+  "Kaiserslautern Roten Teufel FC": ["Fritz Walter", "Hans-Peter Briegel", "Andreas Brehme", "Stefan Kuntz", "Miroslav Klose", "Michael Ballack"],
+  "Heidenheim Brenz FC": ["Marc Schnatterer", "Kevin Müller", "Norman Theuerkauf", "Denis Thomalla", "Tim Kleindienst"],
+  "Hannover Roten FC": ["Robert Enke", "Steven Cherundolo", "Karim Haggui", "Didier Ya Konan", "Mohammed Abdellaoue", "Mike Hanke"],
+  "Bielefeld Arminen FC": ["Fabian Klos", "Ewald Lienen", "Artur Wichniarek", "Patrick Owomoyela", "Ernst Kuster"],
+  "Bochum Unabsteigbaren SC": ["Dariusz Wosz", "Thomas Zdebel", "Peter Peschel", "Stefan Kuntz", "Yıldıray Baştürk", "Paul Freier"],
+  "St. Pauli Kiezkicker FC": ["Fabian Boll", "Marius Ebbers", "Holger Stanislawski", "Thomas Meggle", "Deniz Naki"],
+  "Dresden Dynamo SC": ["Hans-Jürgen Kreische", "Dixie Dörner", "Matthias Sammer", "Ulf Kirsten", "Jörg Stübner", "Andreas Trautmann"],
+  "Braunschweig Löwen SC": ["Lothar Ulsaß", "Franz Merkhoffer", "Wolfgang Frank", "Ronald Worm", "Jürgen Moll", "Bernd Gersdorff"],
+  "Osnabrück Lila-Weißen SC": ["Joe Enochs", "Daniel Thioune", "Uwe Brunn", "Andreas Wagner", "Claus-Dieter Wollitz"],
+  "Greuther Fürth Kleeblätter FC": ["Karl Mai", "Herbert Erhardt", "Julius Hirsch", "Heiko Westermann", "Roberto Hilbert"],
+  "Darmstadt Lilien SC": ["Aytaç Sulu", "Tobias Kempe", "Marcel Schuhen", "Marcel Heller", "Dominik Stroh-Engel"],
+  "Karlsruhe Blau-Weiße SC": ["Oliver Kahn", "Mehmet Scholl", "Thomas Häßler", "Edgar Schmitt", "Sean Dundee"],
+  "Holstein Störche SC": ["Andreas Köpke", "Gerd Koll", "Henry Peper", "Hans-Peter Ehlers", "Ernst Möller"],
+  "Cottbus Lausitzer FC": ["Vasile Miriuță", "Sebastian Helbig", "Marko Topić", "Ervin Skela"],
+  "Lombardia Milano": ["Javier Zanetti", "Giuseppe Meazza", "Giacinto Facchetti", "Diego Milito", "Sandro Mazzola", "Esteban Cambiasso"],
+  "Milano F.C.": ["Paolo Maldini", "Franco Baresi", "Marco van Basten", "Kaká", "Andriy Shevchenko", "Andrea Pirlo"],
+  "Piemonte Calcio": ["Alessandro Del Piero", "Gianluigi Buffon", "Michel Platini", "Pavel Nedvěd", "Gaetano Scirea", "Giorgio Chiellini"],
+  "SSC Blue Napoli": ["Diego Maradona", "Marek Hamšík", "Dries Mertens", "Ciro Ferrara", "Lorenzo Insigne", "Careca"],
+  "1927 Roma F.C.": ["Francesco Totti", "Daniele De Rossi", "Bruno Conti", "Falcão", "Gabriel Batistuta"],
+  "Bergamo Calcio F.C.": ["Papu Gómez", "Gianpaolo Bellini", "Glenn Strömberg", "Filippo Inzaghi", "Domenico Morfeo"],
+  "Latium F.C.": ["Giorgio Chinaglia", "Pino Wilson", "Alessandro Nesta", "Pavel Nedvěd", "Beppe Signori", "Miroslav Klose"],
+  "Firenze Calcio": ["Gabriel Batistuta", "Giancarlo Antognoni", "Rui Costa", "Francesco Toldo", "Roberto Baggio", "Manuel Pasqual"],
+  "Bologna Rossoblu 09": ["Giacomo Bulgarelli", "Angelo Schiavio", "Giuseppe Signori", "Roberto Baggio", "Marino Perani", "Marco Di Vaio"],
+  "Torino Granata": ["Valentino Mazzola", "Paolo Pulici", "Francesco Graziani", "Giorgio Ferrini", "Gigi Meroni", "Andrea Belotti"],
+  "Genova F.C.": ["Gianluca Signorini", "Roberto Pruzzo", "Renzo De Vecchi", "Diego Milito", "Felice Levratto"],
+  "Udine F.C.": ["Antonio Di Natale", "Zico", "Oliver Bierhoff", "Alexis Sánchez", "Fabio Quagliarella"],
+  "Sassuolo F.C.": ["Domenico Berardi", "Francesco Magnanelli", "Antonino Ragusa", "Nicola Sansone", "Matteo Politano"],
+  "Lario Como F.C.": ["Stefano Borgonovo", "Marco Tardelli", "Dan Corneliusson", "Pasquale Bruno", "Adriano Lombardi"],
+  "Frosinone Giallazzurri": ["Daniel Ciofani", "Francesco Zampano", "Camillo Ciano", "Federico Dionisi"],
+  "Cagliari 1920": ["Gigi Riva", "Enrico Albertosi", "Daniele Conti", "Nenê", "Enzo Francescoli", "João Pedro"],
+  "Brianzoli Monza 1912": ["Pierluigi Casiraghi", "Alessandro Costacurta", "Francesco Antonioli", "Daniele Massaro", "Evaristo Beccalossi"],
+  "Salento Lecce 1908": ["Javier Chevantón", "Michele Lo Russo", "Antonio Conte", "Pedro Pasculli", "Graziano Pellè"],
+  "Venezia Laguna F.C.": ["Filippo Maniero", "Álvaro Recoba", "Francesco Pernigo", "Roberto Bellinazzi"],
+  "Ducale Parma 1913": ["Gianfranco Zola", "Faustino Asprilla", "Gianluigi Buffon", "Hernán Crespo", "Fabio Cannavaro", "Lilian Thuram"],
+  "Palermo Rosanero FC": ["Fabrizio Miccoli", "Luca Toni", "Javier Pastore", "Andrea Barzagli", "Eugenio Corini", "Edinson Cavani"],
+  "Modena Canarini SC": ["Renato Brighenti", "Marco Ballotta", "Attilio Fresia", "Sauro Frutti"],
+  "Ascoli Picchio FC": ["Giuseppe Iachini", "Giuseppe Carillo", "Antonio Aloisi", "Domenico Agostini", "Adelio Moro"],
+  "Cesena Cavallucci FC": ["Walter Schachner", "Marco Parolo", "Emiliano Bonazzoli", "Marco Giampaolo"],
+  "Avellino Lupi FC": ["Dirceu", "Juary", "Adriano Lombardi", "Franco Colomba", "Paolo Benedetti"],
+  "Benevento Stregoni SC": ["Alberto Brignoli", "Fabio Lucioni", "Gaetano Letizia", "Amato Ciciretti", "Riccardo Improta"],
+  "Pisa Nerazzurri FC": ["Diego Simeone", "Dunga", "Klaus Berggreen", "Michele Padovano", "Alessio Cerci"],
+  "Mantova Virgiliani FC": ["Dino Zoff", "Angelo Sormani", "Karl-Heinz Schnellinger", "Anton Allemann"],
+  "Südtirol Biancorossi FC": ["Manuel Fischnaller", "Alessandro Iacobucci", "Daniele Casiraghi", "Matteo Rover"],
+  "Verona Gialloblù SC": ["Preben Elkjær", "Hans-Peter Briegel", "Roberto Tricella", "Luca Toni", "Rafael", "Pierino Fanna"],
+  "Padova Biancoscudati FC": ["Kurt Hamrin", "Sergio Brighenti", "Aurelio Milani", "Alessandro Del Piero"],
+  "Cremonese Grigiorossi FC": ["Gianluca Vialli", "Antonio Cabrini", "Attilio Lombardo", "Riccardo Maspero", "Aristide Guarneri"],
+  "Juve Stabia Vespe FC": ["Romeo Menti", "Marco Sau", "Leonardo Candellone", "Adorante"],
+  "Sampdoria Blucerchiati FC": ["Roberto Mancini", "Gianluca Vialli", "Moreno Mannini", "Pietro Vierchowod", "Francesco Flachi", "Fabio Quagliarella"],
+  "Catanzaro Aquile FC": ["Massimo Palanca", "Claudio Ranieri", "Massimo Mauro", "Gianni Improta", "Adriano Banelli"],
+  "Arezzo Amaranto FC": ["Francesco Graziani", "Fabio Bazzani", "Mario Frick", "Davide Moscardelli", "Abel Balbo"],
+  "Vicenza Biancorossi FC": ["Paolo Rossi", "Roberto Baggio", "Luis Vinício", "Luigi Menti", "Piero Spinato"],
+  "Empoli Azzurri FC": ["Antonio Di Natale", "Luca Toni", "Sebastian Giovinco", "Massimo Maccarone", "Claudio Marchisio", "Piotr Zieliński"],
+  "Paris Rouge Bleu": ["Zlatan Ibrahimović", "Pauleta", "Raí", "Safet Sušić", "Thiago Silva", "Marco Verratti"],
+  "Marseille Phoceens FC": ["Jean-Pierre Papin", "Chris Waddle", "Didier Drogba", "Steve Mandanda", "Basile Boli"],
+  "Lyon Gones F.C.": ["Juninho Pernambucano", "Grégory Coupet", "Sidney Govou", "Karim Benzema", "Alexandre Lacazette", "Florent Malouda"],
+  "Monaco Rouge et Blanc": ["Jean-Luc Ettori", "Thierry Henry", "Glenn Hoddle", "Emmanuel Petit", "Radamel Falcao", "Youri Djorkaeff"],
+  "Lille Nord Dogues": ["Eden Hazard", "Yohan Cabaye", "Mathieu Debuchy", "Rio Mavuba", "Salomon Kalou", "Gervinho"],
+  "Lens Sang et Or": ["Stefan Dembicki", "Ahmed Oudjani", "Georges Lech", "Maryan Wisnieski", "Marc-Vivien Foé", "Daniel Leclercq"],
+  "Nice aiglons F.C.": ["Marcel Domingo", "Antoine Bonifaci", "Victor Nurenberg", "Joaquín Valle", "Hatem Ben Arfa"],
+  "Rennes 1901": ["Sylvain Wiltord", "Yoann Gourcuff", "Jimmy Briand", "Yacine Brahimi", "Ousmane Dembélé", "Eduardo Camavinga"],
+  "Strasbourg alsace": ["René Hauss", "Oskar Rohr", "Frank Leboeuf", "Oscar Heisserer", "José Luis Chilavert", "Aleksandr Mostovoi"],
+  "Garonne Toulouse F.C.": ["Fabien Barthez", "André-Pierre Gignac", "Wissam Ben Yedder", "Martin Braithwaite", "Daniel Jeandupeux"],
+  "Brest Armorique F.C.": ["David Ginola", "Franck Ribéry", "Stéphane Guivarc'h", "Roberto Cabañas", "Corentin Martins"],
+  "La havre Normandie 72": ["Lassana Diarra", "Riyad Mahrez", "Jean-Alain Boumsong", "Benjamin Mendy", "Steve Mandanda", "Ibrahim Ba"],
+  "Lorient Merlus F.C.": ["Laurent Koscielny", "André-Pierre Gignac", "Seydou Keita", "Bakari Koné", "Ulrich Le Pen"],
+  "Bourgogne Auxerre 1905": ["Eric Cantona", "Laurent Blanc", "Stéphane Guivarc'h", "Philippe Mexès", "Basile Boli", "Djibril Cissé"],
+  "Angers anjou": ["Raymond Kopa", "Steve Savidan", "Karl Toko Ekambi", "Jean-Marc Guillou", "Claudiu Keserü"],
+  "Paris Sud Bleu F.C.": ["Kevin Trapp", "Emmanuel Mbemba", "Jonathan Ikoné", "Moses Simon"],
+  "Champagne Troyes F.C.": ["Jérôme Rothen", "Bafétimbi Gomis", "Gérard Tonnel", "Ilija Petković", "Slađan Đukić"],
+  "Le mans Sarthe": ["Didier Drogba", "Gervinho", "Grafite", "Romaric", "Stéphane Sessègnon"],
+  "Saint-Étienne Verts FC": ["Dominique Rocheteau", "Michel Platini", "Jean-Michel Larqué", "Hervé Revelli", "Johnny Rep", "Osvaldo Piazza"],
+  "Nancy Chardons FC": ["Michel Platini", "Pablo Correa", "Tony Cascarino", "Mustapha Hadji", "Youssouf Hadji"],
+  "Montpellier Paillade SC": ["Laurent Blanc", "Carlos Valderrama", "Olivier Giroud", "Eric Cantona", "Younès Belhanda"],
+  "Reims Champenois FC": ["Raymond Kopa", "Just Fontaine", "Robert Jonquet", "Roger Piantoni", "Michel Hidalgo"],
+  "Metz Grenats FC": ["Robert Pirès", "Louis Saha", "Sylvain Kastendeuch", "Miralem Pjanić"],
+  "Pau Béarnais FC": ["André-Pierre Gignac", "Édouard Cissé", "Nguyễn Quang Hải", "Paul Escudé"],
+  "Red Star Audoniens FC": ["Helenio Herrera", "Paul Nicolas", "David Bellion", "Steve Marlet", "Guillermo Stábile", "Nestor Combin"],
+  "Dijon Ducs FC": ["Pierre-Emerick Aubameyang", "Gaël Kakuta", "Eric Carrière", "Stéphane Mangione", "Júlio Tavares"],
+  "Dunkerque Maritimes FC": ["Jocelyn Blanchard", "Lucien Gianelloni", "Louis Dron", "Gaëtan Courtet", "Leverton Pierre"],
+  "Nantes Canaris FC": ["Mickaël Landreau", "Patrice Loko", "Marcel Desailly", "Christian Karembeu", "Claude Makélélé", "Japhet N'Doram"],
+  "Guingamp Armor FC": ["Didier Drogba", "Florent Malouda", "Fabrice Abriel", "Vincent Candela", "Laurent Koscielny", "Anthony Knockaert"],
+  "Boulogne Côte d'Opale FC": ["Grégory Thil"],
+  "Laval Tango FC": ["Pierre-Emerick Aubameyang", "Frank Leboeuf", "Djimi Traoré", "Francis Coquelin", "Serhou Guirassy", "Yoane Wissa"],
+  "Clermont Auvergnats FC": ["Mohamed Bayo", "Jodel Dossou", "Johan Gastien", "Clément Pinault"],
+  "Sochaux Lionceaux FC": ["Roger Courtois", "Albert Rust", "Yannick Stopyra", "Bernard Genghini", "Jérémy Ménez", "Ivan Perišić"],
+  "Porto Dragões F.C.": ["Vítor Baía", "Deco", "Jorge Costa", "Paulo Futre", "Hulk", "Ricardo Quaresma"],
+  "Lisboa Águias 1904": ["Eusébio", "Rui Costa", "Luisão", "Nuno Gomes", "Mário Coluna", "Jonas"],
+  "Lisboa Leões 1906": ["Luís Figo", "Fernando Peyroteo", "Manuel Fernandes", "Cristiano Ronaldo", "Liedson"],
+  "Açores Bravos F.C.": ["José Vidigal", "Kali", "Mauro", "Francisco Zuela"],
+  "Arouca Lobos": ["David Simão", "André Bukia", "Nuno Coelho", "Tiago Esgaio", "João Basso"],
+  "Barcelos Galos F.C.": ["Paulo Jorge", "Tuck", "Jorge Casquilha", "Rúben Fernandes", "Fran Navarro"],
+  "Braga 1921": ["Alan", "Ricardo Horta", "Custódio", "Hélder Barbosa"],
+  "Madeira Alvinegros": ["Pepe", "Danny", "Edmilson", "Éder"],
+  "Madeira leoes": ["Cristiano Ronaldo", "Nenê", "Serginho", "Adriano"],
+  "Casapianos 1920": ["Cândido de Oliveira", "Afonso Alvito", "José Fonte", "Kélian Nsona"],
+  "Vila do Conde Rio": ["Paulinho Santos", "Quim", "Rui Jorge", "Fábio Coentrão", "Jan Oblak"],
+  "Cascais Estoril F.C.": ["Licá", "Vagner", "João Coimbra", "Steven Vitória", "Joel Robles"],
+  "Eindhoven Boeren": ["Romário", "Ruud van Nistelrooy", "Phillip Cocu", "Willy van der Kuijlen", "Arjen Robben"],
+  "Amsterdam Goden": ["Johan Cruyff", "Marco van Basten", "Frank Rijkaard", "Jari Litmanen", "Dennis Bergkamp", "Clarence Seedorf"],
+  "Rotterdam Noord Kameraden": ["Coen Moulijn", "Willem van Hanegem", "Wim Jansen", "Pierre van Hooijdonk", "Giovanni van Bronckhorst", "Dirk Kuyt"],
+  "Utrecht Domsted": ["Dirk Kuyt", "Jan Wouters", "Dries Mertens", "Ricky van Wolfswinkel"],
+  "Alkmaar Kaas F.C.": ["Kees Kist", "Sergio Romero", "Mounir El Hamdaoui", "Shota Arveladze"],
+  "Twente Tukker F.C.": ["Theo Janssen", "Bryan Ruiz", "Luuk de Jong", "Blaise Nkufo", "Nacer Chadli", "Marc Janko"],
+  "Heerenveen Frisia": ["Jon Dahl Tomasson", "Dennis Rommedahl", "Afonso Alves", "Bas Dost"],
+  "Groningen Noorden F.C.": ["Arjen Robben", "Luis Suárez", "Erik Nevland", "Marc Hoogveld"],
+  "Brugge Blauw 1891": ["Raoul Lambert", "Jan Ceulemans", "Franky Van der Elst", "Gert Verheyen"],
+  "Anderlecht Paars-Wit": ["Paul Van Himst", "Rob Rensenbrink", "Enzo Scifo", "Franky Vercauteren", "Pär Zetterberg", "Vincent Kompany"],
+  "Genk Limburg Blauw": ["Kevin De Bruyne", "Thibaut Courtois", "Kalidou Koulibaly", "Leandro Trossard", "Jelle Vossen"],
+  "Liège Rouches": ["Wilfried Van Moer", "Eric Gerets", "Michel Preud'homme", "Milan Jovanović", "Steven Defour", "Axel Witsel"],
+  "Mechelen Kakkers": ["Michel Preud'homme", "Eli Ohana", "John Bosman", "Piet den Boer"],
+  "Beveren Leeuwen": ["Jean-Marie Pfaff"],
+  "Celtic Bhoys FC": ["Henrik Larsson", "Jimmy Johnstone", "Billy McNeill", "Callum McGregor", "Scott Brown"],
+  "Rangers Gers FC": ["Ally McCoist", "Brian Laudrup", "Richard Gough", "James Tavernier", "Jermain Defoe"],
+  "Hearts Jambos FC": ["John Robertson", "Gary Mackay", "Craig Gordon", "Steven Pressley", "Alfie Conn", "Tommy Walker"],
+  "Aberdeen Dons FC": ["Willie Miller", "Alex McLeish", "Jim Leighton", "Mark McGhee", "Eric Black", "Gordon Strachan"],
+  "Hibernian Hibees FC": ["Gordon Smith", "Pat Stanton", "Lawrie Reilly", "Eddie Turnbull", "Franck Sauzée", "Russell Latapy"],
+  "Dundee United Terrors FC": ["Paul Sturrock", "Maurice Malpas", "Hamish McAlpine", "Paul Hegarty", "Ralph Milne"],
+  "Motherwell Well FC": ["Phil O'Donnell", "Willie Pettigrew", "Stevie Hammell", "Stephen Craigan", "Keith Lasley"],
+  "Kilmarnock Killie FC": ["Kris Boyd", "Ray Montgomerie", "Mixu Paatelainen"],
+  "St. Mirren Buddies FC": ["Paul Lambert", "Tony Fitzpatrick", "Frank McAvennie", "Billy Thomson"],
+  "Dundee Dark Blues FC": ["Alan Gilzean", "Ian Ure", "Charlie Cooke", "Claudio Caniggia", "Georgi Nemsadze"],
+  "St. Johnstone Saints FC": ["Roddy Grant", "Steven MacLean", "Jason Scotland", "Callum Davidson", "Alan Main"],
+  "Falkirk Bairns FC": ["John Hughes", "Russell Latapy", "Alex Parker"],
+  "Bern Young Boys SC": ["Hakan Yakin", "Marco Wölfli", "Seydou Doumbia", "Guillaume Hoarau", "Raphael Nuzzolo"],
+  "Basel Rhine FC": ["Karl Odermatt", "Alexander Frei", "Marco Streller", "Ivan Rakitić", "Xherdan Shaqiri", "Granit Xhaka"],
+  "Zagreb Modri FC": ["Zvonimir Boban", "Davor Šuker", "Luka Modrić", "Eduardo da Silva", "Dario Šimić"],
+  "Split Bili FC": ["Slaven Bilić", "Alen Bokšić", "Igor Štimac", "Ivica Šurjak", "Zlatko Vujović", "Zoran Vulić"],
+  "Trondheim Trolls FC": ["Harald Brattbakk", "Sigurd Rushfeldt", "Roar Strand", "Bent Skammelsrud"],
+  "Molde Blue Waves": ["Ole Gunnar Solskjær", "Magne Hoseth", "Daniel Berg Hestad", "Erling Haaland"],
+  "Bergen Red Lions": ["Thorstein Helstad", "Erik Huseklepp", "Azar Karadaş", "Kristofer Hæstad"],
+  "Brøndby Yellow-Blues": ["Peter Schmeichel", "Michael Laudrup", "Brian Laudrup", "Kim Vilfort", "Morten Wieghorst", "Ebbe Sand"],
+  "Copenhagen Lions FC": ["Jesper Grønkjær", "César Santín", "Thomas Delaney"],
+  "Midtjylland Wolves FC": ["Pione Sisto", "Erik Sviatchenko", "Awer Mabil", "Tim Sparv", "Paul Onuachu"],
+  "Nordsjælland Tigers FC": ["Mikkel Damsgaard", "Andreas Skov Olsen"],
+  "Salzburg Alps FC": ["Marc Janko", "Sadio Mané", "Erling Haaland", "Christoph Leitgeb", "Alexander Walke", "Andreas Ulmer"],
+  "Graz Blackies SC": ["Mario Haas", "Ivica Vastić", "Hannes Reinmayr"],
+  "Vienna Rapidia SC": ["Hans Krankl", "Steffen Hofmann", "Didi Kühbauer", "Peter Schöttel", "Zoran Barišić"],
+  "Vienna Austriana FC": ["Herbert Prohaska", "Toni Polster", "Ernst Ocwirk", "Robert Sara"],
+  "Malmö Diadem FC": ["Zlatan Ibrahimović", "Markus Rosenberg", "Daniel Andersson"],
+  "Gothenburg Angels FC": ["Glenn Hysén", "Thomas Ravelli", "Torbjörn Nilsson", "Håkan Mild", "Stefan Pettersson"],
+  "St. Petersburg Zenitians": ["Andrei Arshavin", "Aleksandr Kerzhakov", "Vyacheslav Malafeev", "Anatoliy Tymoshchuk", "Aleksandr Anyukov", "Hulk"],
+  "Moskva Dynamo Icons": ["Lev Yashin", "Konstantin Beskov", "Igor Chislenko", "Aleksandr Kokorin"],
+  "Moskva Myaso SC": ["Igor Netto", "Nikita Simonyan", "Fyodor Cherenkov", "Yegor Titov", "Dmitri Alenichev"],
+  "Moskva Konniki SC": ["Igor Akinfeev", "Vágner Love", "Alan Dzagoev", "Vasili Berezutski", "Sergei Ignashevich", "Seydou Doumbia"],
+  "Krasnodar Bulls FC": ["Fyodor Smolov", "Pavel Mamaev", "Wanderson", "Yuri Gazinsky"],
+  "Kazan Ruby Stones": ["Gökdeniz Karadeniz", "Sergei Semak", "Roman Sharonov", "Aleksandr Bukharov"],
+  "Moskva Parovozy SC": ["Dmitri Loskov", "Dmitri Sychev", "Aleksandr Samedov", "Maniche"],
+  "Makhachkala Caspian FC": ["Samuel Eto'o", "Roberto Carlos", "Yuri Zhirkov", "Willian", "Mbark Boussoufa"],
+  "Donetsk Miners FC": ["Darijo Srna", "Fernandinho", "Willian", "Luiz Adriano", "Henrikh Mkhitaryan"],
+  "Kyiv Dynamo FC": ["Oleg Blokhin", "Andriy Shevchenko", "Igor Belanov", "Serhiy Rebrov", "Oleksandr Shovkovskiy"],
+  "Poznań Railwaymen SC": ["Robert Lewandowski", "Piotr Reiss", "Artjoms Rudņevs", "Bartosz Bosacki"],
+  "Zabrze Coalminers SC": ["Włodzimierz Lubański", "Ernest Pohl", "Jerzy Gorgoń", "Stanisław Oślizło", "Hubert Kostka"],
+  "Warsaw Legionaries FC": ["Kazimierz Deyna", "Lucjan Brychczy", "Jacek Zieliński", "Miroslav Radović", "Artur Boruc"],
+  "Kraków White Stars FC": ["Henryk Reyman", "Kazimierz Kmiecik", "Maciej Żurawski", "Tomasz Frankowski", "Radosław Sobolewski"],
+  "Łódź Widzewiacy FC": ["Zbigniew Boniek", "Włodzimierz Smolarek", "Józef Młynarczyk", "Marek Dziuba", "Tomasz Łapiński"],
+  "Panathinaikos Trifilli FC": ["Mimis Domazos", "Antonis Antoniadis", "Kostas Nikolaidis", "Dimitris Saravakos", "Giorgos Karagounis", "Angelos Basinas"],
+  "Olympiacos Thrylos FC": ["Giorgos Sideris", "Giorgos Delikaris", "Predrag Đorđević", "Rivaldo", "Kostas Mitroglou"],
+  "AEK Enosi FC": ["Mimis Papaioannou", "Stelios Manolas", "Vasilis Tsiartas", "Demis Nikolaidis", "Kostas Nestoridis", "Theodoros Zagorakis"],
+  "PAOK Dikefalos FC": ["Giorgos Koudas", "Dimitris Paridis", "Zisis Vryzas", "Dimitris Salpingidis"],
+  "Red Star Delije FC": ["Dragan Džajić", "Dejan Savićević", "Siniša Mihajlović", "Darko Pančev", "Vladimir Jugović", "Dejan Stanković"],
+  "Partizan Grobari FC": ["Stjepan Bobek", "Milan Galić", "Savo Milošević", "Predrag Mijatović", "Saša Ilić", "Zvonimir Vukić"],
+  "Slavia Sešívaní": ["Josef Bican", "Antonín Puč", "Karel Poborský", "Vladimír Šmicer", "Tomáš Souček"],
+  "Sparta Rudí": ["Tomáš Rosický", "Pavel Nedvěd", "Horst Siegl", "Tomáš Řepka"],
+  "Viktoria Plzeňáci": ["Pavel Horváth", "David Limberský", "Daniel Kolář", "Marek Bakoš"],
+  "Baník Chachar": ["Milan Baroš", "Tomáš Galásek", "Rostislav Vojáček", "Marek Jankulovski"],
+  "FCSB Roș-Albaștri FC": ["Helmuth Duckadam", "Marius Lăcătuș", "Gheorghe Hagi", "Miodrag Belodedici", "Anghel Iordănescu"],
+  "Dinamo Câinii FC": ["Cornel Dinu", "Dudu Georgescu", "Ionel Dănciulescu", "Florin Răducioiu"],
+  "Universitatea Știința FC": ["Ilie Balaci", "Rodion Cămătaru", "Costică Ștefănescu", "Silviu Lung"],
+  "CFR Feroviarii SC": ["Mario Camora", "Cadú", "Emmanuel Culio", "Ciprian Deac"],
+  "Bursa 1963 SC": ["Pablo Batalla", "Volkan Şen", "Sercan Yıldırım", "İbrahim Öztürk", "Ozan İpek"],
+};
+
+const COUNTRY_FALLBACK_LEGENDS: Record<string, string[]> = {
+  "Türkiye": ["Hakan Şükür", "Rüştü Reçber", "Bülent Korkmaz", "Tugay Kerimoğlu", "Emre Belözoğlu", "Nihat Kahveci", "Arda Turan", "Metin Oktay", "Lefter Küçükandonyadis", "Tanju Çolak", "Sergen Yalçın"],
+  "İngiltere": ["Alan Shearer", "Gary Lineker", "Paul Gascoigne", "Michael Owen", "Rio Ferdinand", "David Beckham", "Bobby Moore", "Gordon Banks"],
+  "İspanya": ["Fernando Hierro", "David Silva", "Xabi Alonso", "Emilio Butragueño", "Cesc Fàbregas", "David Villa", "Raúl González", "Carles Puyol"],
+  "Almanya": ["Bastian Schweinsteiger", "Miroslav Klose", "Michael Ballack", "Rudi Völler", "Jürgen Klinsmann", "Toni Kroos", "Franz Beckenbauer", "Lothar Matthäus"],
+  "İtalya": ["Roberto Baggio", "Andrea Pirlo", "Fabio Cannavaro", "Alessandro Nesta", "Filippo Inzaghi", "Christian Vieri", "Dino Zoff", "Paolo Rossi"],
+  "Fransa": ["Zinedine Zidane", "Patrick Vieira", "Robert Pirès", "Laurent Blanc", "Claude Makélélé", "Michel Platini", "Just Fontaine", "Raymond Kopa"],
+  "Portekiz": ["Luís Figo", "Rui Costa", "Deco", "Ricardo Carvalho", "Simão Sabrosa", "Pepe", "Eusébio", "Paulo Futre"],
+  "Hollanda": ["Clarence Seedorf", "Wesley Sneijder", "Ruud Gullit", "Jaap Stam", "Edwin van der Sar", "Robin van Persie", "Johan Neeskens", "Dennis Bergkamp"],
+  "Belçika": ["Enzo Scifo", "Jan Ceulemans", "Jean-Marie Pfaff", "Marc Wilmots", "Paul Van Himst", "Vincent Kompany", "Eden Hazard", "Michel Preud'homme"],
+  "İskoçya": ["Kenny Dalglish", "Graeme Souness", "Denis Law", "Gordon Strachan", "Darren Fletcher", "Billy Bremner", "Jim Baxter", "Ally McCoist"],
+  "İsviçre": ["Alexander Frei", "Stéphane Chapuisat", "Ciriaco Sforza", "Alain Geiger", "Marco Streller", "Hakan Yakin", "Stephan Lichtsteiner", "Köbi Kuhn"],
+  "Hırvatistan": ["Davor Šuker", "Zvonimir Boban", "Luka Modrić", "Ivan Rakitić", "Robert Prosinečki", "Slaven Bilić", "Dario Srna", "Mario Mandžukić"],
+  "Norveç": ["Ole Gunnar Solskjær", "Tore André Flo", "John Arne Riise", "Erling Haaland", "Martin Ødegaard", "Jan Åge Fjørtoft", "Henning Berg", "Jostein Flo"],
+  "Danimarka": ["Peter Schmeichel", "Michael Laudrup", "Brian Laudrup", "Morten Olsen", "Allan Simonsen", "Jon Dahl Tomasson", "Christian Eriksen", "Kasper Schmeichel"],
+  "Avusturya": ["David Alaba", "Toni Polster", "Hans Krankl", "Herbert Prohaska", "Marko Arnautović", "Andreas Herzog", "Ivica Vastić", "Ernst Happel"],
+  "İsveç": ["Zlatan Ibrahimović", "Henrik Larsson", "Thomas Ravelli", "Fredrik Ljungberg", "Glenn Hysén", "Kennet Andersson", "Olof Mellberg", "Tomas Brolin"],
+  "Rusya": ["Lev Yashin", "Igor Netto", "Valery Karpin", "Andrei Arshavin", "Igor Akinfeev", "Yuri Zhirkov", "Roman Pavlyuchenko", "Aleksandr Mostovoi"],
+  "Ukrayna": ["Oleg Blokhin", "Andriy Shevchenko", "Igor Belanov", "Serhiy Rebrov", "Oleksandr Shovkovskiy", "Anatoliy Tymoshchuk", "Andriy Yarmolenko", "Darijo Srna"],
+  "Polonya": ["Robert Lewandowski", "Zbigniew Boniek", "Kazimierz Deyna", "Włodzimierz Lubański", "Grzegorz Lato", "Jerzy Dudek", "Jakub Błaszczykowski", "Włodzimierz Smolarek"],
+  "Yunanistan": ["Theodoros Zagorakis", "Giorgos Karagounis", "Mimis Papaioannou", "Mimis Domazos", "Vasilis Tsiartas", "Angelos Charisteas", "Kostas Nikolaidis", "Antonis Nikopolidis"],
+  "Sırbistan": ["Dragan Džajić", "Dejan Savićević", "Siniša Mihajlović", "Dejan Stanković", "Nemanja Vidić", "Savo Milošević", "Predrag Mijatović", "Vladimir Jugović"],
+  "Çekya": ["Pavel Nedvěd", "Tomáš Rosický", "Petr Čech", "Karel Poborský", "Jan Koller", "Milan Baroš", "Josef Masopust", "Antonín Panenka"],
+  "Romanya": ["Gheorghe Hagi", "Gheorghe Popescu", "Dan Petrescu", "Adrian Mutu", "Marius Lăcătuș", "Helmuth Duckadam", "Florin Răducioiu", "Cristian Chivu"],
+};
+
+function pickClubLegends(teamName: string, country: string, seedNum: number): [string, string] {
+  const fb = COUNTRY_FALLBACK_LEGENDS[country] || COUNTRY_FALLBACK_LEGENDS['İngiltere'];
+  const own = CLUB_LEGENDS[teamName];
+  const pool = own ? (own.length >= 4 ? own : [...own, ...fb.filter((x) => !own.includes(x))].slice(0, Math.max(4, own.length))) : fb;
+  const idx1 = Math.abs(seedNum + hashStr(teamName) + rnd(0, pool.length - 1)) % pool.length;
+  const idx2 = (idx1 + 1 + rnd(0, Math.max(0, pool.length - 2))) % pool.length;
+  return [pool[idx1], pool[idx2 === idx1 ? (idx1 + 1) % pool.length : idx2]];
+}
+
+const DERBY_PAIRS: [string, string][] = [
+  ['Galata 1905 F.C.', 'Fener 1907 F.C.'], ['Galata 1905 F.C.', 'Beşiktaş 1903 F.C.'], ['Fener 1907 F.C.', 'Beşiktaş 1903 F.C.'],
+  ['Trabzon 1967', 'Fener 1907 F.C.'], ['Trabzon 1967', 'Galata 1905 F.C.'], ['Trabzon 1967', 'Beşiktaş 1903 F.C.'],
+  ['Dadaşlar 1968 F.C.', ERZURUM_GENCLER_TEAM],
+  ['Celtic Bhoys FC', 'Rangers Gers FC'],
+  ['Blue Manchester', 'Red Devils FC'], ['North London Gunners', 'North London Spurs'], ['Merseyside Reds', 'Merseyside Blues'],
+  ['Merseyside Reds', 'Red Devils FC'], ['North London Gunners', 'West London Blues'], ['Royal Madrid CF', 'Barça F.C.'],
+  ['Royal Madrid CF', 'Atleti Colchoneros Madrid'], ['Los Beticos', 'F.C Nervion'], ['Basque Lions FC', 'La Real Txuri-Urdin'],
+  ['F.C. Bavyera Münih', 'BVB Yellow Wall'], ['F.C. Bavyera Münih', 'Bayer Werkself 04'], ['HSV Dino 1887', 'SV Werderaner'],
+  ['Lombardia Milano', 'Milano F.C.'], ['Lombardia Milano', 'Piemonte Calcio'], ['1927 Roma F.C.', 'Latium F.C.'],
+  ['Piemonte Calcio', 'Torino Granata'], ['Piemonte Calcio', 'SSC Blue Napoli'], ['Paris Rouge Bleu', 'Marseille Phoceens FC'],
+  ['Lyon Gones F.C.', 'Marseille Phoceens FC'], ['Lille Nord Dogues', 'Lens Sang et Or'], ['Porto Dragões F.C.', 'Lisboa Águias 1904'],
+  ['Lisboa Águias 1904', 'Lisboa Leões 1906'], ['Porto Dragões F.C.', 'Lisboa Leões 1906'], ['Amsterdam Goden', 'Rotterdam Noord Kameraden'],
+  ['Amsterdam Goden', 'Eindhoven Boeren'], ['Brugge Blauw 1891', 'Anderlecht Paars-Wit'], ['Olympiacos Thrylos FC', 'Panathinaikos Trifilli FC'],
+  ['AEK Enosi FC', 'PAOK Dikefalos FC'], ['Red Star Delije FC', 'Partizan Grobari FC'], ['Slavia Sešívaní', 'Sparta Rudí'],
+  ['Zagreb Modri FC', 'Split Bili FC'], ['Copenhagen Lions FC', 'Brøndby Yellow-Blues'], ['Donetsk Miners FC', 'Kyiv Dynamo FC'],
+];
+
+function isDerbyMatch(a: string, b: string): boolean {
+  return DERBY_PAIRS.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
+}
+
+function detectCriticalReason(ctx: {
+  kind: 'league' | 'euro' | 'cup';
+  stage?: string;
+  round?: number;
+  myTeamName: string;
+  oppTeamName: string;
+  week: number;
+  totalWeeks: number;
+  myRank: number;
+  oppRank: number;
+  tableLength: number;
+  relCount: number;
+  pointsGapToFirst: number;
+}): CriticalReason | null {
+  if (isDerbyMatch(ctx.myTeamName, ctx.oppTeamName)) return 'derby';
+  if (ctx.kind === 'euro') {
+    const isKnockout = !!ctx.stage && ctx.stage !== 'Lig';
+    const isDecisiveLeague = ctx.stage === 'Lig' && (ctx.round ?? 0) >= 6;
+    if (isKnockout || isDecisiveLeague) return 'euro_critical';
+    return null;
+  }
+  if (ctx.kind === 'cup') {
+    if (ctx.stage === 'Final' || ctx.stage === 'Yarı Final') return 'cup_final';
+    return null;
+  }
+  const secondHalf = ctx.week >= Math.floor(ctx.totalWeeks * 0.5);
+  const lateThird = ctx.week >= Math.floor(ctx.totalWeeks * 0.6);
+  const finalFive = ctx.week >= ctx.totalWeeks - 5;
+  const isTitleRace = (secondHalf && ctx.myRank <= 3 && ctx.oppRank <= 3) || (finalFive && (ctx.myRank <= 2 || ctx.pointsGapToFirst <= 4));
+  const relStart = ctx.tableLength - ctx.relCount;
+  const isRelegation = (lateThird && ctx.myRank >= relStart - 1 && ctx.oppRank >= relStart - 2) || (finalFive && ctx.myRank >= relStart - 1);
+  if (isTitleRace) return 'title_race';
+  if (isRelegation) return 'relegation';
+  return null;
+}
+
+function evaluateCriticalMatchNewspaper(ctx: {
+  phase: 'pre' | 'post';
+  lang: LangCode;
+  country: string;
+  season: number;
+  kind: 'league' | 'euro' | 'cup';
+  stage?: string;
+  round?: number;
+  myTeamName: string;
+  oppTeamName: string;
+  myGoals?: number;
+  oppGoals?: number;
+  wonOnPens?: boolean;
+  lostOnPens?: boolean;
+  week: number;
+  totalWeeks: number;
+  myRank: number;
+  oppRank: number;
+  tableLength: number;
+  relCount: number;
+  pointsGapToFirst: number;
+  trust: number;
+  motmName?: string;
+}): NewspaperIssue | null {
+  const reason = detectCriticalReason(ctx);
+  if (!reason) return null;
+
+  const isTr = ctx.lang === 'tr';
+  const myU = ctx.myTeamName.toUpperCase();
+  const opp = ctx.oppTeamName;
+  const reasonLabel =
+    reason === 'derby' ? (isTr ? 'EZELİ DERBİ' : 'FIERCE DERBY')
+    : reason === 'euro_critical' ? (isTr ? 'AVRUPA KRİTİK ELEME' : 'EUROPEAN DECIDER')
+    : reason === 'title_race' ? (isTr ? 'ŞAMPİYONLUK YARIŞI' : 'TITLE RACE CLASH')
+    : reason === 'relegation' ? (isTr ? 'KÜME DÜŞME HATTI' : 'RELEGATION CLASH')
+    : (isTr ? 'KUPA FİNAL / YARI FİNAL' : 'CUP DECIDER');
+
+  const [legend1, legend2] = pickClubLegends(ctx.myTeamName, ctx.country, ctx.week * 5 + (ctx.phase === 'post' ? 2 : 0));
+  const editionMeta = isTr
+    ? `SEZON ${ctx.season} • HAFTA ${ctx.week + 1} • SAYI #${ctx.season * 100 + ctx.week + 1}`
+    : `SEASON ${ctx.season} • WEEK ${ctx.week + 1} • ISSUE #${ctx.season * 100 + ctx.week + 1}`;
+  const legendRole = isTr ? `${ctx.myTeamName} Efsanesi` : `${ctx.myTeamName} Legend`;
+
+  if (ctx.phase === 'pre') {
+    const preHeadlinesTr: Record<CriticalReason, string[]> = {
+      derby: [
+        `NEFESLER TUTULDU! DEV DERBİDE ${myU} SAHNEYE ÇIKIYOR!`,
+        `ŞEHİR İKİYE BÖLÜNDÜ! ${myU} EZELİ RAKİBİNİ BEKLİYOR!`,
+        `DERBİ ATEŞİ YANDI! ${myU} TARAFTARI STADYUMA AKIN EDİYOR!`,
+        `TARİHİ RANDEVU! ${myU} VE ${opp.toUpperCase()} KOZLARINI PAYLAŞIYOR!`,
+      ],
+      euro_critical: [
+        `AVRUPA GECESİ! ${myU} TARİH YAZMAYA ÇIKIYOR!`,
+        `KITA SAHNESİNDE DEV SINAV: ${myU} TUR PEŞİNDE!`,
+        `IŞIKLAR YANDI! ${myU} AVRUPA'DA TAMAM MI DEVAM MI MAÇINDA!`,
+      ],
+      title_race: [
+        `ZİRVE ALEV ALDI! ${myU} ŞAMPİYONLUK VİRAJINDA!`,
+        `ALTIN PUANLAR! ${myU} KUPAYA YÜRÜMEK İÇİN SAHADA!`,
+        `LİDERLİK SAVAŞI! ${myU} - ${opp.toUpperCase()} FİNAL GİBİ MAÇ!`,
+      ],
+      relegation: [
+        `HAYAT MEMAT MAÇI! ${myU} LİGDE KALMA SAVAŞINDA!`,
+        `SON ÇIKIŞ! ${myU} ALT SIRALARDAN KURTULMAK İÇİN SAHADA!`,
+        `STADYUMDA ALARM ZİLLERİ: ${myU} BU MAÇI KAZANMAK ZORUNDA!`,
+      ],
+      cup_final: [
+        `KUPA HEYECANI DORUKTA! ${myU} ZAFERE BİR ADIM UZAKTA!`,
+        `KUPA GÜNÜ! ${myU} MÜZEYE YENİ ZAFER GETİRMEK İSTİYOR!`,
+      ],
     };
-    setG(nextGame);
-    void saveToSlot(latestSlotRef.current ?? activeSlot ?? 0, nextGame);
+
+    const preHeadlinesEn = [
+      `BIG MATCH FEVER! ${myU} BRACE FOR DECISIVE CLASH!`,
+      `ALL EYES ON THE PITCH: ${myU} TAKE ON ${opp.toUpperCase()}!`,
+      `STAKES AT MAXIMUM! ${myU} READY FOR BLOCKBUSTER SHOWDOWN!`,
+      `D-DAY ARRIVES! ${myU} LOOK TO MAKE A STATEMENT!`,
+    ];
+
+    const preLegend1Tr = [
+      `"Bu formayı giydiğinizde böyle geceler için yaşarsınız. ${opp} karşısında ilk düdükten itibaren cesur oynayıp tribünü arkamıza almalıyız."`,
+      `"Büyük maçlar ayaklarla değil, soğukkanlılık ve yürekle kazanılır. İlk 15 dakikada rakibe nefes aldırmazsak maç bizim elimize geçer."`,
+      `"Benim dönemimde böyle maçlardan önce soyunma odasında tek bir kelime konuşulmazdı; herkes gözünden ne yapması gerektiğini anlardı. Bugün de aynı ruhu bekliyorum."`,
+      `"${opp} kaliteli bir ekip ama bizim stadımızda kimse favori olamaz. Kanatları hızlı kullanıp ikinci topları toplarsak rakibi çözeriz."`,
+      `"Taraftarın sesi 90 dakika susmayacak. Oyuncularımız tek bir ikili mücadeleden bile kaçmazsa bu akşam tarihi bir galibiyet alırız."`,
+      `"Böyle kritik sınavlarda ilk golü bulan taraf maçın psikolojisini tamamen ele geçirir. Duran toplarda maksimum dikkat şart."`,
+    ];
+
+    const preLegend2Tr = [
+      `"Kritik maçlarda hata payı yoktur. Orta sahada sakin kalıp savunmada disiplinli durursak kazanırız."`,
+      `"Hocanın kulübeden yapacağı hamleler kadar sahadaki liderlerin oyunu yönlendirmesi de maçın kilidini açacak."`,
+      `"Rakibin geçiş hücumlarına karşı stoperlerin mesafesini iyi koruması gerekiyor. Sabırlı oynarsak gol mutlaka gelir."`,
+      `"Genç oyuncuların enerjisiyle tecrübeli isimlerin soğukkanlılığı birleşirse ${opp} karşısında üstünlük kurarız."`,
+    ];
+
+    const preFansTr = [
+      `"Stadyum saatler öncesinden doldu! Bugün son düdüğe kadar savaşan bir takım görmek istiyoruz!"`,
+      `"Atkılar havada, tezahüratlar sokakları inletiyor! Bu akşam ${opp} buradan puan alamaz!"`,
+      `"Bütün hafta bu 90 dakikayı bekledik! Formanın hakkını verin, gerisini tribüne bırakın!"`,
+      `"Koreografi hazır, sesimiz kısılana kadar destekleyeceğiz! Haydi ${ctx.myTeamName}!"`,
+    ];
+
+    const preLegend1En = [
+      `"Nights like this are why you wear the badge. Start bravely against ${opp} and feed off the crowd."`,
+      `"Big matches are won with composure as much as passion. Win the midfield duels early and dictate the tempo."`,
+      `"In my playing days, we lived for fixtures of this magnitude. Be ruthless in both boxes and the night is ours."`,
+      `"${opp} will try to frustrate us, so patience and sharp transitions will be decisive today."`,
+    ];
+    const preLegend2En = [
+      `"Fine margins decide big games—stay compact defensively and take our chances."`,
+      `"Set pieces and second-half substitutions could easily swing this tie."`,
+      `"Keep cool heads in the opening 20 minutes; if we score first, the stadium will carry us home."`,
+    ];
+    const preFansEn = [
+      `"The atmosphere outside the ground is electric already! Give us 90 minutes of pure passion!"`,
+      `"Scarves up and voices ready—let’s make this stadium a fortress tonight!"`,
+      `"We’ve waited all week for kick-off. Fight for every ball!"`,
+    ];
+
+    const subhead = isTr
+      ? pick([
+          `${ctx.myTeamName}, ${opp} karşısında sezonun kaderini çizecek 90 dakikaya çıkıyor. Kulüp efsaneleri maç öncesi konuştu.`,
+          `Dev karşılaşma öncesi tüm gözler ${ctx.myTeamName} kampında. Camianın unutulmaz isimleri kritik sınavı değerlendirdi.`,
+          `${opp} randevusu öncesi şehirde heyecan zirvede; ${legend1} ve ${legend2} galibiyetin şifrelerini paylaştı.`,
+        ])
+      : pick([
+          `Club icons share their thoughts ahead of the crucial clash against ${opp}.`,
+          `Anticipation reaches fever pitch as ${ctx.myTeamName} prepare to face ${opp}.`,
+        ]);
+
+    return {
+      id: `np-pre-${ctx.season}-${ctx.week}-${ctx.kind}`, phase: 'pre', reason, reasonLabel, tone: 'preview',
+      editionMeta, matchLine: `${ctx.myTeamName}  vs  ${opp}`,
+      headline: isTr ? pick(preHeadlinesTr[reason]) : pick(preHeadlinesEn),
+      subhead,
+      legendName: legend1, legendRole,
+      legendQuote: isTr ? pick(preLegend1Tr) : pick(preLegend1En),
+      secondLegendName: legend2,
+      secondLegendQuote: isTr ? pick(preLegend2Tr) : pick(preLegend2En),
+      fanQuote: isTr ? pick(preFansTr) : pick(preFansEn),
+      trustSnapshot: Math.round(ctx.trust),
+    };
+  }
+
+  const myG = ctx.myGoals ?? 0;
+  const opG = ctx.oppGoals ?? 0;
+  const margin = myG - opG;
+  const won = myG > opG || !!ctx.wonOnPens;
+  const lost = myG < opG || !!ctx.lostOnPens;
+  const isBigWin = won && margin >= 3;
+  const isCrisis = lost && (ctx.trust < 42 || reason === 'relegation' || opG - myG >= 3);
+  const tone: NewspaperTone = won ? 'win' : isCrisis ? 'crisis' : lost ? 'loss' : 'draw';
+  const star = ctx.motmName || ctx.myTeamName;
+
+  const postHeadlinesTr: Record<NewspaperTone, string[]> = {
+    win: isBigWin
+      ? [
+          `GÖVDE GÖSTERİSİ! ${myU} RAKİBİNİ SAHADAN SİLDİ!`,
+          `FARKLI ZAFER! ${myU}, ${opp.toUpperCase()} ENGELİNİ EZDİ GEÇTİ!`,
+          `RESİTAL GECESİ! ${myU} TRİBÜNLERİ COŞTURDU!`,
+        ]
+      : [
+          `TARİHİ ZAFER! ${myU} SAHAYI DAR ETTİ!`,
+          `KRİTİK 3 PUAN! ${myU} BÜYÜK MAÇI SÖKTÜ ALDI!`,
+          `ZAFER ÇIĞLIĞI! ${myU}, ${opp.toUpperCase()} KARŞISINDA GÜLDÜ!`,
+        ],
+    crisis: [
+      `KRİZ DERİNLEŞİYOR! TRİBÜNLERDEN "İSTİFA" SESLERİ YÜKSELİYOR!`,
+      `KABUS GECESİ! ${myU} TARAFTARI SABRINI KAYBETTİ!`,
+      `ALARM ZİLLERİ ÇALIYOR! ${myU} AĞIR YARA ALDI!`,
+    ],
+    loss: [
+      `ACI KAYIP! ${myU} KRİTİK VİRAJDA YARA ALDI`,
+      `SOĞUK DUŞ! ${myU}, ${opp.toUpperCase()} KARŞISINDA TUTUNAMADI`,
+      `BÜYÜK FIRSAT KAÇTI! ${myU} SAHADAN BOYNU BÜKÜK AYRILDI`,
+    ],
+    draw: [
+      `NEFES KESEN MÜCADELEDE EŞİTLİK BOZULMADI`,
+      `KAZANAN ÇIKMADI! ${myU} VE ${opp.toUpperCase()} PUANLARI PAYLAŞTI`,
+      `SATRANÇ GİBİ 90 DAKİKA: FİLELERDE DENGE BOZULMADI`,
+    ],
   };
 
-  const acceptJobOffer = (job: JobOffer) => {
-    const targetLeague = LEAGUES.find((l) => l.id === job.leagueId) || league;
-    const { leagueSeedsById } = computeSixLeaguePairTransitions(g, buildTable(g.teams, g.matches));
-    const { teams, myId, allWorldTeams } = buildAllWorldTeams(targetLeague, job.teamIndex, leagueSeedsById, lang);
-    const chosenTeam = teams.find((x) => x.id === myId) || teams[0];
-    const nextGame: Game = {
-      ...g,
-      leagueId: targetLeague.id,
-      teamId: chosenTeam.id,
-      teams,
-      worldTeams: allWorldTeams,
-      worldLeagues: createInitialWorldLeagues(allWorldTeams, targetLeague.id, leagueSeedsById),
-      matches: makeSchedule(teams),
-      jobOffers: g.jobOffers.filter((j) => j.id !== job.id),
-      profile: {
-        ...g.profile,
-        clubs: g.profile.clubs.includes(chosenTeam.name) ? g.profile.clubs : [...g.profile.clubs, chosenTeam.name],
+  const postHeadlinesEn: Record<NewspaperTone, string[]> = {
+    win: [`EPIC VICTORY! ${myU} RULE THE NIGHT!`, `STATEMENT WIN! ${myU} OVERPOWER ${opp.toUpperCase()}!`, `GLORY NIGHT! ${myU} CELEBRATE CRUCIAL TRIUMPH!`],
+    crisis: [`CRISIS POINT! PRESSURE MOUNTS AFTER HEAVY DEFEAT!`, `ALARM BELLS RINGING AT ${myU}!`],
+    loss: [`COSTLY SETBACK! ${myU} FALL SHORT`, `FRUSTRATING NIGHT FOR ${myU} AGAINST ${opp.toUpperCase()}`],
+    draw: [`HONOURS EVEN IN TENSE SHOWDOWN`, `NOTHING TO SEPARATE ${myU} AND ${opp.toUpperCase()}`],
+  };
+
+  const postLegend1Tr: Record<NewspaperTone, string[]> = {
+    win: [
+      `"Helal olsun! Hocamız taktik tahtasında rakibi kilitledi, oyuncularımız armaya yakışan bir yürekle savaştı."`,
+      `"İşte benim bildiğim ${ctx.myTeamName} budur! ${star} başta olmak üzere sahadaki herkes formasını terletti."`,
+      `"Bu galibiyet sadece tabelada değil, zihinlerde de büyük bir kırılma yarattı. Rakibe top göstermeden kazandık."`,
+    ],
+    crisis: [
+      `"Bu forma bu kadar teslimiyetçi bir oyunu kaldırmaz! Yönetim güveni %${Math.round(ctx.trust)} iken acil çözüm şart."`,
+      `"Sahada ne bir oyun planı ne de reaksiyon vardı. Taraftarın öfkesi sonuna kadar haklı; radikal kararlar kapıda."`,
+    ],
+    loss: [
+      `"Böyle kritik maçlarda detaylar belirleyici oluyor; yakaladığımız fırsatları değerlendiremeyince bedelini ödedik."`,
+      `"İyi mücadele ettik ama savunmadaki basit anlık kopukluklar ${opp} gibi bir rakibe karşı affedilmiyor."`,
+      `"Kaybetmek üzücü ama kafayı öne eğme lüksümüz yok. Hafta içinde hataları analiz edip güçlü bir dönüş yapmalıyız."`,
+    ],
+    draw: [
+      `"İki takım da kaybetmemek için çok kontrollü oynadı. Galibiyeti kaçırdığımız anlar olsa da beraberlik değerli."`,
+      `"Yüksek tempolu, sert bir satranç izledik. ${star} elinden geleni yaptı ama son vuruşlarda şans yanımızda değildi."`,
+    ],
+  };
+
+  const postLegend2Tr: Record<NewspaperTone, string[]> = {
+    win: [`"Bu galibiyet tüm rakiplere net bir mesaj oldu; artık herkes bizden çekiniyor."`, `"Kulübeden gelen hamleler maçın ritmini tamamen lehimize çevirdi, teknik ekibi tebrik ederim."`],
+    crisis: [`"Oyuncu tercihleri ve taktik ısrar ciddi şekilde sorgulanıyor; bu gidişat acilen durdurulmalı."`, `"Yönetim kurulu bu skordan sonra teknik heyetten kapsamlı bir rapor isteyecektir."`],
+    loss: [`"Oyuncu değişiklikleri ve oyun planı hafta içinde mutlaka masaya yatırılmalı."`, `"Bireysel hataları azaltmadığımız sürece büyük maçlarda istediğimiz sonuçları almak zorlaşır."`],
+    draw: [`"Duran topları biraz daha etkili kullansaydık 3 puanı cebimize koyardık."`, `"Defansif organizasyon umut verici ama hücumda daha üretken olmamız gerekiyor."`],
+  };
+
+  const postFansTr: Record<NewspaperTone, string[]> = {
+    win: [`"Stadyum yıkıldı! Bu futbolla önümüzde kimse duramaz!"`, `"Sabaha kadar kutlayacağız! ${star} helal olsun sana, bu taraftar sizinle gurur duyuyor!"`],
+    crisis: [`"Sabır taştı! Tribünlerden yükselen istifa sesleri artık susmaz!"`, `"Bu arma bunu hak etmiyor! Ya toparlanın ya da görevi bırakın!"`],
+    loss: [`"Canımız yandı ama küsme zamanı değil; sıradaki maçta telafi bekliyoruz!"`, `"Bazı oyuncular bu maçın ağırlığını kaldıramadı, hoca gerekeni yapmalı."`],
+    draw: [`"Zor maçtı, galibiyet kıl payı kaçtı. Haftaya 3 puan şart!"`, `"Mücadele güzeldi ama son paslarda biraz daha sakin olsaydık kazanırdık."`],
+  };
+
+  const subhead = isTr
+    ? pick([
+        `${opp} karşısında gelen ${myG}-${opG}'lık skorun ardından camiada büyük yankı oluştu; ${star} maça damga vurdu.`,
+        `90 dakika sonunda tabelada ${myG}-${opG} yazarken spor kamuoyu ${ctx.myTeamName}'in performansını ve ${star}'ın oyununu konuşuyor.`,
+        `Nefeslerin tutulduğu mücadele ${myG}-${opG} sonuçlandı. Kulübün unutulmaz isimleri ${legend1} ve ${legend2} maçı yorumladı.`,
+      ])
+    : `A ${myG}-${opG} result against ${opp} sparks intense reaction; ${star} stood out.`;
+
+  const postLegend1En: Record<NewspaperTone, string[]> = {
+    win: [`"Outstanding tactical display—the players fought for every blade of grass."`, `"${star} led by example tonight. Performances like this define seasons."`],
+    crisis: [`"Unacceptable collapse when it mattered most. Urgent answers are needed from the dugout."`, `"Trust is down to ${Math.round(ctx.trust)}%—something has to change immediately."`],
+    loss: [`"Fine margins decided the night—the squad must respond immediately next week."`, `"We lacked ruthlessness in front of goal and paid the price against ${opp}."`],
+    draw: [`"A fiercely contested point. Both defenses stood firm under immense pressure."`, `"Frustrating not to take all three points, yet staying unbeaten keeps momentum alive."`],
+  };
+
+  const postLegend2En: Record<NewspaperTone, string[]> = {
+    win: [`"Statements like this win trophies."`, `"The bench impact in the second half completely turned the tide."`],
+    crisis: [`"The board and supporters will rightly demand accountability after this."`],
+    loss: [`"The tactical choices will rightly be scrutinized this week."`, `"Individual lapses cost us dearly at crucial moments."`],
+    draw: [`"Better finishing on set pieces would have sealed the win."`],
+  };
+
+  const postFansEn: Record<NewspaperTone, string[]> = {
+    win: [`"Pure joy in the stands! Keep this fire going!"`, `"What a night! ${star} was unstoppable!"`],
+    crisis: [`"Enough is enough! This cannot go on!"`],
+    loss: [`"Tough one to swallow, we demand a reaction next matchday."`],
+    draw: [`"Hard-fought battle, we go again next week."`],
+  };
+
+  return {
+    id: `np-post-${ctx.season}-${ctx.week}-${ctx.kind}`, phase: 'post', reason, reasonLabel, tone,
+    editionMeta, matchLine: `${ctx.myTeamName}  ${myG} - ${opG}  ${opp}`, scoreBadge: `${myG} - ${opG}`,
+    headline: isTr ? pick(postHeadlinesTr[tone]) : pick(postHeadlinesEn[tone]),
+    subhead,
+    legendName: legend1, legendRole,
+    legendQuote: isTr ? pick(postLegend1Tr[tone]) : pick(postLegend1En[tone]),
+    secondLegendName: legend2,
+    secondLegendQuote: isTr ? pick(postLegend2Tr[tone]) : pick(postLegend2En[tone]),
+    fanQuote: isTr ? pick(postFansTr[tone]) : pick(postFansEn[tone]),
+    trustSnapshot: Math.round(ctx.trust),
+  };
+}
+
+// ---------- GERÇEK GAZETE SAYFASI MODALI ----------
+function NewspaperModal({ issue, lang, onClose }: { issue: NewspaperIssue | null; lang: LangCode; onClose: () => void }) {
+  if (!issue) return null;
+  const ink = '#18181B';
+  const mutedInk = '#44403C';
+  const paperBg = '#F4EFE6';
+  const paperBox = '#EAE2D3';
+  const accent =
+    issue.tone === 'win' ? '#14532D'
+    : issue.tone === 'crisis' ? '#991B1B'
+    : issue.tone === 'loss' ? '#9A3412'
+    : issue.tone === 'preview' ? '#1E3A8A'
+    : '#334155';
+
+  return (
+    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
+      <View style={s.modalBg}>
+        <View style={{ backgroundColor: paperBg, borderRadius: 6, borderWidth: 2, borderColor: '#292524', maxHeight: '90%', overflow: 'hidden' }}>
+          <ScrollView contentContainerStyle={{ padding: 16 }}>
+            <View style={{ borderTopWidth: 3, borderBottomWidth: 1, borderColor: ink, paddingVertical: 4, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <Text style={{ color: mutedInk, fontSize: 10, fontWeight: '800', letterSpacing: 0.6 }}>{issue.editionMeta}</Text>
+              <Text style={{ color: accent, fontSize: 10, fontWeight: '900', letterSpacing: 0.6 }}>
+                {issue.editionTag || (issue.phase === 'pre' ? trText(lang, 'newsPreEd') : trText(lang, 'newsPostEd'))}
+              </Text>
+            </View>
+            <View style={{ alignItems: 'center', paddingVertical: 10, borderBottomWidth: 3, borderColor: ink }}>
+              <Text style={{ color: ink, fontSize: 26, fontWeight: '900', letterSpacing: 2.2, fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif' }}>
+                {trText(lang, 'newsPaperBrand')}
+              </Text>
+              <View style={{ marginTop: 5, backgroundColor: accent, paddingHorizontal: 10, paddingVertical: 2 }}>
+                <Text style={{ color: '#FAF8F5', fontSize: 10, fontWeight: '900', letterSpacing: 1.2 }}>★ {issue.reasonLabel} ★</Text>
+              </View>
+            </View>
+            <View style={{ borderBottomWidth: 1, borderColor: '#78716C', paddingVertical: 8, alignItems: 'center', backgroundColor: paperBox, marginTop: 8 }}>
+              <Text style={{ color: ink, fontSize: 14, fontWeight: '900', textAlign: 'center' }}>{issue.matchLine}</Text>
+            </View>
+            <Text style={{ color: accent, fontSize: 20, fontWeight: '900', lineHeight: 25, marginTop: 12, textAlign: 'center', fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif' }}>
+              {issue.headline}
+            </Text>
+            <Text style={{ color: ink, fontSize: 13.5, lineHeight: 20, marginTop: 8, paddingBottom: 10, borderBottomWidth: 1, borderColor: '#A8A29E', fontWeight: '600' }}>
+              {issue.subhead}
+            </Text>
+            <View style={{ marginTop: 10, padding: 10, backgroundColor: paperBox, borderLeftWidth: 4, borderLeftColor: accent }}>
+              <Text style={{ color: accent, fontSize: 10, fontWeight: '900', letterSpacing: 0.8 }}>{trText(lang, 'newsLegendCol')}</Text>
+              <Text style={{ color: ink, fontSize: 14, fontWeight: '900', marginTop: 2 }}>
+                {issue.legendName} <Text style={{ color: mutedInk, fontSize: 11, fontWeight: '600' }}>({issue.legendRole})</Text>
+              </Text>
+              <Text style={{ color: '#292524', fontSize: 13, lineHeight: 19, marginTop: 4, fontStyle: 'italic' }}>{issue.legendQuote}</Text>
+            </View>
+            {issue.secondLegendName && issue.secondLegendQuote ? (
+              <View style={{ marginTop: 8, padding: 10, backgroundColor: '#EFE8DA', borderLeftWidth: 3, borderLeftColor: '#57534E' }}>
+                <Text style={{ color: '#57534E', fontSize: 10, fontWeight: '900' }}>
+                  {trText(lang, 'newsSecondCol')} • {issue.secondLegendName.toUpperCase()}
+                </Text>
+                <Text style={{ color: '#292524', fontSize: 12.5, lineHeight: 18, marginTop: 3, fontStyle: 'italic' }}>{issue.secondLegendQuote}</Text>
+              </View>
+            ) : null}
+            <View style={{ marginTop: 8, padding: 10, borderWidth: 1, borderColor: '#78716C', borderStyle: 'dashed', backgroundColor: '#FAF7F0' }}>
+              <Text style={{ color: ink, fontSize: 10, fontWeight: '900' }}>{trText(lang, 'newsFanPulse')}</Text>
+              <Text style={{ color: '#292524', fontSize: 12.5, lineHeight: 18, marginTop: 4 }}>{issue.fanQuote}</Text>
+            </View>
+            <Pressable onPress={onClose} style={{ marginTop: 14, backgroundColor: ink, paddingVertical: 12, borderRadius: 4, alignItems: 'center' }}>
+              <Text style={{ color: paperBg, fontWeight: '900', fontSize: 14 }}>
+                {issue.ctaLabel || (issue.phase === 'pre' ? trText(lang, 'newsKickoffBtn') : trText(lang, 'newsCloseBtn'))}
+              </Text>
+            </Pressable>
+          </ScrollView>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+function LanguageSelectScreen({ currentLang, onSelect }: { currentLang: LangCode; onSelect: (code: LangCode) => void }) {
+  return (
+    <SafeAreaView style={s.root}>
+      <View style={{ padding: 18, paddingBottom: 10 }}>
+        <View style={{ alignItems: 'center', marginBottom: 10 }}>
+          <Image source={FTL_LOGO} style={{ width: 120, height: 120, borderRadius: 22 }} resizeMode="cover" />
+        </View>
+        <Text style={{ color: C.accent, fontSize: 12, fontWeight: '800', letterSpacing: 1.2 }}>FOOTBALL TEAM LEADER</Text>
+        <Text style={{ color: C.text, fontSize: 24, fontWeight: '800', marginTop: 4 }}>{trText(currentLang, 'selectLangTitle')}</Text>
+        <Text style={[s.dim, { marginTop: 4 }]}>{trText(currentLang, 'selectLangSub')}</Text>
+      </View>
+      <ScrollView contentContainerStyle={{ padding: 14, gap: 10, paddingBottom: 40 }}>
+        {LANGUAGES.map((item) => {
+          const active = item.code === currentLang;
+          return (
+            <Pressable
+              key={item.code}
+              onPress={() => onSelect(item.code)}
+              style={[s.card, { marginHorizontal: 0, flexDirection: 'row', alignItems: 'center', gap: 12 }, active && { borderColor: C.accent, backgroundColor: C.activeBg }]}
+            >
+              <Text style={{ fontSize: 24 }}>{item.flag}</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={[s.title, { fontSize: 16 }]} numberOfLines={1}>{item.native}</Text>
+                <Text style={s.dim} numberOfLines={1}>{item.region}</Text>
+              </View>
+              {active && <Text style={{ color: C.accent, fontWeight: '800', fontSize: 12 }}>✓</Text>}
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+// ---------- DİL SEÇİMİ SONRASI TEMA SEÇİM EKRANI ----------
+function ThemeSelectScreen({
+  lang,
+  current,
+  onPick,
+  onBack,
+  onContinue,
+}: {
+  lang: LangCode;
+  current: ThemeMode;
+  onPick: (mode: ThemeMode) => void;
+  onBack: () => void;
+  onContinue: () => void;
+}) {
+  const options: { mode: ThemeMode; title: string; desc: string; pal: typeof DARK_C }[] = [
+    { mode: 'dark', title: trText(lang, 'themeDark'), desc: trText(lang, 'themeDarkDesc'), pal: DARK_C },
+    { mode: 'light', title: trText(lang, 'themeLight'), desc: trText(lang, 'themeLightDesc'), pal: LIGHT_C },
+  ];
+  return (
+    <SafeAreaView style={s.root}>
+      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 14 }}>
+          <Pressable onPress={onBack} style={s.miniGhost}>
+            <Text style={[s.text, { fontSize: 13, fontWeight: '700' }]}>← {trText(lang, 'changeLang')}</Text>
+          </Pressable>
+          <View style={{ flex: 1 }} />
+          <Image source={FTL_LOGO} style={{ width: 40, height: 40, borderRadius: 9 }} resizeMode="cover" />
+        </View>
+        <Text style={{ color: C.text, fontSize: 24, fontWeight: '800' }}>{trText(lang, 'themeTitle')}</Text>
+        <Text style={[s.dim, { marginTop: 4, marginBottom: 16 }]}>{trText(lang, 'themeSub')}</Text>
+        {options.map((o) => {
+          const active = o.mode === current;
+          return (
+            <Pressable
+              key={o.mode}
+              onPress={() => onPick(o.mode)}
+              style={[s.card, { marginHorizontal: 0, marginBottom: 12, borderWidth: 2 }, active && { borderColor: C.accent }]}
+            >
+              <View style={{ backgroundColor: o.pal.bg, borderRadius: 10, padding: 10, borderWidth: 1, borderColor: o.pal.line }}>
+                <View style={{ backgroundColor: o.pal.card, borderRadius: 8, padding: 10, borderWidth: 1, borderColor: o.pal.line }}>
+                  <View style={{ height: 8, width: '55%', borderRadius: 4, backgroundColor: o.pal.text, opacity: 0.85 }} />
+                  <View style={{ height: 6, width: '35%', borderRadius: 3, backgroundColor: o.pal.dim, marginTop: 6 }} />
+                  <View style={{ flexDirection: 'row', gap: 6, marginTop: 10 }}>
+                    <View style={{ height: 18, flex: 1, borderRadius: 5, backgroundColor: o.pal.accent }} />
+                    <View style={{ height: 18, flex: 1, borderRadius: 5, borderWidth: 1, borderColor: o.pal.line }} />
+                  </View>
+                </View>
+              </View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 10 }}>
+                <View style={{ flex: 1 }}>
+                  <Text style={[s.title, { fontSize: 16 }]}>{o.mode === 'dark' ? '🌙 ' : '☀️ '}{o.title}</Text>
+                  <Text style={[s.dim, { marginTop: 2 }]}>{o.desc}</Text>
+                </View>
+                {active && <Text style={{ color: C.accent, fontWeight: '800', fontSize: 16 }}>✓</Text>}
+              </View>
+            </Pressable>
+          );
+        })}
+        <Pressable onPress={onContinue} style={s.btn}>
+          <Text style={s.btnText}>{trText(lang, 'continueBtn')}</Text>
+        </Pressable>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+function SquadSyncScreen({ lang }: { lang: LangCode }) {
+  return (
+    <SafeAreaView style={[s.root, { alignItems: 'center', justifyContent: 'center', padding: 24 }]}>
+      <Image source={FTL_LOGO} style={{ width: 120, height: 120, borderRadius: 22 }} resizeMode="cover" />
+      <Text style={[s.title, { marginTop: 18 }]}>{trText(lang, 'squadSync')}</Text>
+      <Text style={[s.dim, { marginTop: 6, textAlign: 'center' }]}>{trText(lang, 'squadSyncSub')}</Text>
+    </SafeAreaView>
+  );
+}
+
+// ---------- DİL SEÇİMİ SONRASI KARİYER PROFİLİ EKRANI ----------
+function CareerProfileScreen({
+  lang,
+  identity,
+  onChangeIdentity,
+  onBackToLang,
+  onContinue,
+}: {
+  lang: LangCode;
+  identity: CareerProfileIdentity;
+  onChangeIdentity: (next: CareerProfileIdentity) => void;
+  onBackToLang: () => void;
+  onContinue: () => void;
+}) {
+  const leagueCountries = Array.from(new Set(LEAGUES.map((l) => l.country)));
+  const extraCountries = ['Brezilya', 'Arjantin', 'Uruguay', 'Fas'];
+  const nations = Array.from(new Set([...leagueCountries, ...extraCountries]));
+
+  const isValid =
+    identity.firstName.trim().length > 0 &&
+    identity.lastName.trim().length > 0 &&
+    identity.age >= 18 &&
+    identity.age <= 75 &&
+    identity.nationality.trim().length > 0;
+
+  return (
+    <SafeAreaView style={s.root}>
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <View style={{ padding: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: C.line }}>
+          <Pressable onPress={onBackToLang} style={s.miniGhost}>
+            <Text style={[s.text, { fontSize: 13, fontWeight: '700' }]}>← {trText(lang, 'changeLang')}</Text>
+          </Pressable>
+          <Text style={[s.title, { fontSize: 17 }]}>{trText(lang, 'profileTitle')}</Text>
+          <View style={{ width: 64 }} />
+        </View>
+
+        <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 36 }} keyboardShouldPersistTaps="handled">
+          <Text style={s.dim}>{trText(lang, 'profileSub')}</Text>
+
+          <View style={[s.card, { marginHorizontal: 0, gap: 10 }]}>
+            <Text style={[s.dim, { fontWeight: '700' }]}>{trText(lang, 'firstNameLbl')}</Text>
+            <TextInput
+              value={identity.firstName}
+              onChangeText={(firstName) => onChangeIdentity({ ...identity, firstName })}
+              placeholder={trText(lang, 'firstNameLbl')}
+              placeholderTextColor={C.dim}
+              style={s.searchInputBox}
+            />
+
+            <Text style={[s.dim, { fontWeight: '700' }]}>{trText(lang, 'lastNameLbl')}</Text>
+            <TextInput
+              value={identity.lastName}
+              onChangeText={(lastName) => onChangeIdentity({ ...identity, lastName })}
+              placeholder={trText(lang, 'lastNameLbl')}
+              placeholderTextColor={C.dim}
+              style={s.searchInputBox}
+            />
+
+            <Text style={[s.dim, { fontWeight: '700' }]}>{trText(lang, 'ageLbl')}</Text>
+            <TextInput
+              value={identity.age ? String(identity.age) : ''}
+              onChangeText={(txt) => {
+                const digits = txt.replace(/[^0-9]/g, '');
+                const parsed = parseInt(digits, 10);
+                onChangeIdentity({ ...identity, age: Number.isNaN(parsed) ? 0 : parsed });
+              }}
+              keyboardType="number-pad"
+              maxLength={2}
+              placeholder="35"
+              placeholderTextColor={C.dim}
+              style={s.searchInputBox}
+            />
+
+            <Text style={[s.dim, { fontWeight: '700' }]}>{trText(lang, 'nationalityLbl')}</Text>
+            <View style={s.chipWrap}>
+              {nations.map((nat) => (
+                <Chip
+                  key={nat}
+                  label={`${COUNTRY_FLAGS[nat] || ''} ${tCountryName(lang, nat)}`}
+                  on={identity.nationality === nat}
+                  onPress={() => onChangeIdentity({ ...identity, nationality: nat })}
+                />
+              ))}
+            </View>
+          </View>
+
+          <Pressable
+            disabled={!isValid}
+            onPress={onContinue}
+            style={[s.btn, !isValid && { opacity: 0.4 }]}
+          >
+            <Text style={s.btnText}>{trText(lang, 'continueBtn')}</Text>
+          </Pressable>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+}
+
+// ---------- ORTAK DETAYLI PUAN TABLOSU BİLEŞENİ (#, Takım, O, G, B, M, A, Y, AV, P) ----------
+function StandingsTable({
+  rows,
+  highlightTeamId,
+  onSelectTeam,
+  getZoneColor,
+  ptsColor = C.text,
+  leagueId,
+}: {
+  rows: Row[];
+  highlightTeamId?: string | null;
+  onSelectTeam?: (teamId: string) => void;
+  getZoneColor?: (rank: number) => string | undefined;
+  ptsColor?: string;
+  leagueId?: string;
+}) {
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+      <View style={{ minWidth: 500 }}>
+        <View style={[s.row, { borderBottomWidth: 1, borderBottomColor: C.line, paddingVertical: 7, backgroundColor: C.bg }]}>
+          <Text style={[s.cellN, s.dim, { fontSize: 11, fontWeight: '800', width: 26 }]}>#</Text>
+          <Text style={[s.dim, { flex: 1, fontSize: 11, fontWeight: '800', minWidth: 150 }]}>Takım</Text>
+          <Text style={[s.dim, { width: 28, textAlign: 'center', fontSize: 11, fontWeight: '800' }]}>O</Text>
+          <Text style={[s.dim, { width: 28, textAlign: 'center', fontSize: 11, fontWeight: '800' }]}>G</Text>
+          <Text style={[s.dim, { width: 28, textAlign: 'center', fontSize: 11, fontWeight: '800' }]}>B</Text>
+          <Text style={[s.dim, { width: 28, textAlign: 'center', fontSize: 11, fontWeight: '800' }]}>M</Text>
+          <Text style={[s.dim, { width: 32, textAlign: 'center', fontSize: 11, fontWeight: '800' }]}>A</Text>
+          <Text style={[s.dim, { width: 32, textAlign: 'center', fontSize: 11, fontWeight: '800' }]}>Y</Text>
+          <Text style={[s.dim, { width: 38, textAlign: 'center', fontSize: 11, fontWeight: '800' }]}>AV</Text>
+          <Text style={[s.dim, { width: 38, textAlign: 'right', fontSize: 11, fontWeight: '800' }]}>P</Text>
+        </View>
+        {rows.map((r, i) => {
+          const rank = i + 1;
+          const zc = getZoneColor ? getZoneColor(rank) : undefined;
+          const isMe = !!highlightTeamId && r.teamId === highlightTeamId;
+          const gdLabel = r.gd > 0 ? `+${r.gd}` : `${r.gd}`;
+          return (
+            <View
+              key={r.teamId}
+              style={[
+                s.row,
+                isMe && { backgroundColor: C.activeBg },
+                { borderLeftWidth: 3, borderLeftColor: zc || 'transparent', paddingLeft: 6 },
+              ]}
+            >
+              <Text style={[s.cellN, { color: zc || C.text, fontWeight: zc || isMe ? '800' : '500', width: 26, fontSize: 13 }]}>{rank}</Text>
+              <Pressable
+                disabled={!onSelectTeam}
+                onPress={() => onSelectTeam && onSelectTeam(r.teamId)}
+                style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 9, marginRight: 6, minWidth: 150 }}
+              >
+                <TeamShield teamName={r.name} size={42} leagueId={leagueId} />
+                <Text style={[s.text, { flex: 1, fontSize: 13, fontWeight: isMe ? '800' : '600' }]} numberOfLines={1}>
+                  {r.name}
+                </Text>
+              </Pressable>
+              <Text style={[s.text, { width: 28, textAlign: 'center', fontSize: 12 }]}>{r.p}</Text>
+              <Text style={[s.text, { width: 28, textAlign: 'center', fontSize: 12, color: r.w > 0 ? C.good : C.text }]}>{r.w}</Text>
+              <Text style={[s.text, { width: 28, textAlign: 'center', fontSize: 12 }]}>{r.d}</Text>
+              <Text style={[s.text, { width: 28, textAlign: 'center', fontSize: 12, color: r.l > 0 ? C.warn : C.text }]}>{r.l}</Text>
+              <Text style={[s.text, { width: 32, textAlign: 'center', fontSize: 12 }]}>{r.gf}</Text>
+              <Text style={[s.text, { width: 32, textAlign: 'center', fontSize: 12 }]}>{r.ga}</Text>
+              <Text style={[s.text, { width: 38, textAlign: 'center', fontSize: 12, fontWeight: '700', color: r.gd > 0 ? C.good : r.gd < 0 ? C.warn : C.dim }]}>{gdLabel}</Text>
+              <Text style={[s.text, { width: 38, textAlign: 'right', fontSize: 13, fontWeight: '800', color: isMe ? C.accent : ptsColor }]}>{r.pts}</Text>
+            </View>
+          );
+        })}
+      </View>
+    </ScrollView>
+  );
+}
+
+// ---------- VERİ BANKASI SEKMESİ ----------
+function DataBankView({
+  g,
+  me,
+  myLeague,
+  myTable,
+  lang,
+  onSelectTeam,
+}: {
+  g: Game;
+  me: Team;
+  myLeague: League;
+  myTable: Row[];
+  lang: LangCode;
+  onSelectTeam: (teamId: string) => void;
+}) {
+  const [section, setSection] = useState<DataBankSection>('ligler');
+  const [selectedLeagueId, setSelectedLeagueId] = useState<string>(myLeague.id);
+  const [leagueSub, setLeagueSub] = useState<LeagueSection>('tablo');
+  const [selectedEuroCup, setSelectedEuroCup] = useState<CupType>(g.euro?.cup || 'UCL');
+  const [euroSub, setEuroSub] = useState<'tablo' | 'fikstur' | 'gol' | 'asist' | 'katsayi'>('tablo');
+  const [qualGroupTab, setQualGroupTab] = useState<string>('A');
+
+  const cycle = hydrateIntlCycle(g.intlCycle, g.season);
+  const selectedLeagueObj = LEAGUES.find((l) => l.id === selectedLeagueId) || myLeague;
+
+  const isMyLeague = selectedLeagueObj.id === myLeague.id;
+  const leagueSnap = g.worldLeagues?.[selectedLeagueObj.id];
+  const displayRows: Row[] = isMyLeague
+    ? myTable
+    : (leagueSnap?.rows || selectedLeagueObj.teams.map((seed, idx) => ({ teamId: `${selectedLeagueObj.id}-${idx}`, name: seed.name, p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, gd: 0, pts: 0 })));
+
+  const displayScorers = isMyLeague
+    ? g.teams.flatMap((tm) => tm.players.map((p) => ({ id: p.id, name: p.name, teamName: tm.name, pos: p.pos, goals: p.goals, assists: p.assists }))).filter((x) => x.goals > 0).sort((a, b) => b.goals - a.goals || b.assists - a.assists).slice(0, 15)
+    : (leagueSnap?.topStats || []).filter((x) => x.goals > 0).sort((a, b) => b.goals - a.goals || b.assists - a.assists).slice(0, 15);
+
+  const displayAssisters = isMyLeague
+    ? g.teams.flatMap((tm) => tm.players.map((p) => ({ id: p.id, name: p.name, teamName: tm.name, pos: p.pos, goals: p.goals, assists: p.assists }))).filter((x) => x.assists > 0).sort((a, b) => b.assists - a.assists || b.goals - a.goals).slice(0, 15)
+    : (leagueSnap?.topStats || []).filter((x) => x.assists > 0).sort((a, b) => b.assists - a.assists || b.goals - a.goals).slice(0, 15);
+
+  const buildEuroCupStandingsAndStats = (cupKey: CupType) => {
+    const meta = CUP_META[cupKey];
+    const coeffRules = EURO_COEFF_MATCH[cupKey];
+    const topLeagues = LEAGUES.filter((l) => !l.isSecondDiv);
+
+    if (g.euro && g.euro.cup === cupKey) {
+      const tbl = euroLeagueTable(g.euro, [me, ...g.teams, ...(g.worldTeams || [])]);
+      const playersPool = [me, ...g.euro.rivals].flatMap((tm) =>
+        tm.players.map((p) => ({ id: p.id, name: p.name, teamName: tm.name, goals: p.euGoals, assists: p.euAssists }))
+      );
+      const fixtures = [...g.euro.leagueMatches, ...g.euro.knockout].map((m, idx) => {
+        const hName =
+          m.home === me.id ? me.name
+          : g.teams.find((t) => t.id === m.home)?.name
+          || g.euro!.rivals.find((r) => r.id === m.home)?.name
+          || m.home;
+        const aName =
+          m.away === me.id ? me.name
+          : g.teams.find((t) => t.id === m.away)?.name
+          || g.euro!.rivals.find((r) => r.id === m.away)?.name
+          || m.away;
+        return {
+          id: `eu-fx-${idx}`,
+          week: m.week,
+          stage: m.stage === 'Lig' ? `MD ${(m.round ?? 0) + 1}` : `${m.stage || ''}${m.leg ? ` (${m.leg})` : ''}`,
+          homeName: hName,
+          awayName: aName,
+          homeId: m.home,
+          awayId: m.away,
+          hg: m.hg,
+          ag: m.ag,
+        };
+      });
+
+      const derivedCountryPts: Record<string, number> = {};
+      topLeagues.forEach((l) => { derivedCountryPts[l.id] = 0; });
+      tbl.forEach((row) => {
+        const lgMatch = topLeagues.find((l) => l.teams.some((sd) => sd.name === row.name));
+        if (lgMatch && row.p > 0) {
+          const ptsFromRow = row.w * coeffRules.win + row.d * coeffRules.draw + row.l * coeffRules.loss;
+          derivedCountryPts[lgMatch.id] = +((derivedCountryPts[lgMatch.id] || 0) + ptsFromRow).toFixed(2);
+        }
+      });
+
+      return {
+        rows: tbl,
+        fixtures,
+        scorers: playersPool.filter((x) => x.goals > 0).sort((a, b) => b.goals - a.goals || b.assists - a.assists).slice(0, 15),
+        assisters: playersPool.filter((x) => x.assists > 0).sort((a, b) => b.assists - a.assists || b.goals - a.goals).slice(0, 15),
+        countryPts: derivedCountryPts,
+      };
+    }
+
+    const candidates36: { name: string; rating: number; country: string; leagueId: string }[] = [];
+    const seenNames = new Set<string>();
+    const findLeagueForTeam = (tName: string) =>
+      topLeagues.find((l) => l.teams.some((sd) => sd.name === tName)) || topLeagues[0];
+
+    if (g.season === 1) {
+      SEASON_1_POOL_BY_CUP[cupKey].forEach((entry) => {
+        if (candidates36.length >= 36) return;
+        if (!seenNames.has(entry.name)) {
+          seenNames.add(entry.name);
+          const lg = topLeagues.find((l) => l.country === entry.country) || findLeagueForTeam(entry.name);
+          candidates36.push({ name: entry.name, rating: entry.rating, country: entry.country, leagueId: lg.id });
+        }
+      });
+    }
+
+    const tiers = [
+      topLeagues.flatMap((l) => l.teams.map((sd) => ({ name: sd.name, rating: sd.rating, country: l.country, leagueId: l.id }))).filter((x) => x.rating >= meta.minR && x.rating <= meta.maxR),
+      topLeagues.flatMap((l) => l.teams.map((sd) => ({ name: sd.name, rating: sd.rating, country: l.country, leagueId: l.id }))).sort((a, b) => b.rating - a.rating),
+    ];
+    for (const pool of tiers) {
+      for (const item of shuffle(pool)) {
+        if (candidates36.length >= 36) break;
+        if (!seenNames.has(item.name)) {
+          seenNames.add(item.name);
+          candidates36.push(item);
+        }
+      }
+      if (candidates36.length >= 36) break;
+    }
+
+    const countryPtsFromSuccess: Record<string, number> = {};
+    topLeagues.forEach((l) => { countryPtsFromSuccess[l.id] = 0; });
+
+    const rows: Row[] = candidates36.map((sd, idx) => {
+      const seedNum = hashStr(`${cupKey}-${sd.name}-${g.week}`);
+      const p = Math.min(8, g.week);
+      const strFactor = clamp((sd.rating - meta.minR + 5) / 14, 0.2, 0.9);
+      let w = 0, d = 0, l = 0, gf = 0, ga = 0;
+      for (let m = 0; m < p; m++) {
+        const rVal = ((seedNum + m * 37) % 100) / 100;
+        const sc = Math.max(0, Math.round(strFactor * 1.9 + ((seedNum + m * 13) % 3) - 1));
+        const cn = Math.max(0, Math.round((1 - strFactor) * 1.5 + ((seedNum + m * 19) % 2)));
+        gf += sc; ga += cn;
+        if (sc > cn || (sc === cn && rVal < strFactor * 0.45)) w += 1;
+        else if (sc === cn || rVal < 0.28) d += 1;
+        else l += 1;
+      }
+      const successPts = w * coeffRules.win + d * coeffRules.draw + l * coeffRules.loss;
+      countryPtsFromSuccess[sd.leagueId] = +((countryPtsFromSuccess[sd.leagueId] || 0) + successPts).toFixed(2);
+      return { teamId: `${cupKey}-${idx}`, name: sd.name, p, w, d, l, gf, ga, gd: gf - ga, pts: w * 3 + d };
+    }).sort((a, b) => b.pts - a.pts || b.gd - a.gd || b.gf - a.gf);
+
+    const fixtures: { id: string; week: number; stage: string; homeName: string; awayName: string; homeId?: string; awayId?: string; hg?: number; ag?: number }[] = [];
+    for (let r = 0; r < Math.min(8, Math.max(1, g.week + 1)); r++) {
+      for (let i = 0; i < 6; i++) {
+        const hTeam = candidates36[(i * 2 + r) % candidates36.length];
+        const aTeam = candidates36[(i * 2 + r + 1) % candidates36.length];
+        if (!hTeam || !aTeam || hTeam.name === aTeam.name) continue;
+        const played = r < g.week;
+        const scH = played ? ((hashStr(`fxh-${cupKey}-${r}-${i}`) + g.week) % 4) : undefined;
+        const scA = played ? ((hashStr(`fxa-${cupKey}-${r}-${i}`) + g.week) % 3) : undefined;
+        fixtures.push({
+          id: `fx-${cupKey}-${r}-${i}`,
+          week: r,
+          stage: `MD ${r + 1}`,
+          homeName: hTeam.name,
+          awayName: aTeam.name,
+          hg: scH,
+          ag: scA,
+        });
+      }
+    }
+
+    const worldPool = (g.worldTeams || g.teams).filter((tm) => tm.rating >= meta.minR - 2 && tm.rating <= meta.maxR + 2);
+    const statList: { id: string; name: string; teamName: string; goals: number; assists: number }[] = [];
+    worldPool.slice(0, 12).forEach((tm, tIdx) => {
+      tm.players.filter((pl) => pl.pos !== 'KL').slice(0, 2).forEach((pl, pIdx) => {
+        const gCount = g.week > 0 ? ((hashStr(`${cupKey}-${pl.id}-${g.week}`) + tIdx + pIdx) % (Math.min(6, Math.max(2, Math.floor(g.week / 2))) + 1)) : 0;
+        const aCount = g.week > 0 ? ((hashStr(`ast-${cupKey}-${pl.id}-${g.week}`) + pIdx) % 4) : 0;
+        statList.push({ id: `${cupKey}-${pl.id}`, name: pl.name, teamName: tm.name, goals: gCount, assists: aCount });
+      });
+    });
+
+    return {
+      rows,
+      fixtures,
+      scorers: statList.filter((x) => x.goals > 0).sort((a, b) => b.goals - a.goals || b.assists - a.assists).slice(0, 15),
+      assisters: statList.filter((x) => x.assists > 0).sort((a, b) => b.assists - a.assists || b.goals - a.goals).slice(0, 15),
+      countryPts: countryPtsFromSuccess,
+    };
+  };
+
+  const renderTournamentPanel = (kind: IntlKind) => {
+    const isActiveCycle = cycle.activeKind === kind;
+    const history = kind === 'WC' ? cycle.wcHistory : cycle.euroHistory;
+    const nextYearForKind = isActiveCycle ? cycle.targetYear : cycle.targetYear + 2;
+    const title = kind === 'WC' ? trText(lang, 'dbWorldCup') : trText(lang, 'dbEuroChamp');
+    const activeKindName = cycle.activeKind === 'WC' ? trText(lang, 'dbWorldCup') : trText(lang, 'dbEuroChamp');
+    const formatBadge = kind === 'WC'
+      ? `48 ${trText(lang, 'dbTeamsWord')} • 12 ${trText(lang, 'dbGroupWord')} (A-L) → R32 → Final`
+      : `24 ${trText(lang, 'dbTeamsWord')} • 6 ${trText(lang, 'dbGroupWord')} (A-F) → R16 → Final`;
+
+    const availQualGroups = Object.keys(cycle.qualGroups).sort();
+    const activeGroup = availQualGroups.includes(qualGroupTab) ? qualGroupTab : (availQualGroups[0] || 'A');
+    const groupMatches = cycle.qualMatches.filter((m) => m.group === activeGroup);
+    const matchdays = Array.from(new Set(groupMatches.map((m) => m.md))).sort((a, b) => a - b);
+
+    return (
+      <View>
+        <View style={[s.card, { marginHorizontal: 0, marginBottom: 12, borderColor: kind === 'WC' ? '#FACC15' : C.accent }]}>
+          <Text style={[s.title, { color: kind === 'WC' ? '#FACC15' : C.accent }]}>{title} ({nextYearForKind})</Text>
+          <Text style={[s.text, { fontSize: 12, fontWeight: '700', marginTop: 4, color: C.good }]}>{formatBadge}</Text>
+          <Text style={[s.dim, { marginTop: 4 }]}>
+            {trText(lang, 'dbNextCycle', { kind: activeKindName, year: cycle.targetYear })}
+          </Text>
+          <Text style={[s.dim, { marginTop: 4 }]}>
+            {isActiveCycle
+              ? `${trText(lang, 'dbQualStage')}: ${cycle.qualMdPlayed}/${cycle.totalQualMds} (${availQualGroups.length * 4} ${trText(lang, 'dbTeamsWord')})`
+              : `${nextYearForKind}`}
+          </Text>
+        </View>
+
+        {isActiveCycle && (
+          <View style={{ marginBottom: 14 }}>
+            <Text style={[s.title, { fontSize: 15, marginBottom: 8 }]}>{trText(lang, 'dbQualStage')}</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }}>
+              <View style={s.chipWrap}>
+                {availQualGroups.map((grp) => (
+                  <Chip
+                    key={grp}
+                    label={`${trText(lang, 'dbGroupWord')} ${grp}`}
+                    on={activeGroup === grp}
+                    onPress={() => setQualGroupTab(grp)}
+                  />
+                ))}
+              </View>
+            </ScrollView>
+
+            <View style={[s.card, { marginHorizontal: 0, marginBottom: 10 }]}>
+              <Text style={[s.title, { fontSize: 14, color: C.accent, marginBottom: 6 }]}>
+                {trText(lang, 'dbGroupWord')} {activeGroup} • {trText(lang, 'secTable')}
+              </Text>
+              {buildQualTable(cycle.qualGroups[activeGroup] || [], cycle.qualMatches, activeGroup).map((row, idx) => {
+                const nat = NATION_BY_ID.get(row.teamId);
+                return (
+                  <View key={row.teamId} style={[s.row, { borderLeftWidth: 3, borderLeftColor: idx < 2 ? C.good : idx === 2 ? C.sec : 'transparent', paddingLeft: 6 }]}>
+                    <Text style={[s.cellN, { color: idx < 2 ? C.good : idx === 2 ? C.sec : C.dim, fontWeight: '700' }]}>{idx + 1}</Text>
+                    <Text style={[s.cellName, s.text]} numberOfLines={1}>
+                      {nat?.flag || ''} {tCountryName(lang, nat?.countryKey || row.teamId)}
+                    </Text>
+                    <Text style={[s.cell, s.text]}>{row.p}</Text>
+                    <Text style={[s.cell, s.text]}>{row.gd}</Text>
+                    <Text style={[s.cell, s.text, { fontWeight: '800' }]}>{row.pts}</Text>
+                  </View>
+                );
+              })}
+            </View>
+
+            <View style={[s.card, { marginHorizontal: 0 }]}>
+              <Text style={[s.title, { fontSize: 14, color: C.good, marginBottom: 8 }]}>
+                {trText(lang, 'dbGroupWord')} {activeGroup} • {trText(lang, 'dbQualFixtures')}
+              </Text>
+              {matchdays.map((mdNum) => {
+                const mdMatches = groupMatches.filter((m) => m.md === mdNum);
+                const isNextMd = mdNum === cycle.qualMdPlayed + 1;
+                return (
+                  <View
+                    key={`${activeGroup}-md-${mdNum}`}
+                    style={{
+                      marginBottom: 8,
+                      padding: 8,
+                      borderRadius: 8,
+                      backgroundColor: C.bg,
+                      borderWidth: 1,
+                      borderColor: isNextMd ? C.accent : C.line,
+                    }}
+                  >
+                    <Text style={[s.dim, { fontSize: 11, fontWeight: '800', color: isNextMd ? C.accent : C.dim, marginBottom: 4 }]}>
+                      {trText(lang, 'dbMatchdayWord')} {mdNum}
+                    </Text>
+                    {mdMatches.map((m) => {
+                      const hNat = NATION_BY_ID.get(m.home);
+                      const aNat = NATION_BY_ID.get(m.away);
+                      const played = m.hg !== undefined && m.ag !== undefined;
+                      return (
+                        <View key={m.id} style={[s.row, { paddingVertical: 5 }]}>
+                          <Text style={[s.cellName, s.text, { fontSize: 13 }]} numberOfLines={1}>
+                            {hNat?.flag || ''} {tCountryName(lang, hNat?.countryKey || m.home)}
+                          </Text>
+                          <Text
+                            style={{
+                              minWidth: 52,
+                              textAlign: 'center',
+                              fontWeight: '800',
+                              fontSize: 13,
+                              color: played ? C.good : C.dim,
+                            }}
+                          >
+                            {played ? `${m.hg} - ${m.ag}` : 'vs'}
+                          </Text>
+                          <Text style={[s.cellName, s.text, { fontSize: 13, textAlign: 'right' }]} numberOfLines={1}>
+                            {tCountryName(lang, aNat?.countryKey || m.away)} {aNat?.flag || ''}
+                          </Text>
+                        </View>
+                      );
+                    })}
+                  </View>
+                );
+              })}
+            </View>
+          </View>
+        )}
+
+        <Text style={[s.title, { fontSize: 15, marginBottom: 8 }]}>{trText(lang, 'dbFinalsHistory')}</Text>
+        {history.length === 0 ? (
+          <View style={[s.card, { marginHorizontal: 0, marginBottom: 12 }]}>
+            <Text style={s.dim}>{trText(lang, 'dbNoFinalsYet', { year: nextYearForKind })}</Text>
+          </View>
+        ) : (
+          history.map((ed) => {
+            const ch = NATION_BY_ID.get(ed.championId);
+            const ru = NATION_BY_ID.get(ed.runnerUpId);
+            const fin = ed.knockout.find((m) => m.stage === 'Final');
+            const sfs = ed.knockout.filter((m) => m.stage === 'Yarı Final');
+            const grpCount = Object.keys(ed.groups || {}).length;
+            return (
+              <View key={`${ed.kind}-${ed.year}`} style={[s.card, { marginHorizontal: 0, marginBottom: 10, borderColor: '#FACC15' }]}>
+                <Text style={[s.title, { color: '#FACC15', fontSize: 16 }]}>
+                  🏆 {title} {ed.year}: {ch?.flag} {tCountryName(lang, ch?.countryKey || '')}
+                </Text>
+                <Text style={[s.dim, { fontSize: 11, marginTop: 2 }]}>
+                  {grpCount * 4} {trText(lang, 'dbTeamsWord')} • {grpCount} {trText(lang, 'dbGroupWord')}
+                </Text>
+                {fin && (
+                  <Text style={[s.text, { fontSize: 13, fontWeight: '700', marginTop: 6 }]}>
+                    Final: {NATION_BY_ID.get(fin.home)?.flag} {tCountryName(lang, NATION_BY_ID.get(fin.home)?.countryKey || '')} {fin.hg}-{fin.ag}
+                    {fin.penH !== undefined ? ` (${fin.penH}-${fin.penA} P)` : ''} {NATION_BY_ID.get(fin.away)?.flag} {tCountryName(lang, NATION_BY_ID.get(fin.away)?.countryKey || '')}
+                  </Text>
+                )}
+                {sfs.map((sf) => (
+                  <Text key={sf.id} style={[s.dim, { fontSize: 12, marginTop: 2 }]}>
+                    SF: {NATION_BY_ID.get(sf.home)?.flag} {tCountryName(lang, NATION_BY_ID.get(sf.home)?.countryKey || '')} {sf.hg}-{sf.ag}
+                    {sf.penH !== undefined ? ` (${sf.penH}-${sf.penA} P)` : ''} {NATION_BY_ID.get(sf.away)?.flag} {tCountryName(lang, NATION_BY_ID.get(sf.away)?.countryKey || '')}
+                  </Text>
+                ))}
+                <Text style={[s.dim, { marginTop: 4 }]}>2.: {ru?.flag} {tCountryName(lang, ru?.countryKey || '')}</Text>
+              </View>
+            );
+          })
+        )}
+      </View>
+    );
+  };
+
+  const uclCupData = buildEuroCupStandingsAndStats('UCL');
+  const uelCupData = buildEuroCupStandingsAndStats('UEL');
+  const ueclCupData = buildEuroCupStandingsAndStats('UECL');
+  const activeEuroCupData = selectedEuroCup === 'UCL' ? uclCupData : selectedEuroCup === 'UEL' ? uelCupData : ueclCupData;
+
+  const combinedCountryPts: Record<string, number> = {};
+  LEAGUES.filter((l) => !l.isSecondDiv).forEach((lg) => {
+    const pUcl = uclCupData.countryPts[lg.id] ?? 0;
+    const pUel = uelCupData.countryPts[lg.id] ?? 0;
+    const pUecl = ueclCupData.countryPts[lg.id] ?? 0;
+    const storedPts = g.countryPoints?.[lg.id] ?? 0;
+    const sumOfAllThreeCups = +(pUcl + pUel + pUecl).toFixed(2);
+    combinedCountryPts[lg.id] = +(sumOfAllThreeCups + storedPts).toFixed(2);
+  });
+
+  const euroCoeffRanking = [...LEAGUES.filter((l) => !l.isSecondDiv)].sort((a, b) => {
+    const pa = combinedCountryPts[a.id] ?? 0;
+    const pb = combinedCountryPts[b.id] ?? 0;
+    if (pb !== pa) return pb - pa;
+    const qa = getLeagueQuota(g, a), qb = getLeagueQuota(g, b);
+    return (qb.ucl * 100 + qb.uel * 10 + qb.uecl) - (qa.ucl * 100 + qa.uel * 10 + qa.uecl);
+  });
+
+  return (
+    <View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
+        <View style={s.chipWrap}>
+          <Chip label={trText(lang, 'dbLeagues')} on={section === 'ligler'} onPress={() => setSection('ligler')} />
+          <Chip label={trText(lang, 'dbEuroCups')} on={section === 'avrupa_kupalari'} onPress={() => setSection('avrupa_kupalari')} />
+          <Chip label={trText(lang, 'dbWorldCup')} on={section === 'dunya'} onPress={() => setSection('dunya')} />
+          <Chip label={trText(lang, 'dbEuroChamp')} on={section === 'avrupa'} onPress={() => setSection('avrupa')} />
+          <Chip label={trText(lang, 'dbNationalPlayers')} on={section === 'milli_oyuncular'} onPress={() => setSection('milli_oyuncular')} />
+        </View>
+      </ScrollView>
+
+      {section === 'ligler' && (
+        <View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }}>
+            <View style={s.chipWrap}>
+              {LEAGUES.map((lg) => (
+                <Chip
+                  key={lg.id}
+                  label={`${COUNTRY_FLAGS[lg.country] || ''} ${tLeagueName(lang, lg)}`}
+                  on={selectedLeagueId === lg.id}
+                  onPress={() => setSelectedLeagueId(lg.id)}
+                />
+              ))}
+            </View>
+          </ScrollView>
+
+          <View style={[s.chipWrap, { marginBottom: 10 }]}>
+            <Chip label={trText(lang, 'secTable')} on={leagueSub === 'tablo'} onPress={() => setLeagueSub('tablo')} />
+            <Chip label={trText(lang, 'secGoals')} on={leagueSub === 'gol'} onPress={() => setLeagueSub('gol')} />
+            <Chip label={trText(lang, 'secAssists')} on={leagueSub === 'asist'} onPress={() => setLeagueSub('asist')} />
+          </View>
+
+          <View style={[s.card, { marginHorizontal: 0 }]}>
+            <Text style={[s.title, { fontSize: 15, marginBottom: 8 }]}>
+              {COUNTRY_FLAGS[selectedLeagueObj.country] || ''} {tLeagueName(lang, selectedLeagueObj)}
+            </Text>
+
+            {leagueSub === 'tablo' && (
+              <StandingsTable
+                rows={displayRows}
+                highlightTeamId={isMyLeague ? me.id : null}
+                onSelectTeam={onSelectTeam}
+                leagueId={selectedLeagueObj.id}
+                getZoneColor={(rank) => {
+                  const q = getLeagueQuota(g, selectedLeagueObj);
+                  if (rank <= q.ucl) return CUP_META.UCL.color;
+                  if (rank <= q.ucl + q.uel) return CUP_META.UEL.color;
+                  if (rank <= q.ucl + q.uel + q.uecl) return CUP_META.UECL.color;
+                  if (rank > displayRows.length - selectedLeagueObj.rel) return C.warn;
+                  return undefined;
+                }}
+              />
+            )}
+
+            {leagueSub === 'gol' && (
+              displayScorers.length === 0 ? <Text style={s.dim}>{trText(lang, 'dbNoPlayersYet')}</Text> :
+              displayScorers.map((p, idx) => (
+                <View key={p.id} style={s.row}>
+                  <Text style={[s.cellN, { color: idx < 3 ? C.accent : C.dim, fontWeight: '700' }]}>{idx + 1}</Text>
+                  <Text style={[s.cellName, s.text]} numberOfLines={1}>{p.name} <Text style={s.dim}>({p.teamName})</Text></Text>
+                  <Text style={[s.cell, { color: C.accent, fontWeight: '800' }]}>{p.goals}</Text>
+                </View>
+              ))
+            )}
+
+            {leagueSub === 'asist' && (
+              displayAssisters.length === 0 ? <Text style={s.dim}>{trText(lang, 'dbNoPlayersYet')}</Text> :
+              displayAssisters.map((p, idx) => (
+                <View key={p.id} style={s.row}>
+                  <Text style={[s.cellN, { color: idx < 3 ? C.good : C.dim, fontWeight: '700' }]}>{idx + 1}</Text>
+                  <Text style={[s.cellName, s.text]} numberOfLines={1}>{p.name} <Text style={s.dim}>({p.teamName})</Text></Text>
+                  <Text style={[s.cell, { color: C.good, fontWeight: '800' }]}>{p.assists}</Text>
+                </View>
+              ))
+            )}
+          </View>
+        </View>
+      )}
+
+      {section === 'avrupa_kupalari' && (
+        <View>
+          <View style={[s.chipWrap, { marginBottom: 10 }]}>
+            {(['UCL', 'UEL', 'UECL'] as CupType[]).map((ct) => (
+              <Chip
+                key={ct}
+                label={`${tCupShort(lang, ct)} • ${tCupName(lang, ct)}`}
+                on={euroSub !== 'katsayi' && selectedEuroCup === ct}
+                onPress={() => {
+                  setSelectedEuroCup(ct);
+                  if (euroSub === 'katsayi') setEuroSub('tablo');
+                }}
+              />
+            ))}
+            <Chip
+              label={trText(lang, 'secCoeff')}
+              on={euroSub === 'katsayi'}
+              onPress={() => setEuroSub('katsayi')}
+            />
+          </View>
+
+          {euroSub !== 'katsayi' && (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }}>
+              <View style={s.chipWrap}>
+                <Chip label={trText(lang, 'secTable')} on={euroSub === 'tablo'} onPress={() => setEuroSub('tablo')} />
+                <Chip label={trText(lang, 'secCup')} on={euroSub === 'fikstur'} onPress={() => setEuroSub('fikstur')} />
+                <Chip label={trText(lang, 'secGoals')} on={euroSub === 'gol'} onPress={() => setEuroSub('gol')} />
+                <Chip label={trText(lang, 'secAssists')} on={euroSub === 'asist'} onPress={() => setEuroSub('asist')} />
+              </View>
+            </ScrollView>
+          )}
+
+          <View style={[s.card, { marginHorizontal: 0, borderColor: euroSub === 'katsayi' ? C.accent : CUP_META[selectedEuroCup].color }]}>
+            {euroSub !== 'katsayi' && (
+              <Text style={[s.title, { fontSize: 16, color: CUP_META[selectedEuroCup].color, marginBottom: 8 }]}>
+                {tCupName(lang, selectedEuroCup)} ({tCupShort(lang, selectedEuroCup)}) • {activeEuroCupData.rows.length} {trText(lang, 'dbTeamsWord')}
+              </Text>
+            )}
+
+            {euroSub === 'tablo' && (
+              <StandingsTable
+                rows={activeEuroCupData.rows}
+                highlightTeamId={g.euro && g.euro.cup === selectedEuroCup ? me.id : null}
+                onSelectTeam={onSelectTeam}
+                ptsColor={CUP_META[selectedEuroCup].color}
+                getZoneColor={(rank) => (rank <= 8 ? CUP_META[selectedEuroCup].color : rank <= 24 ? C.sec : undefined)}
+              />
+            )}
+
+            {euroSub === 'fikstur' && (
+              activeEuroCupData.fixtures.length === 0 ? <Text style={s.dim}>-</Text> :
+              activeEuroCupData.fixtures.map((fx) => {
+                const played = fx.hg !== undefined && fx.ag !== undefined;
+                return (
+                  <View key={fx.id} style={[s.row, { paddingVertical: 7 }]}>
+                    <Text style={[s.dim, { width: 58, fontSize: 11, fontWeight: '700', color: CUP_META[selectedEuroCup].color }]}>{fx.stage}</Text>
+                    <Pressable disabled={!fx.homeId || !onSelectTeam} onPress={() => fx.homeId && onSelectTeam(fx.homeId)} style={{ flex: 1 }}><Text style={[s.cellName, s.text, { fontSize: 13 }]} numberOfLines={1}>{fx.homeName}</Text></Pressable>
+                    <Text style={{ minWidth: 46, textAlign: 'center', fontWeight: '800', fontSize: 13, color: played ? C.good : C.dim }}>
+                      {played ? `${fx.hg}-${fx.ag}` : 'vs'}
+                    </Text>
+                    <Pressable disabled={!fx.awayId || !onSelectTeam} onPress={() => fx.awayId && onSelectTeam(fx.awayId)} style={{ flex: 1 }}><Text style={[s.cellName, s.text, { fontSize: 13, textAlign: 'right' }]} numberOfLines={1}>{fx.awayName}</Text></Pressable>
+                  </View>
+                );
+              })
+            )}
+
+            {euroSub === 'gol' && (
+              activeEuroCupData.scorers.length === 0 ? <Text style={s.dim}>{trText(lang, 'dbNoPlayersYet')}</Text> :
+              activeEuroCupData.scorers.map((p, idx) => (
+                <View key={p.id} style={s.row}>
+                  <Text style={[s.cellN, { color: idx < 3 ? CUP_META[selectedEuroCup].color : C.dim, fontWeight: '700' }]}>{idx + 1}</Text>
+                  <Text style={[s.cellName, s.text]} numberOfLines={1}>{p.name} <Text style={s.dim}>({p.teamName})</Text></Text>
+                  <Text style={[s.cell, { color: CUP_META[selectedEuroCup].color, fontWeight: '800' }]}>{p.goals}</Text>
+                </View>
+              ))
+            )}
+
+            {euroSub === 'asist' && (
+              activeEuroCupData.assisters.length === 0 ? <Text style={s.dim}>{trText(lang, 'dbNoPlayersYet')}</Text> :
+              activeEuroCupData.assisters.map((p, idx) => (
+                <View key={p.id} style={s.row}>
+                  <Text style={[s.cellN, { color: idx < 3 ? C.good : C.dim, fontWeight: '700' }]}>{idx + 1}</Text>
+                  <Text style={[s.cellName, s.text]} numberOfLines={1}>{p.name} <Text style={s.dim}>({p.teamName})</Text></Text>
+                  <Text style={[s.cell, { color: C.good, fontWeight: '800' }]}>{p.assists}</Text>
+                </View>
+              ))
+            )}
+
+            {euroSub === 'katsayi' && (
+              <>
+                <Text style={[s.title, { fontSize: 16, color: C.accent, marginBottom: 4 }]}>
+                  {trText(lang, 'secCoeff')} • {tCupShort(lang, 'UCL')} + {tCupShort(lang, 'UEL')} + {tCupShort(lang, 'UECL')}
+                </Text>
+                <Text style={[s.dim, { fontSize: 11, marginBottom: 8 }]}>
+                  {tCupName(lang, 'UCL')} • {tCupName(lang, 'UEL')} • {tCupName(lang, 'UECL')}
+                </Text>
+                {euroCoeffRanking.map((lg, idx) => {
+                  const q = getLeagueQuota(g, lg);
+                  const ptsVal = combinedCountryPts[lg.id] ?? 0;
+                  return (
+                    <View key={lg.id} style={[s.row, lg.id === myLeague.id && { backgroundColor: C.bg }]}>
+                      <Text style={[s.cellN, s.dim]}>{idx + 1}</Text>
+                      <Text style={[s.cellName, s.text]}>{COUNTRY_FLAGS[lg.country] || ''} {tCountryName(lang, lg.country)}</Text>
+                      <Text style={[s.cell, { width: 52, color: C.good, fontWeight: '700' }]}>{fmtPts(ptsVal)}</Text>
+                      <Text style={[s.cell, { width: 66, color: C.text }]}>{q.ucl}/{q.uel}/{q.uecl}</Text>
+                    </View>
+                  );
+                })}
+              </>
+            )}
+          </View>
+        </View>
+      )}
+
+      {section === 'dunya' && renderTournamentPanel('WC')}
+
+      {section === 'avrupa' && renderTournamentPanel('EURO')}
+
+      {section === 'milli_oyuncular' && (
+        <View>
+          <Text style={[s.title, { fontSize: 16, marginBottom: 8 }]}>{trText(lang, 'dbCallupsTitle')}</Text>
+          {cycle.callupReports.length === 0 ? (
+            <View style={[s.card, { marginHorizontal: 0 }]}>
+              <Text style={s.dim}>{trText(lang, 'dbNoCallups')}</Text>
+            </View>
+          ) : (
+            cycle.callupReports.slice(0, 35).map((rep) => {
+              const natLabel = tCountryName(lang, rep.nationKey);
+              const oppLabel = rep.opponentKey ? tCountryName(lang, rep.opponentKey) : '';
+              return (
+                <View key={rep.id} style={[s.card, { marginHorizontal: 0, marginBottom: 8 }]}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <Text style={[s.text, { fontWeight: '800' }]}>
+                      {tPos(lang, rep.pos)} {rep.playerName}
+                    </Text>
+                    <Text style={[s.dim, { fontSize: 11 }]}>S{rep.season} • {trText(lang, 'fixWeekShort')}{rep.week + 1}</Text>
+                  </View>
+                  <Text style={[s.text, { fontSize: 13, fontWeight: '700', color: C.accent, marginTop: 4 }]}>
+                    {rep.nationFlag} {natLabel}
+                    {oppLabel ? `  vs  ${rep.opponentFlag || ''} ${oppLabel}` : ''}
+                    {rep.scoreLine ? ` (${rep.scoreLine})` : ''}
+                  </Text>
+                  <Text style={[s.dim, { fontSize: 12, marginTop: 2 }]}>{rep.eventLabel}</Text>
+                  <Text style={{ color: C.good, fontWeight: '700', fontSize: 13, marginTop: 4 }}>
+                    {rep.minutes}' • {rep.goals} {trText(lang, 'statGoals')} • {rep.assists} {trText(lang, 'statAssists')}
+                  </Text>
+                </View>
+              );
+            })
+          )}
+        </View>
+      )}
+    </View>
+  );
+}
+
+function generateFixtures(teamIds: string[]): Match[] {
+  const ids = [...teamIds];
+  if (ids.length % 2) ids.push('BYE');
+  const n = ids.length;
+  const rounds: [string, string][][] = [];
+  const arr = [...ids];
+  for (let r = 0; r < n - 1; r++) {
+    const round: [string, string][] = [];
+    for (let i = 0; i < n / 2; i++) {
+      const a = arr[i], b = arr[n - 1 - i];
+      if (a === 'BYE' || b === 'BYE') continue;
+      round.push(r % 2 ? [b, a] : [a, b]);
+    }
+    rounds.push(round);
+    arr.splice(1, 0, arr.pop()!);
+  }
+  const second = rounds.map((rd) => rd.map(([h, a]) => [a, h] as [string, string]));
+  const all = [...rounds, ...second];
+  return all.flatMap((rd, w) => rd.map(([home, away]) => ({ week: w, home, away })));
+}
+
+function buildTable(teams: Team[], matches: Match[]): Row[] {
+  const map = new Map<string, Row>();
+  teams.forEach((tm) =>
+    map.set(tm.id, { teamId: tm.id, name: tm.name, p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, gd: 0, pts: 0 })
+  );
+  for (const m of matches) {
+    if (m.hg === undefined || m.ag === undefined) continue;
+    const h = map.get(m.home), a = map.get(m.away);
+    if (!h || !a) continue;
+    h.p++; a.p++;
+    h.gf += m.hg; h.ga += m.ag; a.gf += m.ag; a.ga += m.hg;
+    if (m.hg > m.ag) { h.w++; a.l++; h.pts += 3; }
+    else if (m.hg < m.ag) { a.w++; h.l++; a.pts += 3; }
+    else { h.d++; a.d++; h.pts++; a.pts++; }
+  }
+  const rows = [...map.values()];
+  rows.forEach((r) => (r.gd = r.gf - r.ga));
+  return rows.sort((x, y) => y.pts - x.pts || y.gd - x.gd || y.gf - x.gf || x.name.localeCompare(y.name));
+}
+
+const expectedRank = (teams: Team[], id: string) =>
+  [...teams].sort((a, b) => b.rating - a.rating).findIndex((x) => x.id === id) + 1;
+
+type TransferWindowInfo = {
+  open: boolean;
+  kind: 'summer' | 'winter' | 'closed';
+  label: string;
+  detail: string;
+};
+
+function getTransferWindow(g: Game, totalWeeks: number, lang: LangCode = 'tr'): TransferWindowInfo {
+  const half = Math.floor(totalWeeks / 2);
+  const bw = g.breakWeeks ?? 0;
+
+  if (g.phase === 'summer' && bw > 0) {
+    return {
+      open: true,
+      kind: 'summer',
+      label: trText(lang, 'trSummerPre', { bw }),
+      detail: trText(lang, 'trSummerPreDesc', { bw }),
+    };
+  }
+  if (g.week < 2) {
+    return {
+      open: true,
+      kind: 'summer',
+      label: trText(lang, 'trSummerRem', { rem: 2 - g.week }),
+      detail: trText(lang, 'trSummerRemDesc'),
+    };
+  }
+  if (g.phase === 'winter' && bw > 0) {
+    return {
+      open: true,
+      kind: 'winter',
+      label: trText(lang, 'trWinterMid'),
+      detail: trText(lang, 'trWinterMidDesc', { w: half + 1 }),
+    };
+  }
+  if (g.week === half - 1) {
+    return {
+      open: true,
+      kind: 'winter',
+      label: trText(lang, 'trWinterStart'),
+      detail: trText(lang, 'trWinterStartDesc', { w: half }),
+    };
+  }
+  if (g.week === half) {
+    return {
+      open: true,
+      kind: 'winter',
+      label: trText(lang, 'trWinterLast'),
+      detail: trText(lang, 'trWinterLastDesc', { w: half + 1 }),
+    };
+  }
+  return {
+    open: false,
+    kind: 'closed',
+    label: trText(lang, 'trClosed'),
+    detail:
+      g.week < half - 1
+        ? trText(lang, 'trClosedWinter', { w: half })
+        : trText(lang, 'trClosedSummer'),
+  };
+}
+
+function currentWindowKey(g: Game, totalWeeks: number): string {
+  const tw = getTransferWindow(g, totalWeeks, 'tr');
+  if (tw.kind === 'summer') return `s${g.season}-summer`;
+  if (tw.kind === 'winter') return `s${g.season}-winter`;
+  const half = Math.floor(totalWeeks / 2);
+  return g.week < half ? `s${g.season}-pre-winter` : `s${g.season}-post-winter`;
+}
+
+const EMPTY_ACADEMY: AcademyState = { level: 1, youth: [], trainedWeek: -1, pendingAge20: [] };
+const EMPTY_PROFILE: ManagerProfile = { rep: 50, played: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, trophies: [], clubs: [] };
+const EMPTY: Game = {
+  leagueId: null, teamId: null, teams: [], worldTeams: [], worldLeagues: {}, retiredRegens: [], matches: [], pool: [],
+  euro: null, cup: null, academy: EMPTY_ACADEMY, intlCycle: undefined,
+  profile: EMPTY_PROFILE, offers: [], futureTransfers: [], jobOffers: [],
+  countryPoints: emptyCountryPoints(),
+  seasonCoeffHistory: {},
+  leagueQuotas: season1LeagueQuotas(),
+  week: 0, season: 1, clubSaleList: [], clubLoanList: [], freeAgents: [],
+  coachMarket: [],
+  news: [], history: [], trust: 60, over: false, overReason: undefined,
+  phase: 'season', breakWeeks: 0,
+  usedBoardRequestsWindow: '',
+  usedBoardRequests: {},
+};
+
+function hydratePlayer(p: any): Player {
+  const pos: Pos = POS.includes(p?.pos) ? p.pos : 'MO';
+  const rating = p?.rating ?? 65;
+  const age = p?.age ?? 22;
+  const cands = SEC_POS_MAP[pos] || [];
+  const seedKey = String(p?.id || p?.name || 'p');
+  const seed = hashStr(seedKey);
+  const pos2: Pos | null = p?.pos2 !== undefined
+    ? (p.pos2 && POS.includes(p.pos2) ? p.pos2 : null)
+    : cands.length && seed % 10 < 6
+      ? cands[hashStr(`${p?.id}-s`) % cands.length]
+      : null;
+
+  const fallbackPhys = generatePhysicals(pos, seedKey);
+  const height: number = typeof p?.height === 'number' && p.height > 140 ? p.height : fallbackPhys.height;
+  const weight: number = typeof p?.weight === 'number' && p.weight > 45 ? p.weight : fallbackPhys.weight;
+  const foot: Foot = p?.foot === 'Sağ' || p?.foot === 'Sol' || p?.foot === 'Çift' ? p.foot : fallbackPhys.foot;
+  const nationKey: string = typeof p?.nationKey === 'string' && p.nationKey.trim().length > 0
+    ? p.nationKey.trim()
+    : defaultNationForSeed(seedKey);
+
+  return {
+    ...p,
+    pos, pos2, height, weight, foot, nationKey,
+    pot: p?.pot ?? (age <= 22 ? clamp(rating + rnd(3, 10), rating, 92) : undefined),
+    devProgress: p?.devProgress ?? rnd(5, 35),
+    forSale: !!p?.forSale,
+    forLoan: !!p?.forLoan,
+    loanStatus: p?.loanStatus ?? 'none',
+    loanClub: p?.loanClub,
+    loanWeeks: p?.loanWeeks,
+    loanWageShare: p?.loanWageShare,
+    loanFee: p?.loanFee,
+    buyOptionFee: typeof p?.buyOptionFee === 'number' ? p.buyOptionFee : undefined,
+    goals: p?.goals ?? 0, assists: p?.assists ?? 0, apps: p?.apps ?? 0,
+    euGoals: p?.euGoals ?? 0, euAssists: p?.euAssists ?? 0, euApps: p?.euApps ?? 0,
+    cupGoals: p?.cupGoals ?? 0, cupAssists: p?.cupAssists ?? 0, cupApps: p?.cupApps ?? 0,
+    cGoals: p?.cGoals ?? (p?.goals ?? 0), cAssists: p?.cAssists ?? (p?.assists ?? 0), cApps: p?.cApps ?? (p?.apps ?? 0),
+    intlApps: p?.intlApps ?? 0, intlGoals: p?.intlGoals ?? 0, intlAssists: p?.intlAssists ?? 0, intlMins: p?.intlMins ?? 0,
+    wage: p?.wage ?? wageOf(rating),
+    contract: p?.contract ?? rnd(1, 3),
+    yellows: p?.yellows ?? 0, reds: p?.reds ?? 0, susp: p?.susp ?? 0,
+  };
+}
+
+function hydrateSetPieces(raw: any, players: Player[]): SetPieceAssignments {
+  const base = defaultSetPiecesForSquad(players);
+  if (!raw || typeof raw !== 'object') return base;
+  return {
+    captain: Array.isArray(raw.captain) ? raw.captain.slice(0, 3) : base.captain,
+    penalty: Array.isArray(raw.penalty) ? raw.penalty.slice(0, 5) : base.penalty,
+    rightCorner: Array.isArray(raw.rightCorner) ? raw.rightCorner.slice(0, 3) : base.rightCorner,
+    leftCorner: Array.isArray(raw.leftCorner) ? raw.leftCorner.slice(0, 3) : base.leftCorner,
+    shortFreeKick: Array.isArray(raw.shortFreeKick) ? raw.shortFreeKick.slice(0, 3) : base.shortFreeKick,
+    longFreeKick: Array.isArray(raw.longFreeKick) ? raw.longFreeKick.slice(0, 3) : base.longFreeKick,
+  };
+}
+
+function hydrateClubListed(arr: any[]): ClubListedPlayer[] {
+  if (!Array.isArray(arr)) return [];
+  return arr
+    .filter((item) => item && item.player)
+    .map((item) => {
+      const pl = hydratePlayer(item.player);
+      const opt = typeof item.buyOptionFee === 'number' ? item.buyOptionFee : pl.buyOptionFee;
+      return {
+        player: { ...pl, buyOptionFee: opt },
+        clubId: String(item.clubId || ''),
+        clubName: String(item.clubName || 'Club'),
+        leagueName: String(item.leagueName || 'League'),
+        fee: typeof item.fee === 'number' ? item.fee : valueOf(pl.rating || 65, pl.age || 22),
+        loanWeeks: typeof item.loanWeeks === 'number' ? item.loanWeeks : 16,
+        buyOptionFee: opt,
+      };
+    });
+}
+
+function hydrateTeamItem(tm: any): Team {
+  const players = Array.isArray(tm.players) ? tm.players.map(hydratePlayer) : [];
+  return {
+    ...tm,
+    players,
+    setPieces: hydrateSetPieces(tm.setPieces, players),
+    boardGoal: typeof tm.boardGoal === 'string' ? tm.boardGoal : 'Lig hedefi ve istikrar',
+    staff: tm.staff || defaultStaffForRating(tm.rating || 70),
+    trainingFocus: tm.trainingFocus || 'Dengeli',
+    trainingFacilityLevel: typeof tm.trainingFacilityLevel === 'number' ? tm.trainingFacilityLevel : 1,
+    stadiumLevel: typeof tm.stadiumLevel === 'number' ? tm.stadiumLevel : 1,
+  };
+}
+
+function hydrateGame(raw: any): Game {
+  const teams: Team[] = Array.isArray(raw?.teams) ? raw.teams.map(hydrateTeamItem) : [];
+  const worldTeams: Team[] = Array.isArray(raw?.worldTeams) && raw.worldTeams.length
+    ? raw.worldTeams.map(hydrateTeamItem)
+    : teams;
+
+  const mergedQuotas = { ...defaultLeagueQuotas(), ...(raw?.leagueQuotas || {}) };
+  const mergedPoints = { ...emptyCountryPoints(), ...(raw?.countryPoints || {}) };
+  const mergedCoeffHistory: Record<number, Record<string, number>> =
+    raw?.seasonCoeffHistory && typeof raw.seasonCoeffHistory === 'object' ? raw.seasonCoeffHistory : {};
+
+  const saleList = Array.isArray(raw?.clubSaleList)
+    ? hydrateClubListed(raw.clubSaleList)
+    : genClubSaleList(worldTeams, raw?.teamId || '');
+  const loanList = Array.isArray(raw?.clubLoanList)
+    ? hydrateClubListed(raw.clubLoanList)
+    : genClubLoanList(worldTeams, raw?.teamId || '');
+
+  const worldLeagues =
+    raw?.worldLeagues && typeof raw.worldLeagues === 'object' && Object.keys(raw.worldLeagues).length > 0
+      ? raw.worldLeagues
+      : raw?.leagueId
+        ? createInitialWorldLeagues(worldTeams, raw.leagueId)
+        : {};
+
+  const merged: Game = {
+    ...EMPTY,
+    ...raw,
+    teams,
+    worldTeams,
+    worldLeagues,
+    retiredRegens: Array.isArray(raw?.retiredRegens) ? raw.retiredRegens : [],
+    countryPoints: mergedPoints,
+    seasonCoeffHistory: mergedCoeffHistory,
+    leagueQuotas: mergedQuotas,
+    clubSaleList: saleList,
+    clubLoanList: loanList,
+    freeAgents: Array.isArray(raw?.freeAgents) && raw.freeAgents.length ? raw.freeAgents.map(hydratePlayer) : genFreeAgents(),
+    coachMarket: Array.isArray(raw?.coachMarket) && raw.coachMarket.length ? raw.coachMarket : genCoachMarket(),
+    intlCycle: hydrateIntlCycle(raw?.intlCycle, raw?.season || 1),
+    academy: raw?.academy
+      ? {
+          ...EMPTY_ACADEMY,
+          ...raw.academy,
+          youth: Array.isArray(raw.academy.youth) ? raw.academy.youth.map(hydratePlayer) : [],
+          pendingAge20: Array.isArray(raw.academy.pendingAge20) ? raw.academy.pendingAge20.map(hydratePlayer) : [],
+        }
+      : EMPTY_ACADEMY,
+    offers: Array.isArray(raw?.offers) ? raw.offers.map((o: any) => ({ ...o, intent: o.intent === 'loan' ? 'loan' : 'buy' })) : [],
+    futureTransfers: Array.isArray(raw?.futureTransfers)
+      ? raw.futureTransfers.map((ft: any) => ({ ...ft, player: hydratePlayer(ft.player) }))
+      : [],
+    jobOffers: Array.isArray(raw?.jobOffers)
+      ? raw.jobOffers.map((j: any) => ({ ...j, minStars: typeof j.minStars === 'number' ? j.minStars : 2 }))
+      : [],
+    phase: raw?.phase || 'season',
+    breakWeeks: raw?.breakWeeks ?? 0,
+    usedBoardRequestsWindow: typeof raw?.usedBoardRequestsWindow === 'string' ? raw.usedBoardRequestsWindow : '',
+    usedBoardRequests: raw?.usedBoardRequests && typeof raw?.usedBoardRequests === 'object' ? raw.usedBoardRequests : {},
+  };
+
+  if (raw?.profile) {
+    merged.profile = { ...EMPTY_PROFILE, ...raw.profile };
+  } else {
+    const me = merged.teams.find((x) => x.id === merged.teamId);
+    merged.profile = {
+      ...EMPTY_PROFILE,
+      rep: me ? clamp(me.rating - 22, 35, 68) : 50,
+      clubs: me ? [me.name] : [],
+    };
+  }
+  return merged;
+}
+
+function slimGame(g: Game): Game {
+  const strip = (m: Match) =>
+    m.events && m.week < g.week - 1
+      ? {
+          ...m,
+          events: m.events
+            .filter((e) => e.kind === 'goal' || e.kind === 'yellow' || e.kind === 'red')
+            .map((e) => ({ minute: e.minute, team: e.team, player: e.player, pid: e.pid, kind: e.kind, detail: e.detail })),
+        }
+      : m;
+  return {
+    ...g,
+    savedAt: Date.now(),
+    matches: g.matches.map(strip),
+    euro: g.euro
+      ? { ...g.euro, leagueMatches: g.euro.leagueMatches.map(strip), knockout: g.euro.knockout.map(strip) }
+      : null,
+    cup: g.cup ? { ...g.cup, matches: g.cup.matches.map(strip) } : null,
+  };
+}
+
+function summarizeGame(slot: number, g: Game): SlotSummary | null {
+  if (!g.leagueId || !g.teamId || !g.teams.length) return null;
+  const league = LEAGUES.find((l) => l.id === g.leagueId);
+  const me = g.teams.find((x) => x.id === g.teamId);
+  if (!league || !me) return null;
+  const table = buildTable(g.teams, g.matches);
+  const pos = Math.max(1, table.findIndex((r) => r.teamId === me.id) + 1);
+  const totalWeeks = g.matches.length ? Math.max(...g.matches.map((m) => m.week)) + 1 : 34;
+  return {
+    slot,
+    teamName: me.name,
+    leagueId: league.id,
+    leagueName: league.name,
+    season: g.season,
+    week: g.week,
+    totalWeeks,
+    pos,
+    budget: me.budget,
+    trophies: g.profile?.trophies?.length || 0,
+    over: g.over,
+    savedAt: g.savedAt || Date.now(),
+  };
+}
+
+const lineup = (team: Team): Player[] =>
+  team.xi.map((id) => team.players.find((p) => p.id === id)).filter((p): p is Player => isAvailable(p));
+
+const activeCaptainFor = (team: Team, onPitch: Player[]): Player | undefined =>
+  resolveOnPitchOrder(team.setPieces?.captain || [], onPitch, team.players)[0];
+
+const staffMatchBonus = (team: Team, onPitch: Player[]) => {
+  const asstStars = team.staff?.assistant?.stars || 0;
+  const gkStars = team.staff?.gk?.stars || 0;
+  const hasGK = onPitch.some((p) => p.pos === 'KL');
+  return asstStars * 0.25 + (hasGK ? gkStars * 0.12 : 0);
+};
+
+const teamPower = (team: Team) => {
+  const xi = lineup(team);
+  if (!xi.length) return clamp(team.rating || 65, 30, 99);
+  const slots = assignSlots(xi, team.formation);
+  const cap = activeCaptainFor(team, xi);
+  const capBonus = cap ? 0.35 + ((cap.rating - 65) * 0.01) : 0;
+  const sBonus = staffMatchBonus(team, xi);
+  const total = slots.reduce((sum, sl) => {
+    if (!sl.player) return sum;
+    return sum + Math.max(20, eff(sl.player) - fitPenalty(sl.player, sl.slotPos));
+  }, 0);
+  return clamp(total / xi.length + capBonus + sBonus, 30, 99);
+};
+
+const liveEff = (p: Player, energy: number) => eff(p) - Math.max(0, (70 - energy) * 0.14);
+
+const livePower = (
+  xi: Player[],
+  energies: Record<string, number>,
+  formation: string,
+  setPieces?: SetPieceAssignments,
+  extraBonus = 0,
+  fallbackRating = 65
+) => {
+  if (!xi.length) return clamp(fallbackRating, 30, 99);
+  const slots = assignSlots(xi, formation);
+  const cap = setPieces ? resolveOnPitchOrder(setPieces.captain || [], xi, xi)[0] : undefined;
+  const capBonus = cap ? 0.35 + ((cap.rating - 65) * 0.01) : 0;
+  const total = slots.reduce((sum, sl) => {
+    if (!sl.player) return sum;
+    const en = energies[sl.player.id] ?? 100;
+    return sum + Math.max(20, liveEff(sl.player, en) - fitPenalty(sl.player, sl.slotPos));
+  }, 0);
+  return clamp(total / xi.length + capBonus + extraBonus, 30, 99);
+};
+
+function xiProblem(team: Team, lang: LangCode = 'tr'): string | null {
+  const xi = lineup(team);
+  if (!xi.length) return null;
+  const slots = assignSlots(xi, team.formation);
+  const outCount = slots.filter((sl) => sl.fit === 'out').length;
+  if (outCount > 0) {
+    return lang === 'tr'
+      ? `${outCount} oyuncu mevki dışında oynuyor (güç cezası).`
+      : `${outCount} player(s) playing out of position (rating penalty).`;
+  }
+  return null;
+}
+
+const WEIGHT: Record<Pos, number> = {
+  KL: 0, STP: 1, SĞB: 1.2, SLB: 1.2, ÖL: 1.5, MO: 2.5, OO: 4.5, SĞK: 4.5, SLK: 4.5, ST: 7,
+};
+const ASSIST_WEIGHT: Record<Pos, number> = {
+  KL: 0.1, STP: 0.6, SĞB: 2.6, SLB: 2.6, ÖL: 2.2, MO: 4.5, OO: 6.5, SĞK: 5.5, SLK: 5.5, ST: 3.0,
+};
+
+type GoalKind = 'normal' | 'header' | 'set_piece' | 'cut_inside' | 'penalty';
+
+function avgHeightOf(players: Player[], filterPos?: Pos[]): number {
+  const pool = filterPos ? players.filter((p) => filterPos.includes(p.pos)) : players;
+  const list = pool.length ? pool : players;
+  if (!list.length) return 180;
+  return list.reduce((s, p) => s + (p.height || 180), 0) / list.length;
+}
+
+function aerialEdge(atkXI: Player[], defXI: Player[], atkStyle?: Style): number {
+  const atkTall = avgHeightOf(atkXI, ['ST', 'STP', 'OO']);
+  const defTall = avgHeightOf(defXI, ['STP', 'KL', 'ÖL']);
+  const hasTower = atkXI.some((p) => p.pos === 'ST' && (p.height || 180) >= 188);
+  const styleBonus = atkStyle ? STYLES[atkStyle].aerialBonus : 0;
+  return clamp((atkTall - defTall) * 0.018 + (hasTower ? 0.05 : 0) + styleBonus, -0.16, 0.28);
+}
+
+function physicalDuelFactor(hXI: Player[], aXI: Player[], hStyle: Style, aStyle: Style): { hMult: number; aMult: number } {
+  const hHeavyDef = hXI.filter((p) => (p.pos === 'STP' || p.pos === 'ÖL') && (p.weight || 75) >= 80).length;
+  const aHeavyDef = aXI.filter((p) => (p.pos === 'STP' || p.pos === 'ÖL') && (p.weight || 75) >= 80).length;
+  const hDefRelief = hStyle === 'Savunma' ? clamp(hHeavyDef * 0.025, 0, 0.08) : clamp(hHeavyDef * 0.01, 0, 0.04);
+  const aDefRelief = aStyle === 'Savunma' ? clamp(aHeavyDef * 0.025, 0, 0.08) : clamp(aHeavyDef * 0.01, 0, 0.04);
+  const hAerial = aerialEdge(hXI, aXI);
+  const aAerial = aerialEdge(aXI, hXI);
+  return {
+    hMult: clamp(1 + hAerial * 0.65 - aDefRelief, 0.82, 1.22),
+    aMult: clamp(1 + aAerial * 0.65 - hDefRelief, 0.82, 1.22),
+  };
+}
+
+function playerDrainPerMin(p: Player, style: Style, pressMult = 1.0, fitnessStars = 0): number {
+  const fitReduction = 1 - clamp(fitnessStars * 0.03, 0, 0.15);
+  const base = (STYLES[style]?.drain ?? 0.56) * pressMult * fitReduction;
+  const h = p.height || 180;
+  const w = p.weight || 75;
+  const bmiLike = w - (h - 100);
+  const isAgile = bmiLike <= -2 || w <= 72;
+  const isHeavy = bmiLike >= 4 || w >= 86;
+
+  let mod = 1.0;
+  if ((style === 'Hücum' || style === 'Gegenpres' || style === 'Komple Hücum') && isAgile) mod = 0.85;
+  else if ((style === 'Savunma' || style === 'Kontra Atak' || style === 'Uzun Top' || style === 'Komple Savunma') && isHeavy) mod = 0.88;
+  else if (isHeavy) mod = 1.08;
+  else if (isAgile) mod = 0.95;
+
+  return clamp(base * mod, 0.30, 0.92);
+}
+
+function pickScorerWithOrderedSetPiece(
+  xi: Player[],
+  aerialBoost = 0,
+  style?: Style,
+  setPieces?: SetPieceAssignments
+): { scorer: Player; goalKind: GoalKind } {
+  const wMult = style ? STYLES[style].wingerBonus : 1.0;
+  const freeKickOrder = setPieces
+    ? resolveOnPitchOrder([...(setPieces.shortFreeKick || []), ...(setPieces.longFreeKick || [])], xi, xi)
+    : [];
+  const taker = freeKickOrder[0];
+
+  const w = xi.map((p) => {
+    let base = WEIGHT[p.pos] * eff(p) + 1;
+    if (p.pos === 'SĞK' || p.pos === 'SLK') base *= wMult;
+    if (isInvertedWinger(p)) base *= 1.18;
+    if (p.pos === 'ST' && (p.height || 180) >= 188) base *= 1 + Math.max(0, aerialBoost);
+    if (taker && p.id === taker.id) base *= 1.25;
+    return base;
+  });
+  let r = Math.random() * w.reduce((a, b) => a + b, 0);
+  let scorer = xi[xi.length - 1];
+  for (let i = 0; i < xi.length; i++) {
+    r -= w[i];
+    if (r <= 0) { scorer = xi[i]; break; }
+  }
+
+  const isDesignatedTaker = !!taker && scorer.id === taker.id;
+  if (isDesignatedTaker && Math.random() < 0.36) return { scorer, goalKind: 'set_piece' };
+
+  const canHeader = (scorer.pos === 'ST' || scorer.pos === 'STP') && (scorer.height || 180) >= 184;
+  if (canHeader && Math.random() < clamp(0.28 + aerialBoost * 1.4, 0.15, 0.65)) {
+    return { scorer, goalKind: Math.random() < 0.52 ? 'set_piece' : 'header' };
+  }
+  if (isInvertedWinger(scorer) && Math.random() < 0.45) return { scorer, goalKind: 'cut_inside' };
+  return { scorer, goalKind: 'normal' };
+}
+
+function pickAssisterWithOrderedCorner(
+  xi: Player[],
+  scorerId: string,
+  goalKind: GoalKind,
+  setPieces?: SetPieceAssignments
+): Player | null {
+  if (goalKind === 'penalty') return null;
+  if (Math.random() > 0.82) return null;
+
+  const cornerOrder = setPieces
+    ? resolveOnPitchOrder([...(setPieces.rightCorner || []), ...(setPieces.leftCorner || [])], xi, xi)
+    : [];
+  const preferredCorner = cornerOrder.find((p) => p.id !== scorerId);
+  if (goalKind === 'set_piece' && preferredCorner && Math.random() < 0.65) return preferredCorner;
+
+  const cands = xi.filter((p) => p.id !== scorerId);
+  if (!cands.length) return null;
+  const w = cands.map((p) => {
+    let base = ASSIST_WEIGHT[p.pos] * eff(p) + 1;
+    if (isDirectWinger(p)) base *= 1.22;
+    if (p.foot === 'Çift') base *= 1.08;
+    if (cornerOrder[0]?.id === p.id) base *= 1.25;
+    return base;
+  });
+  let r = Math.random() * w.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < cands.length; i++) {
+    r -= w[i];
+    if (r <= 0) return cands[i];
+  }
+  return cands[cands.length - 1];
+}
+
+function buildGoalCommentary(teamName: string, scorer: Player, goalKind: GoalKind, assist: Player | null): string {
+  const clubPrefix = teamName ? `${teamName} — ` : '';
+  if (goalKind === 'penalty') return `${clubPrefix}GOL! ${scorer.name} (Pen)!`;
+  if (goalKind === 'set_piece') {
+    return assist
+      ? `${clubPrefix}GOL! ${scorer.name} ← ${assist.name} (Set-piece)`
+      : `${clubPrefix}GOL! ${scorer.name} (Free-kick)`;
+  }
+  if (goalKind === 'header') {
+    return assist
+      ? `${clubPrefix}GOL! ${scorer.name} ← ${assist.name} (Header)`
+      : `${clubPrefix}GOL! ${scorer.name} (Header)`;
+  }
+  if (goalKind === 'cut_inside') {
+    return assist
+      ? `${clubPrefix}GOL! ${scorer.name} ← ${assist.name}`
+      : `${clubPrefix}GOL! ${scorer.name}`;
+  }
+  return assist ? `${clubPrefix}GOL! ${scorer.name} ← ${assist.name}` : `${clubPrefix}GOL! ${scorer.name}`;
+}
+
+function buildAttackCommentary(teamName: string, actorName: string, _style: Style): string {
+  const prefix = teamName ? `${teamName}: ` : '';
+  return `${prefix}${actorName} → ⚽`;
+}
+
+function buildMissCommentary(teamName: string, shooterName: string, isBigChance: boolean): string {
+  const suffix = teamName ? ` (${teamName})` : '';
+  return isBigChance ? `⚡ ${shooterName}${suffix}` : `✖ ${shooterName}${suffix}`;
+}
+
+function formatGoalEvent(
+  minute: number,
+  team: 'home' | 'away',
+  teamName: string,
+  scorer: Player,
+  goalKind: GoalKind,
+  assist: Player | null
+): MatchEvent {
+  const baseEvent: MatchEvent = {
+    minute, team, player: scorer.name, pid: scorer.id, kind: 'goal',
+    assist: assist?.name, assistId: assist?.id,
+    commentary: buildGoalCommentary(teamName, scorer, goalKind, assist),
+  };
+  if (goalKind === 'penalty') return { ...baseEvent, detail: 'penalty' };
+  if (goalKind === 'set_piece') return { ...baseEvent, detail: 'set_piece' };
+  if (goalKind === 'header') return { ...baseEvent, detail: 'header' };
+  if (goalKind === 'cut_inside') return { ...baseEvent, detail: 'cut_inside' };
+  return baseEvent;
+}
+
+function pickOwnGoalPlayer(xi: Player[]): Player | null {
+  if (!xi.length) return null;
+  const def = xi.filter((p) => p.pos === 'STP' || p.pos === 'SĞB' || p.pos === 'SLB');
+  const pool = def.length && Math.random() < 0.75 ? def : xi.filter((p) => p.pos !== 'KL');
+  return pool.length ? pick(pool) : null;
+}
+function ownGoalEvent(minute: number, beneficiary: 'home' | 'away', og: Player, commentary?: string): MatchEvent {
+  return { minute, team: beneficiary, player: og.name, pid: '', kind: 'goal', detail: 'own_goal', commentary };
+}
+
+function pickCardTarget(xi: Player[]): Player | null {
+  if (!xi.length) return null;
+  const outfield = xi.filter((p) => p.pos !== 'KL');
+  if (outfield.length && Math.random() < 0.95) return pick(outfield);
+  return pick(xi);
+}
+
+function simulatePenalties(hOrder: Player[], aOrder: Player[]) {
+  let h = 0, a = 0;
+  for (let i = 0; i < 5; i++) {
+    const hp = hOrder[i % Math.max(1, hOrder.length)];
+    const ap = aOrder[i % Math.max(1, aOrder.length)];
+    const hProb = clamp(0.74 + ((hp?.rating ?? 70) - 70) * 0.005, 0.62, 0.92);
+    const aProb = clamp(0.74 + ((ap?.rating ?? 70) - 70) * 0.005, 0.62, 0.92);
+    if (Math.random() < hProb) h++;
+    if (Math.random() < aProb) a++;
+  }
+  let idx = 5;
+  while (h === a) {
+    const hp = hOrder[idx % Math.max(1, hOrder.length)];
+    const ap = aOrder[idx % Math.max(1, aOrder.length)];
+    const hProb = clamp(0.72 + ((hp?.rating ?? 70) - 70) * 0.005, 0.6, 0.9);
+    const aProb = clamp(0.72 + ((ap?.rating ?? 70) - 70) * 0.005, 0.6, 0.9);
+    if (Math.random() < hProb) h++;
+    if (Math.random() < aProb) a++;
+    idx++;
+  }
+  return { penH: h, penA: a };
+}
+
+function simulateMatch(home: Team, away: Team, neutral = false) {
+  const hf = FORMATIONS[home.formation] || FORMATIONS['4-2-3-1'];
+  const af = FORMATIONS[away.formation] || FORMATIONS['4-2-3-1'];
+  const hs = STYLES[home.style], as = STYLES[away.style];
+  const hxi = lineup(home), axi = lineup(away);
+  const diff = (teamPower(home) - teamPower(away)) / 12;
+  const phys = physicalDuelFactor(hxi, axi, home.style, away.style);
+  const lh = (neutral ? 1.3 : 1.45) * Math.exp(diff * 0.5) * hf.atk * hs.atk * af.conc * as.conc * phys.hMult;
+  const la = (neutral ? 1.3 : 1.15) * Math.exp(-diff * 0.5) * af.atk * as.atk * hf.conc * hs.conc * phys.aMult;
+  const hg = poisson(lh);
+  const ag = poisson(la);
+  const minute = () => 1 + Math.floor(Math.random() * 90);
+  const events: MatchEvent[] = [];
+
+  const hAerial = aerialEdge(hxi, axi, home.style);
+  const aAerial = aerialEdge(axi, hxi, away.style);
+
+  for (let i = 0; i < hg; i++) {
+    const ogH = Math.random() < 0.035 ? pickOwnGoalPlayer(axi) : null;
+    if (ogH) { events.push(ownGoalEvent(minute(), 'home', ogH)); continue; }
+    if (hxi.length) {
+      const { scorer, goalKind } = pickScorerWithOrderedSetPiece(hxi, hAerial, home.style, home.setPieces);
+      const a = pickAssisterWithOrderedCorner(hxi, scorer.id, goalKind, home.setPieces);
+      events.push(formatGoalEvent(minute(), 'home', home.name, scorer, goalKind, a));
+    }
+  }
+  for (let i = 0; i < ag; i++) {
+    const ogA = Math.random() < 0.035 ? pickOwnGoalPlayer(hxi) : null;
+    if (ogA) { events.push(ownGoalEvent(minute(), 'away', ogA)); continue; }
+    if (axi.length) {
+      const { scorer, goalKind } = pickScorerWithOrderedSetPiece(axi, aAerial, away.style, away.setPieces);
+      const a = pickAssisterWithOrderedCorner(axi, scorer.id, goalKind, away.setPieces);
+      events.push(formatGoalEvent(minute(), 'away', away.name, scorer, goalKind, a));
+    }
+  }
+
+  const yellowCount = rnd(1, 4);
+  const matchY = new Map<string, number>();
+  const sentOff = new Set<string>();
+  for (let i = 0; i < yellowCount; i++) {
+    const isH = Math.random() < 0.5;
+    const pool = (isH ? hxi : axi).filter((p) => !sentOff.has(p.id));
+    const p = pickCardTarget(pool);
+    if (!p) continue;
+    const prev = matchY.get(p.id) || 0;
+    if (prev >= 1) {
+      sentOff.add(p.id);
+      events.push({ minute: minute(), team: isH ? 'home' : 'away', player: p.name, pid: p.id, kind: 'red', detail: 'second_yellow' });
+    } else {
+      matchY.set(p.id, 1);
+      events.push({ minute: minute(), team: isH ? 'home' : 'away', player: p.name, pid: p.id, kind: 'yellow' });
+    }
+  }
+  if (Math.random() < 0.14) {
+    const isH = Math.random() < 0.5;
+    const pool = (isH ? hxi : axi).filter((p) => !sentOff.has(p.id));
+    const p = pickCardTarget(pool);
+    if (p) events.push({ minute: minute(), team: isH ? 'home' : 'away', player: p.name, pid: p.id, kind: 'red', detail: 'direct' });
+  }
+
+  events.sort((a, b) => a.minute - b.minute);
+  return { hg, ag, events };
+}
+
+function collectCards(events: MatchEvent[]) {
+  const yellowMap = new Map<string, number>();
+  const redMap = new Map<string, 'direct' | 'second_yellow'>();
+  events.forEach((e) => {
+    if (e.kind === 'yellow') {
+      yellowMap.set(e.pid, (yellowMap.get(e.pid) || 0) + 1);
+    } else if (e.kind === 'red') {
+      const kind = e.detail === 'second_yellow' ? 'second_yellow' : 'direct';
+      redMap.set(e.pid, kind);
+      if (kind === 'second_yellow') yellowMap.set(e.pid, Math.max(0, (yellowMap.get(e.pid) || 0) - 1));
+    }
+  });
+  return { yellowMap, redMap };
+}
+
+function applyCardOutcome(
+  p: Player,
+  yellowMap: Map<string, number>,
+  redMap: Map<string, 'direct' | 'second_yellow'>,
+  isMyTeam: boolean,
+  news: string[],
+  lang: LangCode = 'tr'
+): { yellows: number; reds: number; susp: number } {
+  if (p.susp > 0) return { yellows: p.yellows, reds: p.reds, susp: p.susp - 1 };
+  const addY = yellowMap.get(p.id) || 0;
+  const redKind = redMap.get(p.id);
+  const nextYellows = p.yellows + addY;
+  let nextReds = p.reds;
+  let nextSusp = 0;
+
+  if (addY > 0 && Math.floor(nextYellows / 4) > Math.floor(p.yellows / 4)) {
+    nextSusp += 1;
+    if (isMyTeam) news.push(tNews(lang, 'susp', { player: p.name }));
+  }
+  if (redKind) {
+    const ban = redKind === 'direct' ? 2 : 1;
+    nextReds += 1;
+    nextSusp += ban;
+    if (isMyTeam) news.push(tNews(lang, 'red', { player: p.name, ban }));
+  }
+  return { yellows: nextYellows, reds: nextReds, susp: nextSusp };
+}
+
+function tickLoanPlayer(
+  p: Player,
+  news: string[],
+  returnPool: Player[],
+  staff?: Partial<Record<CoachRole, StaffCoach>>,
+  trainingFacilityLevel = 1,
+  lang: LangCode = 'tr'
+): { player: Player | null; returned?: Player } {
+  if (p.loanStatus === 'loaned_out' && typeof p.loanWeeks === 'number') {
+    const rem = p.loanWeeks - 1;
+    if (rem <= 0) {
+      const gained = weeklyDevGain(p, true, staff, 'Dengeli', trainingFacilityLevel);
+      const grown = applyBalancedGrowth(p, gained);
+      if (grown.leveled) news.push(tNews(lang, 'dev', { player: grown.player.name, rating: grown.player.rating }));
+      news.push(tNews(lang, 'loan_ret', { player: grown.player.name, club: p.loanClub || '' }));
+      return {
+        player: {
+          ...grown.player,
+          loanStatus: 'none', loanClub: undefined, loanWeeks: undefined, loanWageShare: undefined, buyOptionFee: undefined,
+          morale: clamp(grown.player.morale + 5, 40, 100),
+        },
+      };
+    }
+    const gained = weeklyDevGain(p, true, staff, 'Dengeli', trainingFacilityLevel);
+    const grown = applyBalancedGrowth(p, gained);
+    if (grown.leveled) news.push(tNews(lang, 'dev', { player: grown.player.name, rating: grown.player.rating }));
+    return { player: { ...grown.player, loanWeeks: rem } };
+  }
+
+  if (p.loanStatus === 'loaned_in' && typeof p.loanWeeks === 'number') {
+    const rem = p.loanWeeks - 1;
+    if (rem <= 0) {
+      const returned: Player = { ...p, loanStatus: 'none', loanWeeks: undefined, loanFee: undefined, buyOptionFee: undefined, sellLockSeason: undefined };
+      returnPool.push(returned);
+      news.push(tNews(lang, 'loan_end', { player: p.name }));
+      return { player: null, returned };
+    }
+    return { player: { ...p, loanWeeks: rem } };
+  }
+
+  return { player: p };
+}
+
+function maybeGenerateIncomingOffer(
+  myTeam: Team,
+  existingOffers: IncomingOffer[],
+  week: number,
+  season: number,
+  buyers: Team[] = []
+): IncomingOffer | null {
+  const candidates = myTeam.players.filter(
+    (p) =>
+      !p.retiring &&
+      p.loanStatus === 'none' &&
+      p.sellLockSeason !== season &&
+      !existingOffers.some((o) => o.playerId === p.id)
+  );
+  if (!candidates.length) return null;
+  const listed = candidates.filter((p) => p.forSale || p.forLoan);
+  const pool = listed.length > 0 && Math.random() < 0.75 ? listed : candidates;
+  const target = pick(pool);
+  const isLoan = target.forLoan || (!target.forSale && Math.random() < 0.35);
+  const amount = isLoan
+    ? +(Math.max(0.2, Math.round(target.val * 0.18 * 10) / 10)).toFixed(1)
+    : +(Math.max(0.5, Math.round(target.val * (0.95 + Math.random() * 0.25) * 10) / 10)).toFixed(1);
+  const maxAmount = +(Math.max(amount + 0.5, amount * 1.2)).toFixed(1);
+  const buyerPool = buyers.filter((b) => b.id !== myTeam.id && b.budget >= amount && b.players.length < 35 && b.rating >= target.rating - 12);
+  if (!buyerPool.length) return null;
+  const buyerClub = pick(buyerPool);
+
+  return {
+    id: `off-${uid()}`,
+    playerId: target.id,
+    club: buyerClub.name,
+    clubId: buyerClub.id,
+    intent: isLoan ? 'loan' : 'buy',
+    amount,
+    maxAmount,
+    buyOptionFee: isLoan ? +(Math.max(1.0, Math.round(target.val * 1.15 * 10) / 10)).toFixed(1) : undefined,
+    round: 1,
+    expiresWeek: week + 2,
+  };
+}
+
+function generateJobOffers(
+  profile: ManagerProfile,
+  currentLeagueId: string,
+  currentTeamName: string,
+  count: number,
+  quotas: Record<string, QuotaEntry>,
+  relegatedOrDismissed: boolean,
+  seasonSuccessBonus: number,
+  lang: LangCode
+): JobOffer[] {
+  const stars = computeManagerStars(profile);
+  // Teklifler menajer yıldızına göre: düşük yıldızlı menajere daha küçük, yüksek yıldızlıya büyük kulüpler gelir
+  const upper = relegatedOrDismissed ? 0.5 : 1 + Math.min(0.5, seasonSuccessBonus * 0.15);
+  const lower = 1.5;
+
+  const candidates: JobOffer[] = [];
+  const allJobs: { job: JobOffer; gap: number }[] = [];
+  LEAGUES.forEach((lg) => {
+    const q = quotas[lg.id] ?? { ucl: lg.ucl, uel: lg.uel, uecl: lg.uecl };
+    lg.teams.forEach((sd, idx) => {
+      if (sd.name === currentTeamName) return;
+      const tStars = teamStarRating(sd.rating);
+      const cupNote = q.ucl > 0 ? `${tCupShort(lang, 'UCL')} / ${tCupShort(lang, 'UEL')}` : tLeagueCupName(lang, lg);
+      const job: JobOffer = {
+        id: `job-${lg.id}-${idx}-${uid()}`,
+        leagueId: lg.id,
+        teamIndex: idx,
+        teamName: sd.name,
+        leagueName: tLeagueName(lang, lg),
+        country: tCountryName(lang, lg.country),
+        rating: sd.rating,
+        budget: Math.max(4, Math.round(Math.pow(Math.max(1, sd.rating - 55), 2) / 6)),
+        cupNote,
+        minStars: Math.max(0.5, tStars - 1),
+        reasonTag: lg.id === currentLeagueId ? tLeagueName(lang, lg) : tCountryName(lang, lg.country),
+      };
+      allJobs.push({ job, gap: Math.abs(tStars - stars) });
+      if (tStars <= stars + upper && tStars >= stars - lower) candidates.push(job);
+    });
+  });
+  if (candidates.length < Math.max(1, count)) {
+    allJobs.sort((x, y) => x.gap - y.gap);
+    allJobs.slice(0, 8).forEach(({ job }) => { if (!candidates.some((c) => c.teamName === job.teamName)) candidates.push(job); });
+  }
+
+  if (candidates.length === 0) {
+    const fallbackLg = LEAGUES.find((l) => l.id === currentLeagueId) || LEAGUES[0];
+    const fallbackSeed = fallbackLg.teams.find((x) => x.name !== currentTeamName) || fallbackLg.teams[0];
+    const fallbackIdx = Math.max(0, fallbackLg.teams.findIndex((x) => x.name === fallbackSeed.name));
+    return [
+      {
+        id: `job-fb-${uid()}`,
+        leagueId: fallbackLg.id,
+        teamIndex: fallbackIdx,
+        teamName: fallbackSeed.name,
+        leagueName: tLeagueName(lang, fallbackLg),
+        country: tCountryName(lang, fallbackLg.country),
+        rating: fallbackSeed.rating,
+        budget: 10.0,
+        cupNote: tLeagueCupName(lang, fallbackLg),
+        minStars: 1,
       },
-      news: [tNews(lang, 'appointed', { team: chosenTeam.name, league: tLeagueName(lang, targetLeague) }), ...g.news].slice(0, 60),
-      savedAt: Date.now(),
-    };
-    setG(nextGame);
-    void saveToSlot(latestSlotRef.current ?? activeSlot ?? 0, nextGame);
+    ];
+  }
+
+  return shuffle(candidates).slice(0, Math.max(1, count));
+}
+
+type SimState = {
+  min: number; hg: number; ag: number;
+  myXI: Player[]; myBench: Player[];
+  oppXI: Player[]; oppBench: Player[];
+  energy: Record<string, number>;
+  matchYellows: Record<string, number>;
+  events: MatchEvent[];
+  subsUsed: number; aiSubsUsed: number;
+  playedIds: string[];
+  penH?: number; penA?: number;
+  done: boolean;
+  stats: MatchStats;
+  shotLog: Record<string, { shots: number; onTarget: number; goals: number; assists: number; yellows: number; reds: number }>;
+  attackBarHome: number;
+  activeAttackSide: 'home' | 'away' | null;
+};
+
+
+// ---------- MAÇ GÜNÜ: HAVA, SEYİRCİ, HAKEM, SAVUNMA SERTLİĞİ, VAR ----------
+type DefenseHardness = 'Yumuşak' | 'Orta' | 'Sert';
+const DEFENSE_LEVELS: DefenseHardness[] = ['Yumuşak', 'Orta', 'Sert'];
+const DEF_HARD_MOD: Record<DefenseHardness, { card: number; pen: number; conc: number; drain: number }> = {
+  'Yumuşak': { card: 0.78, pen: 0.85, conc: 1.05, drain: 0.97 },
+  'Orta': { card: 1.0, pen: 1.0, conc: 1.0, drain: 1.0 },
+  'Sert': { card: 1.4, pen: 1.25, conc: 0.94, drain: 1.05 },
+};
+const tDefHard = (lang: LangCode, d: DefenseHardness): string =>
+  lang === 'tr' ? d : d === 'Yumuşak' ? 'Soft' : d === 'Orta' ? 'Medium' : 'Hard';
+const tDefHardDesc = (lang: LangCode, d: DefenseHardness): string =>
+  lang === 'tr'
+    ? d === 'Yumuşak' ? 'Az faul, az kart. Rakip biraz daha rahat gol arar.'
+      : d === 'Orta' ? 'Dengeli savunma temasları.'
+      : 'Sert müdahale: rakip gol şansı düşer, ama kart ve penaltı riski artar. Kartçı hakemle risk büyür.'
+    : d === 'Yumuşak' ? 'Fewer fouls and cards. The opponent finds goals a bit easier.'
+      : d === 'Orta' ? 'Balanced defending.'
+      : 'Hard tackling: fewer chances conceded, but more cards and penalty risk. Worse with a card-happy referee.';
+
+type RefereeInfo = { name: string; cardTend: number; penTend: number; avgYellow: number; avgRed: number; avgPen: number; cardLabel: string; penLabel: string };
+type WeatherInfo = { kind: 'sunny' | 'cloudy' | 'rain' | 'wind' | 'snow' | 'hot'; icon: string; label: string; temp: number; passAcc: number; goalMult: number; drain: number; note: string };
+type MatchDayInfo = {
+  venue: string; neutral: boolean; capacity: number; attendancePct: number; attendance: number;
+  reasons: { label: string; delta: number }[]; weather: WeatherInfo; referee: RefereeInfo; oppDef: DefenseHardness; homeMult: number;
+};
+
+function seedRand(str: string): () => number {
+  let h = 1779033703 ^ str.length;
+  for (let i = 0; i < str.length; i++) {
+    h = Math.imul(h ^ str.charCodeAt(i), 3432918353);
+    h = (h << 13) | (h >>> 19);
+  }
+  let a = h >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) | 0;
+    let x = Math.imul(a ^ (a >>> 15), 1 | a);
+    x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
+    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const REF_FIRST = ['Marco', 'Daniel', 'Felix', 'Mehmet', 'Carlos', 'Anders', 'Luka', 'Sergei', 'Pierre', 'Hakan', 'Oliver', 'Stefano', 'Jorge', 'Bülent', 'Tomasz', 'Viktor', 'Emre', 'Nico'];
+const REF_LAST = ['Brandt', 'Valdez', 'Kaya', 'Lindqvist', 'Moretti', 'Novak', 'Demir', 'Castell', 'Hoffer', 'Aydın', 'Rousseau', 'Petrov', 'Alves', 'Yıldız', 'Kowal', 'Haugen', 'Varga', 'Delmas'];
+
+function computeMatchDay(ctx: {
+  seed: string; lang: LangCode; kind: 'league' | 'euro' | 'cup'; stage?: string; week: number; totalWeeks: number;
+  myTeam: Team; oppTeam: Team; iAmHome: boolean; neutral: boolean; mgrStars: number; mgrPlayed: number;
+  myPos: number; tableLen: number; rel: number; targetRank: number; streak: number; titleRace: boolean;
+}): MatchDayInfo {
+  const tr = ctx.lang === 'tr';
+  const R = seedRand(ctx.seed);
+
+  // Hava
+  const frac = ctx.totalWeeks > 0 ? clamp(ctx.week / ctx.totalWeeks, 0, 0.999) : 0;
+  const month = Math.floor(frac * 10);
+  const baseT = [27, 23, 17, 11, 6, 3, 4, 8, 13, 19][month];
+  const temp = Math.round(baseT + (R() * 8 - 4));
+  const w = R();
+  let wk: WeatherInfo['kind'];
+  if (temp <= 2 && w < 0.45) wk = 'snow';
+  else if (temp >= 27 && w < 0.6) wk = 'hot';
+  else if (w < 0.22) wk = 'rain';
+  else if (w < 0.34) wk = 'wind';
+  else if (w < 0.62) wk = 'cloudy';
+  else wk = 'sunny';
+  const WX: Record<WeatherInfo['kind'], { icon: string; tr: string; en: string; passAcc: number; goalMult: number; drain: number; noteTr: string; noteEn: string }> = {
+    sunny: { icon: '☀️', tr: 'Güneşli', en: 'Sunny', passAcc: 0, goalMult: 1, drain: 1, noteTr: 'Ideal zemin; oyuna etkisi yok.', noteEn: 'Ideal pitch; no effect on play.' },
+    cloudy: { icon: '☁️', tr: 'Bulutlu', en: 'Cloudy', passAcc: 0, goalMult: 1, drain: 1, noteTr: 'Normal koşullar.', noteEn: 'Normal conditions.' },
+    rain: { icon: '🌧️', tr: 'Yağmurlu', en: 'Rainy', passAcc: -3, goalMult: 0.97, drain: 1, noteTr: 'Kaygan zemin: pas isabeti ve gol sayısı hafif düşer.', noteEn: 'Slick pitch: slightly lower pass accuracy and fewer goals.' },
+    wind: { icon: '💨', tr: 'Rüzgârlı', en: 'Windy', passAcc: -2, goalMult: 0.99, drain: 1, noteTr: 'Rüzgâr uzun topları ve pas isabetini bozar.', noteEn: 'Wind disturbs long balls and passing.' },
+    snow: { icon: '❄️', tr: 'Karlı', en: 'Snowy', passAcc: -4, goalMult: 0.96, drain: 1.06, noteTr: 'Ağır zemin: pas isabeti düşer, oyuncular daha çabuk yorulur.', noteEn: 'Heavy pitch: lower pass accuracy, faster fatigue.' },
+    hot: { icon: '🥵', tr: 'Sıcak', en: 'Hot', passAcc: 0, goalMult: 1, drain: 1.1, noteTr: 'Sıcak hava: oyuncular daha çabuk yorulur.', noteEn: 'Hot weather: players tire faster.' },
+  };
+  const wx = WX[wk];
+  const weather: WeatherInfo = { kind: wk, icon: wx.icon, label: tr ? wx.tr : wx.en, temp, passAcc: wx.passAcc, goalMult: wx.goalMult, drain: wx.drain, note: tr ? wx.noteTr : wx.noteEn };
+
+  // Hakem
+  const refName = `${REF_FIRST[Math.floor(R() * REF_FIRST.length)]} ${REF_LAST[Math.floor(R() * REF_LAST.length)]}`;
+  const cardTend = 0.65 + R() * 0.85;
+  const penTend = 0.6 + R() * 0.9;
+  const referee: RefereeInfo = {
+    name: refName, cardTend, penTend,
+    avgYellow: +(3.4 * cardTend).toFixed(1),
+    avgRed: +(0.12 * Math.pow(cardTend, 1.5)).toFixed(2),
+    avgPen: +(0.26 * penTend).toFixed(2),
+    cardLabel: cardTend < 0.85 ? (tr ? 'Sakin' : 'Lenient') : cardTend < 1.15 ? (tr ? 'Dengeli' : 'Balanced') : (tr ? 'Kart meraklısı' : 'Card-happy'),
+    penLabel: penTend < 0.85 ? (tr ? 'Penaltıya isteksiz' : 'Reluctant on penalties') : penTend < 1.15 ? (tr ? 'Dengeli' : 'Balanced') : (tr ? 'Penaltıya yatkın' : 'Quick to point to the spot'),
   };
 
-  const openFutureOfferModal = (targetTeam: Team, targetPlayer: Player, mode: 'buy' | 'loan') => {
-    if (!tw.open || targetTeam.id === me.id) return;
-    const initFee = mode === 'loan'
-      ? +(Math.max(0.2, Math.round(targetPlayer.val * 0.2 * 10) / 10)).toFixed(1)
-      : Math.max(0.5, Math.round(targetPlayer.val * 10) / 10);
-    const baseW = targetPlayer.wage || wageOf(targetPlayer.rating);
-    const initWage = +(Math.max(0.02, Math.round(baseW * 1.15 * 100) / 100)).toFixed(2);
-    setOfferFeedback('');
-    setOfferAmount(initFee);
-    setOfferModal({
-      teamId: targetTeam.id,
-      teamName: targetTeam.name,
-      player: targetPlayer,
-      mode,
-      step: 'club_offer',
-      agreedFee: initFee,
-      loanWeeks: 16,
-      proposedWage: initWage,
-      demandedWage: initWage,
-      wageRound: 1,
+  // Rakip savunma sertliği
+  const oppDef: DefenseHardness = ctx.oppTeam.defHard || (() => {
+    const q = seedRand(`def-${ctx.oppTeam.name}`)();
+    return q < 0.25 ? 'Yumuşak' : q < 0.75 ? 'Orta' : 'Sert';
+  })();
+
+  // Stadyum + seyirci
+  const hostTeam = ctx.iAmHome ? ctx.myTeam : ctx.oppTeam;
+  const isFinalVenue = ctx.neutral;
+  const capacity = isFinalVenue
+    ? 65000
+    : Math.max(8000, Math.round((10000 + (hostTeam.rating - 50) * 1500 + (hostTeam.stadiumLevel || 1) * 3000) / 500) * 500);
+  const reasons: { label: string; delta: number }[] = [];
+  let pct: number;
+  if (isFinalVenue) {
+    pct = clamp(0.97 + R() * 0.03, 0.9, 1);
+    reasons.push({ label: tr ? 'Final gecesi' : 'Final night', delta: 0.15 });
+  } else {
+    const base = clamp(0.4 + teamFanStars(hostTeam.name, hostTeam.rating) * 0.1, 0.5, 0.92) + R() * 0.06;
+    let sum = 0;
+    if (ctx.iAmHome) {
+      const gap = teamStarRating(ctx.myTeam.rating) - ctx.mgrStars;
+      if (gap > 0) {
+        const d = -clamp(gap * 0.06 * clamp(1 - ctx.mgrPlayed / 40, 0.25, 1), 0, 0.18);
+        reasons.push({ label: tr ? 'Tecrübesiz menajere tepki' : 'Reaction to the inexperienced manager', delta: d }); sum += d;
+      }
+      if (ctx.kind === 'league' && ctx.week >= 5 && ctx.myPos > ctx.tableLen - ctx.rel) {
+        reasons.push({ label: tr ? 'Küme düşme hattı: taraftar tepkisi' : 'Relegation zone: fan protest', delta: -0.12 }); sum -= 0.12;
+      } else if (ctx.kind === 'league' && ctx.week >= 8 && ctx.myPos > ctx.targetRank + 4) {
+        reasons.push({ label: tr ? 'Hedeften uzak kalma tepkisi' : 'Falling short of the target', delta: -0.08 }); sum -= 0.08;
+      }
+      if (ctx.kind === 'league' && ctx.titleRace) { reasons.push({ label: tr ? 'Şampiyonluk yarışı heyecanı' : 'Title race excitement', delta: 0.08 }); sum += 0.08; }
+      if (ctx.stage === 'Yarı Final') { reasons.push({ label: tr ? 'Kritik kupa gecesi' : 'Big cup night', delta: 0.06 }); sum += 0.06; }
+      if (ctx.streak >= 3) { const d = Math.min(ctx.streak, 6) * 0.015; reasons.push({ label: tr ? `${ctx.streak} maçlık galibiyet serisi` : `${ctx.streak}-match winning run`, delta: d }); sum += d; }
+      if (ctx.streak <= -3) { const d = -Math.min(-ctx.streak, 6) * 0.02; reasons.push({ label: tr ? `${-ctx.streak} maçlık mağlubiyet serisi` : `${-ctx.streak}-match losing run`, delta: d }); sum += d; }
+    }
+    if (wk === 'rain') { reasons.push({ label: tr ? 'Yağmur' : 'Rain', delta: -0.04 }); sum -= 0.04; }
+    if (wk === 'snow') { reasons.push({ label: tr ? 'Kar' : 'Snow', delta: -0.07 }); sum -= 0.07; }
+    if (wk === 'hot') { reasons.push({ label: tr ? 'Sıcak hava' : 'Heat', delta: -0.02 }); sum -= 0.02; }
+    pct = clamp(base + sum, 0.22, 1);
+  }
+  const attendance = Math.round(capacity * pct / 100) * 100;
+  const venue = isFinalVenue ? (tr ? 'Tarafsız final stadyumu' : 'Neutral final stadium') : (tr ? `${hostTeam.name} Stadyumu` : `${hostTeam.name} Stadium`);
+  const homeMult = isFinalVenue ? 1 : 1 + (pct - 0.7) * 0.1;
+  return { venue, neutral: isFinalVenue, capacity, attendancePct: pct, attendance, reasons, weather, referee, oppDef, homeMult };
+}
+
+function advanceMinute(
+  st: SimState,
+  myStyle: Style,
+  oppStyle: Style,
+  myForm: string,
+  oppForm: string,
+  myPress: PressLevel,
+  mySetPieces: SetPieceAssignments,
+  oppSetPieces: SetPieceAssignments,
+  myStaff: Partial<Record<CoachRole, StaffCoach>> | undefined,
+  oppStaff: Partial<Record<CoachRole, StaffCoach>> | undefined,
+  iAmHome: boolean,
+  neutral: boolean,
+  knockout: boolean,
+  aggBaseHome = 0,
+  aggBaseAway = 0,
+  myFallbackRating = 65,
+  oppFallbackRating = 65,
+  tempoCmd: MatchTempoCmd = 'normal',
+  lang: LangCode = 'tr',
+  myDef: DefenseHardness = 'Orta',
+  oppDef: DefenseHardness = 'Orta',
+  md?: MatchDayInfo
+): SimState {
+  if (st.done) return st;
+  const nextMin = st.min + 1;
+  const energy = { ...st.energy };
+  const matchYellows = { ...st.matchYellows };
+
+  let myXI = st.myXI;
+  let oppXI = st.oppXI;
+  let oppBench = st.oppBench;
+  let aiSubsUsed = st.aiSubsUsed;
+  const newEvents: MatchEvent[] = [];
+  const L = (trS: string, enS: string) => (lang === 'tr' ? trS : enS);
+  const myDefMod = DEF_HARD_MOD[myDef] || DEF_HARD_MOD['Orta'];
+  const oppDefMod = DEF_HARD_MOD[oppDef] || DEF_HARD_MOD['Orta'];
+  const wxDrain = md?.weather.drain ?? 1;
+  const wxGoal = md?.weather.goalMult ?? 1;
+  const wxPass = md?.weather.passAcc ?? 0;
+  const crowd = md && !neutral ? md.homeMult : 1;
+  const refCard = md?.referee.cardTend ?? 1;
+  const refPen = md?.referee.penTend ?? 1;
+
+  const myPMod = PRESS_MOD[myPress] || PRESS_MOD['Dengeli'];
+  const myFitStars = myStaff?.fitness?.stars || 0;
+  const oppFitStars = oppStaff?.fitness?.stars || 0;
+
+  const tempoAtkMod = tempoCmd === 'all_out_attack' ? 1.18 : tempoCmd === 'time_waste' ? 0.80 : 1.0;
+  const tempoConcMod = tempoCmd === 'all_out_attack' ? 1.16 : tempoCmd === 'time_waste' ? 0.82 : 1.0;
+  const tempoDrainMod = tempoCmd === 'all_out_attack' ? 1.16 : tempoCmd === 'time_waste' ? 0.90 : 1.0;
+
+  myXI.forEach((p) => {
+    energy[p.id] = Math.max(35, (energy[p.id] ?? 100) - playerDrainPerMin(p, myStyle, myPMod.drain * tempoDrainMod * wxDrain * myDefMod.drain, myFitStars));
+  });
+  oppXI.forEach((p) => {
+    energy[p.id] = Math.max(35, (energy[p.id] ?? 100) - playerDrainPerMin(p, oppStyle, 1.0 * wxDrain * oppDefMod.drain, oppFitStars));
+  });
+
+  if ((nextMin === 65 || nextMin === 78) && aiSubsUsed < 3 && oppBench.length > 0) {
+    const tiredOut = [...oppXI]
+      .filter((p) => p.pos !== 'KL')
+      .sort((a, b) => ((energy[a.id] ?? 100) - (matchYellows[a.id] ? 18 : 0)) - ((energy[b.id] ?? 100) - (matchYellows[b.id] ? 18 : 0)))[0];
+    const freshIn =
+      oppBench.find((p) => p.pos === tiredOut?.pos) ||
+      oppBench.find((p) => p.pos2 === tiredOut?.pos) ||
+      oppBench.find((p) => p.pos !== 'KL');
+    if (tiredOut && freshIn) {
+      oppXI = oppXI.map((p) => (p.id === tiredOut.id ? freshIn : p));
+      oppBench = oppBench.filter((p) => p.id !== freshIn.id);
+      energy[freshIn.id] = 100;
+      aiSubsUsed += 1;
+      newEvents.push({
+        minute: nextMin,
+        team: iAmHome ? 'away' : 'home',
+        player: `${freshIn.name} ← ${tiredOut.name}`,
+        pid: freshIn.id,
+        kind: 'sub',
+        commentary: `⇄ ${freshIn.name} ← ${tiredOut.name}`,
+      });
+    }
+  }
+
+  const hXI = iAmHome ? myXI : oppXI;
+  const aXI = iAmHome ? oppXI : myXI;
+  const hForm = iAmHome ? myForm : oppForm;
+  const aForm = iAmHome ? oppForm : myForm;
+  const hf = FORMATIONS[hForm] || FORMATIONS['4-2-3-1'];
+  const af = FORMATIONS[aForm] || FORMATIONS['4-2-3-1'];
+  const hs = STYLES[iAmHome ? myStyle : oppStyle];
+  const as = STYLES[iAmHome ? oppStyle : myStyle];
+  const hSt = iAmHome ? myStyle : oppStyle;
+  const aSt = iAmHome ? oppStyle : myStyle;
+  const hSp = iAmHome ? mySetPieces : oppSetPieces;
+  const aSp = iAmHome ? oppSetPieces : mySetPieces;
+  const hStaff = iAmHome ? myStaff : oppStaff;
+  const aStaff = iAmHome ? oppStaff : myStaff;
+  const hBonus = (hStaff?.assistant?.stars || 0) * 0.25 + (hXI.some((p) => p.pos === 'KL') ? (hStaff?.gk?.stars || 0) * 0.12 : 0);
+  const aBonus = (aStaff?.assistant?.stars || 0) * 0.25 + (aXI.some((p) => p.pos === 'KL') ? (aStaff?.gk?.stars || 0) * 0.12 : 0);
+  const hPressMod = iAmHome ? myPMod : PRESS_MOD['Dengeli'];
+  const aPressMod = !iAmHome ? myPMod : PRESS_MOD['Dengeli'];
+
+  const hPwr = livePower(hXI, energy, hForm, hSp, hBonus, iAmHome ? myFallbackRating : oppFallbackRating);
+  const aPwr = livePower(aXI, energy, aForm, aSp, aBonus, iAmHome ? oppFallbackRating : myFallbackRating);
+
+  const phys = physicalDuelFactor(hXI, aXI, hSt, aSt);
+  const diff = (hPwr - aPwr) / 12;
+  const hTempoA = iAmHome ? tempoAtkMod : tempoConcMod;
+  const aTempoA = iAmHome ? tempoConcMod : tempoAtkMod;
+  const hTempoC = iAmHome ? tempoConcMod : tempoAtkMod;
+  const aTempoC = iAmHome ? tempoAtkMod : tempoConcMod;
+
+  const lh = (neutral ? 1.3 : 1.45) * Math.exp(diff * 0.5) * hf.atk * hs.atk * hPressMod.atk * hTempoA * af.conc * as.conc * aPressMod.conc * aTempoC * phys.hMult * wxGoal * crowd * (iAmHome ? oppDefMod.conc : myDefMod.conc);
+  const la = (neutral ? 1.3 : 1.15) * Math.exp(-diff * 0.5) * af.atk * as.atk * aPressMod.atk * aTempoA * hf.conc * hs.conc * hPressMod.conc * hTempoC * phys.aMult * wxGoal * (2 - crowd) * (iAmHome ? myDefMod.conc : oppDefMod.conc);
+
+  let hg = st.hg;
+  let ag = st.ag;
+  const stats: MatchStats = { ...st.stats };
+  const shotLog: SimState['shotLog'] = { ...st.shotLog };
+  const ensureShot = (pid: string) => {
+    if (!shotLog[pid]) shotLog[pid] = { shots: 0, onTarget: 0, goals: 0, assists: 0, yellows: 0, reds: 0 };
+  };
+
+  const possBias = clamp(50 + (hPwr - aPwr) * 1.1 + (hSt === 'Tiki Taka' ? 5 : 0) - (aSt === 'Tiki Taka' ? 5 : 0), 32, 68);
+  stats.possHome = Math.round(stats.possHome * 0.96 + possBias * 0.04);
+
+  stats.passesHome += rnd(4, 8) + (hSt === 'Tiki Taka' ? 3 : 0);
+  stats.passesAway += rnd(4, 8) + (aSt === 'Tiki Taka' ? 3 : 0);
+  const targetAccH = clamp(76 + (hPwr - 65) * 0.45 + (hSt === 'Tiki Taka' ? 7 : hSt === 'Uzun Top' ? -5 : 0) + wxPass, 62, 93);
+  const targetAccA = clamp(76 + (aPwr - 65) * 0.45 + (aSt === 'Tiki Taka' ? 7 : aSt === 'Uzun Top' ? -5 : 0) + wxPass, 62, 93);
+  stats.passAccHome = Math.round(stats.passAccHome * 0.9 + targetAccH * 0.1);
+  stats.passAccAway = Math.round(stats.passAccAway * 0.9 + targetAccA * 0.1);
+
+  let attackBarHome = st.attackBarHome;
+  let activeAttackSide: 'home' | 'away' | null = null;
+
+  if (Math.random() < 0.065) {
+    if (Math.random() < 0.52) stats.cornersHome += 1;
+    else stats.cornersAway += 1;
+  }
+
+  const pushNote = (text: string, isH: boolean) =>
+    newEvents.push({ minute: nextMin, team: isH ? 'home' : 'away', player: '', pid: '', kind: 'note', commentary: text });
+  const varReasons = lang === 'tr' ? ['ofsayt', 'hücumda faul', 'elle oynama'] : ['offside', 'foul in the build-up', 'handball'];
+  const varGoing = (isH: boolean) =>
+    pushNote(L('🖥️ Hakem VAR monitörüne çağrıldı… inceleme sürüyor!', '🖥️ The referee is called to the VAR monitor… review under way!'), isH);
+
+  type GoalPick = { scorer: Player; goalKind: GoalKind; a: Player | null; own?: boolean };
+  const pickGoal = (isH: boolean): GoalPick | null => {
+    const xi = isH ? hXI : aXI;
+    if (!xi.length) return null;
+    if (Math.random() < 0.035) {
+      const og = pickOwnGoalPlayer(isH ? aXI : hXI);
+      if (og) return { scorer: og, goalKind: 'normal' as GoalKind, a: null, own: true };
+    }
+    const sp = isH ? hSp : aSp;
+    const sty = isH ? hSt : aSt;
+    const { scorer, goalKind } = pickScorerWithOrderedSetPiece(xi, aerialEdge(xi, isH ? aXI : hXI, sty), sty, sp);
+    const a = pickAssisterWithOrderedCorner(xi, scorer.id, goalKind, sp);
+    return { scorer, goalKind, a };
+  };
+  const applyGoal = (isH: boolean, pk: GoalPick | null) => {
+    if (isH) { hg += 1; stats.shotsHome += 1; stats.onTargetHome += 1; attackBarHome = clamp(attackBarHome + 16, 12, 88); activeAttackSide = 'home'; }
+    else { ag += 1; stats.shotsAway += 1; stats.onTargetAway += 1; attackBarHome = clamp(attackBarHome - 16, 12, 88); activeAttackSide = 'away'; }
+    if (!pk) return;
+    if (pk.own) {
+      newEvents.push(ownGoalEvent(nextMin, isH ? 'home' : 'away', pk.scorer, L(`🔴 Kendi kalesine! ${pk.scorer.name} topu ağlara gönderdi (K.K).`, `🔴 Own goal! ${pk.scorer.name} puts it into his own net (O.G.).`)));
+      return;
+    }
+    ensureShot(pk.scorer.id);
+    shotLog[pk.scorer.id].shots += 1;
+    shotLog[pk.scorer.id].onTarget += 1;
+    shotLog[pk.scorer.id].goals += 1;
+    if (pk.a) { ensureShot(pk.a.id); shotLog[pk.a.id].assists += 1; }
+    newEvents.push(formatGoalEvent(nextMin, isH ? 'home' : 'away', '', pk.scorer, pk.goalKind, pk.a));
+  };
+  const naturalGoal = (isH: boolean) => {
+    const pk = pickGoal(isH);
+    if (Math.random() < 0.15) {
+      varGoing(isH);
+      if (Math.random() < 0.6) {
+        if (isH) { stats.shotsHome += 1; stats.onTargetHome += 1; } else { stats.shotsAway += 1; stats.onTargetAway += 1; }
+        const reason = varReasons[Math.floor(Math.random() * varReasons.length)];
+        pushNote(L(`❌ VAR kararı: ${pk && !pk.own ? pk.scorer.name + ' golü' : 'Gol'} iptal! (${reason})`, `❌ VAR decision: ${pk && !pk.own ? pk.scorer.name + "'s goal" : 'The goal'} is disallowed! (${reason})`), isH);
+        return;
+      }
+      applyGoal(isH, pk);
+      pushNote(L('✅ VAR incelemesi bitti: gol geçerli!', '✅ VAR check complete: the goal stands!'), isH);
+      return;
+    }
+    applyGoal(isH, pk);
+  };
+
+  const takePenalty = (isH: boolean, taker: Player) => {
+    const pSuccess = clamp(0.76 + (taker.rating - 70) * 0.004, 0.6, 0.9);
+    ensureShot(taker.id);
+    if (Math.random() < pSuccess) {
+      applyGoal(isH, { scorer: taker, goalKind: 'penalty', a: null });
+    } else {
+      shotLog[taker.id].shots += 1;
+      if (isH) stats.shotsHome += 1; else stats.shotsAway += 1;
+      const saved = Math.random() < 0.6;
+      if (saved) { shotLog[taker.id].onTarget += 1; if (isH) stats.onTargetHome += 1; else stats.onTargetAway += 1; }
+      pushNote(saved ? L(`🧤 Penaltı kurtarıldı! ${taker.name} gole çeviremedi.`, `🧤 Penalty saved! ${taker.name} fails to score.`) : L(`❌ ${taker.name} penaltıyı dışarı attı!`, `❌ ${taker.name} blazes the penalty wide!`), isH);
+    }
+  };
+
+  if (Math.random() < clamp(lh / 90, 0.001, 0.14)) naturalGoal(true);
+  if (Math.random() < clamp(la / 90, 0.001, 0.14)) naturalGoal(false);
+
+  // Penaltı olayı (hakem eğilimi + savunma sertliği) ve VAR
+  {
+    const pPen = clamp(0.0045 * refPen * ((myDefMod.pen + oppDefMod.pen) / 2), 0, 0.02);
+    if (Math.random() < pPen) {
+      const foulByMe = Math.random() < myDefMod.pen / (myDefMod.pen + oppDefMod.pen);
+      const awardedIsH = foulByMe ? !iAmHome : iAmHome;
+      const awardedXI = awardedIsH ? hXI : aXI;
+      const awardedSp = awardedIsH ? hSp : aSp;
+      const takers = resolveOnPitchOrder(awardedSp.penalty || [], awardedXI, awardedXI);
+      const taker = takers[0] || awardedXI.filter((x) => x.pos !== 'KL').sort((x, y) => y.rating - x.rating)[0];
+      const given = Math.random() < 0.65;
+      const varCheck = Math.random() < 0.15;
+      if (taker) {
+        if (given) {
+          pushNote(L('🟦 Hakem penaltı noktasını gösterdi!', '🟦 The referee points to the spot!'), awardedIsH);
+          if (varCheck) {
+            varGoing(awardedIsH);
+            if (Math.random() < 0.5) {
+              pushNote(L('❌ VAR: temas yok, penaltı iptal! Oyun devam ediyor.', '❌ VAR: no contact, the penalty is overturned! Play on.'), awardedIsH);
+            } else {
+              pushNote(L('✅ VAR: penaltı kararı doğrulandı.', '✅ VAR: the penalty decision stands.'), awardedIsH);
+              takePenalty(awardedIsH, taker);
+            }
+          } else {
+            takePenalty(awardedIsH, taker);
+          }
+          if (Math.random() < 0.35) {
+            const defXI = awardedIsH ? aXI : hXI;
+            const dp = pickCardTarget(defXI.filter((x) => (matchYellows[x.id] || 0) < 1));
+            if (dp) {
+              ensureShot(dp.id);
+              shotLog[dp.id].yellows += 1;
+              matchYellows[dp.id] = (matchYellows[dp.id] || 0) + 1;
+              newEvents.push({ minute: nextMin, team: awardedIsH ? 'away' : 'home', player: dp.name, pid: dp.id, kind: 'yellow', commentary: `🟨 ${dp.name}` });
+            }
+          }
+        } else if (varCheck) {
+          pushNote(L('🙅 Hakem devam dedi… ama VAR hakemi uyardı!', '🙅 The referee waves play on… but VAR calls him over!'), awardedIsH);
+          varGoing(awardedIsH);
+          pushNote(L('✅ VAR: penaltı! Hakem noktayı gösteriyor.', '✅ VAR: penalty! The referee points to the spot.'), awardedIsH);
+          takePenalty(awardedIsH, taker);
+        }
+      }
+    }
+  }
+
+  const cardMul = clamp(refCard * (myDefMod.card + oppDefMod.card) / 2, 0.4, 2.6);
+  const redT = 0.0018 * cardMul;
+  const yelT = redT + 0.0262 * cardMul;
+  const cardSideIsH = () => (Math.random() < myDefMod.card / (myDefMod.card + oppDefMod.card) ? iAmHome : !iAmHome);
+  const cardRoll = Math.random();
+  if (cardRoll < redT) {
+    const isH = cardSideIsH();
+    const xi = isH ? hXI : aXI;
+    const p = xi.length > 7 ? pickCardTarget(xi) : null;
+    if (p) {
+      ensureShot(p.id);
+      shotLog[p.id].reds += 1;
+      if ((isH && iAmHome) || (!isH && !iAmHome)) myXI = myXI.filter((x) => x.id !== p.id);
+      else oppXI = oppXI.filter((x) => x.id !== p.id);
+      newEvents.push({ minute: nextMin, team: isH ? 'home' : 'away', player: p.name, pid: p.id, kind: 'red', detail: 'direct', commentary: `🟥 ${p.name}` });
+    }
+  } else if (cardRoll < yelT) {
+    const isH = cardSideIsH();
+    const xi = isH ? hXI : aXI;
+    const p = pickCardTarget(xi);
+    if (p) {
+      ensureShot(p.id);
+      const prevY = matchYellows[p.id] || 0;
+      if (prevY >= 1 && xi.length > 7) {
+        shotLog[p.id].reds += 1;
+        if ((isH && iAmHome) || (!isH && !iAmHome)) myXI = myXI.filter((x) => x.id !== p.id);
+        else oppXI = oppXI.filter((x) => x.id !== p.id);
+        newEvents.push({ minute: nextMin, team: isH ? 'home' : 'away', player: p.name, pid: p.id, kind: 'red', detail: 'second_yellow', commentary: `🟨🟥 ${p.name}` });
+      } else {
+        shotLog[p.id].yellows += 1;
+        matchYellows[p.id] = prevY + 1;
+        newEvents.push({ minute: nextMin, team: isH ? 'home' : 'away', player: p.name, pid: p.id, kind: 'yellow', commentary: `🟨 ${p.name}` });
+      }
+    }
+  } else if (Math.random() < 0.052) {
+    const isH = Math.random() < 0.5;
+    const xi = isH ? hXI : aXI;
+    if (xi.length) {
+      const { scorer } = pickScorerWithOrderedSetPiece(xi, 0, undefined, isH ? hSp : aSp);
+      ensureShot(scorer.id);
+      shotLog[scorer.id].shots += 1;
+      const hit = Math.random() < 0.44;
+      if (hit) shotLog[scorer.id].onTarget += 1;
+      const isBig = Math.random() < 0.34;
+      if (isH) {
+        stats.shotsHome += 1;
+        if (hit) stats.onTargetHome += 1;
+        if (isBig) stats.bigChanceHome += 1;
+        attackBarHome = clamp(attackBarHome + 9, 12, 88);
+        activeAttackSide = 'home';
+      } else {
+        stats.shotsAway += 1;
+        if (hit) stats.onTargetAway += 1;
+        if (isBig) stats.bigChanceAway += 1;
+        attackBarHome = clamp(attackBarHome - 9, 12, 88);
+        activeAttackSide = 'away';
+      }
+      newEvents.push({ minute: nextMin, team: isH ? 'home' : 'away', player: scorer.name, pid: scorer.id, kind: 'miss', commentary: buildMissCommentary('', scorer.name, isBig) });
+      if (isBig && Math.random() < 0.15) {
+        varGoing(isH);
+        if (Math.random() < 0.5) {
+          pushNote(L('✅ VAR: top çizgiyi geçmiş! Hakem golü veriyor!', '✅ VAR: the ball crossed the line! The referee awards the goal!'), isH);
+          applyGoal(isH, { scorer, goalKind: 'normal', a: null });
+        } else {
+          pushNote(L('🚫 VAR: gol yok, karar değişmedi.', '🚫 VAR: no goal, the decision stands.'), isH);
+        }
+      }
+    }
+  } else if (Math.random() < 0.14) {
+    const isH = Math.random() < (possBias / 100);
+    const xi = isH ? hXI : aXI;
+    if (xi.length) {
+      const actor = pick(xi.filter((x) => x.pos !== 'KL').length ? xi.filter((x) => x.pos !== 'KL') : xi);
+      const stSide = isH ? hSt : aSt;
+      if (isH) { attackBarHome = clamp(attackBarHome + 6, 12, 88); activeAttackSide = 'home'; }
+      else { attackBarHome = clamp(attackBarHome - 6, 12, 88); activeAttackSide = 'away'; }
+      newEvents.push({ minute: nextMin, team: isH ? 'home' : 'away', player: actor.name, pid: actor.id, kind: 'attack', commentary: buildAttackCommentary('', actor.name, stSide) });
+    }
+  } else {
+    const drift = (possBias - 50) * 0.14;
+    attackBarHome = clamp(Math.round(attackBarHome + drift + (Math.random() * 6 - 3)), 15, 85);
+  }
+
+  const done = nextMin >= 90;
+  const pens = done && knockout && (hg + aggBaseHome) === (ag + aggBaseAway)
+    ? simulatePenalties(
+        resolveOnPitchOrder(hSp.penalty || [], hXI, hXI),
+        resolveOnPitchOrder(aSp.penalty || [], aXI, aXI)
+      )
+    : {};
+
+  return {
+    ...st,
+    min: nextMin, hg, ag, myXI, oppXI, oppBench, aiSubsUsed, energy, matchYellows,
+    events: newEvents.length ? [...st.events, ...newEvents] : st.events,
+    ...pens, done, stats, shotLog, attackBarHome, activeAttackSide,
+  };
+}
+
+function recordProfileMatch(p: ManagerProfile, myG: number, opG: number, repDelta: number): ManagerProfile {
+  return {
+    ...p,
+    rep: clamp(p.rep + repDelta, 10, 100),
+    played: p.played + 1,
+    w: p.w + (myG > opG ? 1 : 0),
+    d: p.d + (myG === opG ? 1 : 0),
+    l: p.l + (myG < opG ? 1 : 0),
+    gf: p.gf + myG,
+    ga: p.ga + opG,
+  };
+}
+
+// ---------- ARAYÜZ PARÇALARI ----------
+const ARCHETYPE_TONE_COLOR: Record<'gold' | 'green' | 'orange' | 'blue', string> = {
+  gold: '#FACC15', green: '#22C55E', orange: '#F59E0B', blue: '#38BDF8',
+};
+
+function ArchetypeBadge({ player, lang = 'tr' }: { player: Player; lang?: LangCode }) {
+  const arch = getPlayerArchetype(player, lang);
+  const color = ARCHETYPE_TONE_COLOR[arch.tone];
+  return (
+    <View style={{ alignSelf: 'flex-start', marginTop: 6, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999, backgroundColor: C.chipBg, borderWidth: 1, borderColor: color }}>
+      <Text style={{ color, fontSize: 11, fontWeight: '800', letterSpacing: 0.3 }}>{arch.label}</Text>
+    </View>
+  );
+}
+
+function Btn({ label, onPress, ghost, disabled, color }: { label: string; onPress: () => void; ghost?: boolean; disabled?: boolean; color?: string }) {
+  return (
+    <Pressable
+      onPress={disabled ? undefined : onPress}
+      style={[s.btn, ghost && s.btnGhost, color && !ghost ? { backgroundColor: color } : null, disabled && { opacity: 0.4 }]}
+    >
+      <Text style={[s.btnText, ghost && { color: C.text }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} style={[s.chip, on && s.chipOn]}>
+      <Text style={[s.chipText, on && s.chipTextOn]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+const surname = (n: string) => n.split(' ').slice(1).join(' ') || n;
+
+function Pitch({ team, lang = 'tr' }: { team: Team; lang?: LangCode }) {
+  const f = FORMATIONS[team.formation] || FORMATIONS['4-2-3-1'];
+  const xi = lineup(team);
+  const assigned = assignSlots(xi, team.formation);
+  const activeCap = activeCaptainFor(team, xi);
+
+  let cursor = 0;
+  const visualRows = f.rows.map((row) => row.map(() => assigned[cursor++]));
+
+  const badgeBg = (fit: SlotFit['fit']) => {
+    if (fit === 'main') return C.accent;
+    if (fit === 'sec') return C.sec;
+    if (fit === 'out') return C.red;
+    return C.line;
+  };
+
+  return (
+    <View style={s.pitch}>
+      {visualRows.map((row, rIdx) => (
+        <View key={rIdx} style={s.pitchRow}>
+          {row.map((cell, cIdx) => {
+            const p = cell?.player;
+            const slotPos = cell?.slotPos || 'MO';
+            const fit = cell?.fit || 'empty';
+            const score = p ? Math.round(Math.max(20, eff(p) - fitPenalty(p, slotPos))) : '--';
+            const isCap = !!p && !!activeCap && p.id === activeCap.id;
+            return (
+              <View key={`${rIdx}-${cIdx}`} style={s.dot}>
+                <Text style={[s.dotRating, { backgroundColor: badgeBg(fit), color: fit === 'empty' ? C.dim : '#0B1120' }]}>
+                  {score}{isCap ? ' ©' : ''}
+                </Text>
+                <Text style={s.dotPos}>{tPos(lang, slotPos)}</Text>
+                <Text style={s.dotName} numberOfLines={1}>{p ? surname(p.name) : '-'}</Text>
+              </View>
+            );
+          })}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+// ---------- CANLI MAÇ EKRANI ----------
+function Live({ session, lang = 'tr', onComplete }: { session: LiveSession; lang?: LangCode; onComplete: (res: LiveResult) => void }) {
+  const { myTeam, oppTeam, iAmHome, neutral, knockout, aggBaseHome = 0, aggBaseAway = 0, subtitle, badgeColor } = session;
+  const homeName = iAmHome ? myTeam.name : oppTeam.name;
+  const awayName = iAmHome ? oppTeam.name : myTeam.name;
+
+  const [myStyle, setMyStyle] = useState<Style>(myTeam.style);
+  const [myForm, setMyForm] = useState<string>(myTeam.formation);
+  const [myPress, setMyPress] = useState<PressLevel>('Dengeli');
+  const [myDef, setMyDef] = useState<DefenseHardness>(myTeam.defHard || 'Orta');
+  const md = session.matchDay;
+  const [showTactics, setShowTactics] = useState<boolean>(false);
+  const [paused, setPaused] = useState(false);
+  const [showSubs, setShowSubs] = useState(false);
+  const [outId, setOutId] = useState<string | null>(null);
+
+  const [sim, setSim] = useState<SimState>(() => {
+    const myXI = lineup(myTeam);
+    const myXiSet = new Set(myXI.map((p) => p.id));
+    const myBench = myTeam.players.filter((p) => isAvailable(p) && !myXiSet.has(p.id)).sort((a, b) => eff(b) - eff(a));
+    const oppXI = lineup(oppTeam);
+    const oppXiSet = new Set(oppXI.map((p) => p.id));
+    const oppBench = oppTeam.players.filter((p) => isAvailable(p) && !oppXiSet.has(p.id)).sort((a, b) => eff(b) - eff(a));
+    const energy: Record<string, number> = {};
+    [...myXI, ...myBench, ...oppXI, ...oppBench].forEach((p) => { energy[p.id] = 100; });
+    return {
+      min: 0, hg: 0, ag: 0, myXI, myBench, oppXI, oppBench, energy,
+      matchYellows: {}, events: [], subsUsed: 0, aiSubsUsed: 0,
+      playedIds: myXI.map((p) => p.id), done: false,
+      stats: {
+        possHome: 50, shotsHome: 0, shotsAway: 0, onTargetHome: 0, onTargetAway: 0,
+        cornersHome: 0, cornersAway: 0, passesHome: 0, passesAway: 0,
+        passAccHome: 78, passAccAway: 78, bigChanceHome: 0, bigChanceAway: 0,
+      },
+      shotLog: {}, attackBarHome: 50, activeAttackSide: null,
+    };
+  });
+
+  const stepOneMinute = (prev: SimState): SimState => {
+    const next = advanceMinute(
+      prev, myStyle, oppTeam.style, myForm, oppTeam.formation, myPress,
+      myTeam.setPieces, oppTeam.setPieces, myTeam.staff, oppTeam.staff,
+      iAmHome, neutral, knockout, aggBaseHome, aggBaseAway, myTeam.rating, oppTeam.rating, 'normal',
+      lang, myDef, md?.oppDef || 'Orta', md
+    );
+
+    const enrichedEvents = next.events.map((ev, idx) => {
+      if (idx < prev.events.length) return ev;
+      const sideTeamName = ev.team === 'home' ? homeName : awayName;
+      if (ev.kind === 'goal') {
+        const assistPl = ev.assistId ? [...next.myXI, ...next.oppXI].find((p) => p.id === ev.assistId) || null : null;
+        const scorerPl = [...next.myXI, ...next.oppXI].find((p) => p.id === ev.pid) || ({
+          id: ev.pid, name: ev.player, pos: 'ST' as Pos, rating: 75, age: 24, height: 182, weight: 76, foot: 'Sağ' as Foot,
+          form: 7, morale: 80, inj: 0, val: 10, goals: 0, assists: 0, apps: 0, euGoals: 0, euAssists: 0, euApps: 0,
+          cupGoals: 0, cupAssists: 0, cupApps: 0, cGoals: 0, cAssists: 0, cApps: 0, wage: 0.1, contract: 2, yellows: 0, reds: 0, susp: 0,
+        } as Player);
+        return { ...ev, commentary: buildGoalCommentary(sideTeamName, scorerPl, (ev.detail as GoalKind) || 'normal', assistPl) };
+      }
+      if (ev.kind === 'attack') {
+        const stSide = ev.team === (iAmHome ? 'home' : 'away') ? myStyle : oppTeam.style;
+        return { ...ev, commentary: buildAttackCommentary(sideTeamName, ev.player, stSide) };
+      }
+      if (ev.kind === 'miss') {
+        const isBig = (ev.team === 'home' ? next.stats.bigChanceHome : next.stats.bigChanceAway) >
+          (ev.team === 'home' ? prev.stats.bigChanceHome : prev.stats.bigChanceAway);
+        return { ...ev, commentary: buildMissCommentary(sideTeamName, ev.player, isBig) };
+      }
+      return ev;
+    });
+    return { ...next, events: enrichedEvents };
+  };
+
+  useEffect(() => {
+    if (sim.done || paused || showSubs || showTactics) return;
+    const id = setTimeout(() => { setSim((prev) => stepOneMinute(prev)); }, 220);
+    return () => clearTimeout(id);
+  }, [sim.min, sim.done, paused, showSubs, showTactics, myStyle, myForm, myPress, myDef]);
+
+  const skipToEnd = () => {
+    setShowSubs(false); setShowTactics(false); setPaused(false);
+    setSim((prev) => {
+      let cur = prev;
+      while (!cur.done) cur = stepOneMinute(cur);
+      return cur;
     });
   };
 
-  const switchOfferMode = (mode: 'buy' | 'loan') => {
-    if (!offerModal) return;
-    const nextFee = mode === 'loan'
-      ? +(Math.max(0.2, Math.round(offerModal.player.val * 0.2 * 10) / 10)).toFixed(1)
-      : Math.max(0.5, Math.round(offerModal.player.val * 10) / 10);
-    setOfferFeedback('');
-    setOfferAmount(nextFee);
-    setOfferModal({ ...offerModal, mode, step: 'club_offer', agreedFee: nextFee });
+  const makeSub = (inPlayer: Player) => {
+    if (!outId || sim.subsUsed >= 5 || sim.done) return;
+    const outPlayer = sim.myXI.find((p) => p.id === outId);
+    if (!outPlayer) return;
+    setSim((prev) => ({
+      ...prev,
+      myXI: prev.myXI.map((p) => (p.id === outPlayer.id ? inPlayer : p)),
+      myBench: prev.myBench.filter((p) => p.id !== inPlayer.id),
+      energy: { ...prev.energy, [inPlayer.id]: 100 },
+      subsUsed: prev.subsUsed + 1,
+      playedIds: prev.playedIds.includes(inPlayer.id) ? prev.playedIds : [...prev.playedIds, inPlayer.id],
+      events: [
+        ...prev.events,
+        {
+          minute: prev.min, team: iAmHome ? 'home' : 'away',
+          player: `${inPlayer.name} ← ${outPlayer.name}`, pid: inPlayer.id, kind: 'sub',
+          commentary: `⇄ (${myTeam.name}): ${inPlayer.name} ← ${outPlayer.name}`,
+        },
+      ],
+    }));
+    setOutId(null);
   };
 
-  const submitFutureOffer = () => {
-    if (!offerModal || !tw.open) return;
-    if (offerModal.step === 'club_offer') {
-      if (me.budget < offerAmount) {
-        setOfferFeedback('!');
+  const computeRatings = (): { list: PlayerMatchRating[]; motm: PlayerMatchRating | null } => {
+    const myG = iAmHome ? sim.hg : sim.ag;
+    const opG = iAmHome ? sim.ag : sim.hg;
+    const won = myG > opG;
+    const lost = myG < opG;
+
+    const list: PlayerMatchRating[] = [...sim.myXI, ...sim.oppXI]
+      .map((p) => {
+        const isMine = sim.myXI.some((x) => x.id === p.id);
+        const lg = sim.shotLog[p.id] || { shots: 0, onTarget: 0, goals: 0, assists: 0, yellows: 0, reds: 0 };
+        const sideMod = isMine ? (won ? 0.5 : lost ? -0.35 : 0) : (lost ? 0.5 : won ? -0.35 : 0);
+        const rating = +clamp(
+          6.4 + sideMod + lg.goals * 1.15 + lg.assists * 0.75 + lg.onTarget * 0.16 - lg.yellows * 0.25 - lg.reds * 1.15 + (Math.random() * 0.4 - 0.2),
+          4.5, 9.9
+        ).toFixed(1);
+        return { pid: p.id, name: p.name, pos: p.pos, isMine, rating, goals: lg.goals, assists: lg.assists, yellows: lg.yellows, reds: lg.reds };
+      })
+      .sort((a, b) => b.rating - a.rating);
+    return { list, motm: list[0] || null };
+  };
+
+  const label = (e: MatchEvent) => {
+    if (e.commentary) return e.commentary;
+    const side = e.team === 'home' ? homeName : awayName;
+    if (e.kind === 'goal') return `GOL! ${e.player} (${side})${e.assist ? ` • ${e.assist}` : ''}`;
+    if (e.kind === 'red') return `🟥 ${e.player} (${side})`;
+    if (e.kind === 'yellow') return `🟨 ${e.player} (${side})`;
+    if (e.kind === 'sub') return `⇄ ${e.player} (${side})`;
+    return `${side}: ${e.player}`;
+  };
+
+  const accent = badgeColor || C.accent;
+  const { list: ratingsList, motm } = computeRatings();
+  const homeAttackPct = clamp(sim.attackBarHome, 12, 88);
+  const awayAttackPct = 100 - homeAttackPct;
+  const attackingTeamLabel =
+    sim.activeAttackSide === 'home' ? `${homeName}` : sim.activeAttackSide === 'away' ? `${awayName}` : '⇄';
+
+  return (
+    <SafeAreaView style={s.root}>
+      <View style={[s.card, { marginTop: 12, alignItems: 'center' }]}>
+        <Text style={[s.dim, { color: accent, fontWeight: '700', marginBottom: 2 }]}>{subtitle}</Text>
+        {md && (
+          <Text style={[s.dim, { fontSize: 11, marginBottom: 2 }]} numberOfLines={2}>
+            {md.weather.icon} {md.weather.temp}° • 👥 {md.attendance.toLocaleString()} (%{Math.round(md.attendancePct * 100)}) • 🧑‍⚖️ {md.referee.name} ({md.referee.avgYellow}🟨 • {md.referee.avgPen}🥅)
+          </Text>
+        )}
+        <Text style={s.dim}>
+          {sim.done ? 'FT' : paused || showSubs || showTactics ? `${sim.min}' (${trText(lang, 'livePause')})` : `${sim.min}'`}
+        </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 6, width: '100%' }}>
+          <View style={{ flexShrink: 0 }}><TeamShield teamName={homeName} size={44} /></View>
+          <Text style={[s.title, { flex: 1, fontSize: 15, textAlign: 'center' }]} numberOfLines={2}>{homeName} - {awayName}</Text>
+          <View style={{ flexShrink: 0 }}><TeamShield teamName={awayName} size={44} /></View>
+        </View>
+        <Text style={{ color: accent, fontSize: 40, fontWeight: '800', marginTop: 2 }}>{sim.hg} - {sim.ag}</Text>
+        {session.match.leg === 2 && (
+          <Text style={[s.dim, { color: C.text, fontWeight: '700', marginTop: 2 }]}>
+            Agg: {sim.hg + aggBaseHome} - {sim.ag + aggBaseAway}
+          </Text>
+        )}
+        {sim.done && sim.penH !== undefined && sim.penA !== undefined && (
+          <Text style={[s.text, { color: C.accent, fontWeight: '700', marginTop: 2 }]}>
+            Pen: {sim.penH} - {sim.penA}
+          </Text>
+        )}
+
+        <View style={{ width: '100%', marginTop: 10 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 }}>
+            <Text style={[s.dim, { fontSize: 11, fontWeight: '800', color: sim.activeAttackSide === 'home' ? C.good : C.dim }]}>
+              {homeName} %{homeAttackPct}
+            </Text>
+            <Text style={{ fontSize: 11, fontWeight: '800', color: sim.activeAttackSide ? C.accent : C.text }}>
+              {attackingTeamLabel}
+            </Text>
+            <Text style={[s.dim, { fontSize: 11, fontWeight: '800', color: sim.activeAttackSide === 'away' ? C.good : C.dim }]}>
+              %{awayAttackPct} {awayName}
+            </Text>
+          </View>
+          <View style={{ height: 10, backgroundColor: C.bg, borderRadius: 6, overflow: 'hidden', flexDirection: 'row', borderWidth: 1, borderColor: C.line }}>
+            <View style={{ width: `${homeAttackPct}%`, backgroundColor: sim.activeAttackSide === 'home' ? C.good : C.accent, height: '100%' }} />
+            <View style={{ width: `${awayAttackPct}%`, backgroundColor: sim.activeAttackSide === 'away' ? C.good : C.sec, height: '100%' }} />
+          </View>
+        </View>
+      </View>
+
+      {!sim.done && (
+        <View style={{ paddingHorizontal: 16, marginTop: 10 }}>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Pressable
+              onPress={() => { setShowSubs(false); setShowTactics(false); setPaused((p) => !p); }}
+              style={[s.miniGhost, { flex: 1, alignItems: 'center', paddingVertical: 9 }]}
+            >
+              <Text style={s.text}>{paused ? trText(lang, 'liveResume') : trText(lang, 'livePause')}</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => { setOutId(null); setShowTactics(false); setShowSubs((v) => !v); }}
+              style={[s.mini, { flex: 1, alignItems: 'center', paddingVertical: 9, backgroundColor: showSubs ? C.good : C.accent }]}
+            >
+              <Text style={s.miniText}>{trText(lang, 'liveSubs')} ({sim.subsUsed}/5)</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => { setShowSubs(false); setShowTactics((v) => !v); }}
+              style={[s.mini, { flex: 1, alignItems: 'center', paddingVertical: 9, backgroundColor: showTactics ? C.good : C.sec }]}
+            >
+              <Text style={s.miniText}>{trText(lang, 'liveTactics')}</Text>
+            </Pressable>
+          </View>
+
+          {showTactics && (
+            <View style={[s.card, { marginHorizontal: 0, marginTop: 10, backgroundColor: C.card }]}>
+              <Text style={[s.title, { fontSize: 14, color: C.accent, marginBottom: 6 }]}>{trText(lang, 'secForm')}</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }}>
+                <View style={s.chipWrap}>
+                  {FORMATION_NAMES.map((f) => (
+                    <Chip key={f} label={f} on={myForm === f} onPress={() => setMyForm(f)} />
+                  ))}
+                </View>
+              </ScrollView>
+
+              <Text style={[s.title, { fontSize: 14, color: C.sec, marginBottom: 6 }]}>{trText(lang, 'pressLabel')}</Text>
+              <View style={[s.chipWrap, { marginBottom: 10 }]}>
+                {(['Düşük', 'Dengeli', 'Yüksek'] as PressLevel[]).map((pr) => (
+                  <Chip key={pr} label={tPress(lang, pr)} on={myPress === pr} onPress={() => setMyPress(pr)} />
+                ))}
+              </View>
+
+              <Text style={[s.title, { fontSize: 14, color: C.warn, marginBottom: 6 }]}>{lang === 'tr' ? 'Savunma Sertliği' : 'Defensive Hardness'}</Text>
+              <View style={[s.chipWrap, { marginBottom: 4 }]}>
+                {DEFENSE_LEVELS.map((d) => (
+                  <Chip key={d} label={tDefHard(lang, d)} on={myDef === d} onPress={() => setMyDef(d)} />
+                ))}
+              </View>
+              <Text style={[s.dim, { fontSize: 11, marginBottom: 10 }]}>{tDefHardDesc(lang, myDef)}</Text>
+
+              <Text style={[s.title, { fontSize: 14, color: C.good, marginBottom: 6 }]}>{trText(lang, 'secTactics')}</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                <View style={s.chipWrap}>
+                  {STYLE_NAMES.map((st) => (
+                    <Chip key={st} label={tStyle(lang, st)} on={myStyle === st} onPress={() => setMyStyle(st)} />
+                  ))}
+                </View>
+              </ScrollView>
+            </View>
+          )}
+        </View>
+      )}
+
+      {showSubs && !sim.done ? (
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16 }}>
+          <Text style={[s.title, { fontSize: 15, marginBottom: 6 }]}>XI ({sim.myXI.length})</Text>
+          {sim.myXI.map((p) => {
+            const en = Math.round(sim.energy[p.id] ?? 100);
+            const selected = outId === p.id;
+            return (
+              <Pressable
+                key={p.id}
+                onPress={() => sim.subsUsed < 5 && setOutId(selected ? null : p.id)}
+                style={[s.row, selected && { backgroundColor: C.card, borderWidth: 1, borderColor: C.accent }]}
+              >
+                <Text style={[s.cellN, s.dim, { width: 52, fontSize: 12 }]}>{tPos(lang, p.pos)}</Text>
+                <Text style={[s.cellName, s.text]} numberOfLines={1}>{p.name}</Text>
+                <Text style={[s.dim, { width: 46, textAlign: 'right', color: en < 60 ? C.warn : C.dim }]}>%{en}</Text>
+                <Text style={[s.cell, s.text, { fontWeight: '700' }]}>{Math.round(liveEff(p, en))}</Text>
+              </Pressable>
+            );
+          })}
+
+          <Text style={[s.title, { fontSize: 15, marginTop: 14, marginBottom: 6 }]}>{trText(lang, 'liveBench')}</Text>
+          {sim.myBench.map((p) => (
+            <Pressable
+              key={p.id}
+              onPress={() => outId && makeSub(p)}
+              style={[s.row, outId ? { backgroundColor: C.card, marginBottom: 4 } : null, !outId && { opacity: 0.6 }]}
+            >
+              <Text style={[s.cellN, { color: C.good, width: 52, fontSize: 12 }]}>{tPos(lang, p.pos)}</Text>
+              <Text style={[s.cellName, s.text]} numberOfLines={1}>{p.name}</Text>
+              <Text style={[s.dim, { width: 46, textAlign: 'right', color: C.good }]}>%100</Text>
+              <Text style={[s.cell, s.text, { fontWeight: '700' }]}>{Math.round(eff(p))}</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+      ) : (
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16 }}>
+          <View style={[s.card, { marginHorizontal: 0, marginBottom: 12, backgroundColor: C.card }]}>
+            <View style={s.row}>
+              <Text style={[s.dim, { flex: 1 }]}>{trText(lang, 'livePoss')}</Text>
+              <Text style={[s.text, { fontWeight: '700', fontSize: 13 }]}>%{sim.stats.possHome} - %{100 - sim.stats.possHome}</Text>
+            </View>
+            <View style={s.row}>
+              <Text style={[s.dim, { flex: 1 }]}>{trText(lang, 'liveShots')}</Text>
+              <Text style={[s.text, { fontWeight: '700', fontSize: 13 }]}>
+                {sim.stats.shotsHome} ({sim.stats.onTargetHome}) - {sim.stats.shotsAway} ({sim.stats.onTargetAway})
+              </Text>
+            </View>
+            <View style={s.row}>
+              <Text style={[s.dim, { flex: 1 }]}>{trText(lang, 'livePasses')}</Text>
+              <Text style={[s.text, { fontWeight: '700', fontSize: 13 }]}>{sim.stats.passesHome} - {sim.stats.passesAway}</Text>
+            </View>
+            <View style={s.row}>
+              <Text style={[s.dim, { flex: 1 }]}>{trText(lang, 'livePassAcc')}</Text>
+              <Text style={[s.text, { fontWeight: '700', fontSize: 13 }]}>%{sim.stats.passAccHome} - %{sim.stats.passAccAway}</Text>
+            </View>
+            <View style={s.row}>
+              <Text style={[s.dim, { flex: 1 }]}>{trText(lang, 'liveBigChances')}</Text>
+              <Text style={[s.text, { fontWeight: '700', fontSize: 13 }]}>{sim.stats.bigChanceHome} - {sim.stats.bigChanceAway}</Text>
+            </View>
+            <View style={s.row}>
+              <Text style={[s.dim, { flex: 1 }]}>{trText(lang, 'liveCorners')}</Text>
+              <Text style={[s.text, { fontWeight: '700', fontSize: 13 }]}>{sim.stats.cornersHome} - {sim.stats.cornersAway}</Text>
+            </View>
+          </View>
+
+          {sim.done && motm && (
+            <View style={[s.card, { marginHorizontal: 0, marginBottom: 12, borderColor: '#FACC15' }]}>
+              <Text style={[s.dim, { color: '#FACC15', fontWeight: '800' }]}>{trText(lang, 'liveMotm')}</Text>
+              <Text style={[s.title, { fontSize: 16, marginTop: 2 }]}>
+                {tPos(lang, motm.pos)} {motm.name} • {motm.rating}
+              </Text>
+              {ratingsList.slice(0, 5).map((r) => (
+                <View key={r.pid} style={[s.row, { paddingVertical: 5 }]}>
+                  <Text style={[s.cellName, s.text, { fontSize: 13 }]}>
+                    {tPos(lang, r.pos)} {r.name} {r.goals > 0 ? `(${r.goals}G)` : ''} {r.assists > 0 ? `(${r.assists}A)` : ''}
+                  </Text>
+                  <Text style={[s.text, { fontWeight: '800', fontSize: 13, color: r.rating >= 7.5 ? C.good : C.text }]}>{r.rating}</Text>
+                </View>
+              ))}
+            </View>
+          )}
+
+          {[...sim.events].reverse().map((e, i) => (
+            <View key={i} style={s.row}>
+              <Text style={[s.cellN, { width: 38, color: C.accent, fontWeight: '800' }]}>{e.minute}'</Text>
+              <Text
+                style={[
+                  s.cellName,
+                  e.kind === 'goal' ? { color: C.good, fontWeight: '800' }
+                  : e.kind === 'red' ? { color: C.red, fontWeight: '800' }
+                  : e.kind === 'yellow' ? { color: '#FACC15' }
+                  : e.kind === 'miss' ? { color: C.warn }
+                  : e.kind === 'note' ? { color: C.accent, fontWeight: '700' }
+                  : s.text,
+                ]}
+              >
+                {label(e)}
+              </Text>
+            </View>
+          ))}
+        </ScrollView>
+      )}
+
+      <View style={{ padding: 16, paddingTop: 6 }}>
+        {!sim.done ? (
+          <Btn ghost label={trText(lang, 'liveSkip')} onPress={skipToEnd} />
+        ) : (
+          <Btn
+            label={trText(lang, 'liveContinue')}
+            onPress={() =>
+              onComplete({
+                hg: sim.hg, ag: sim.ag, events: sim.events, penH: sim.penH, penA: sim.penA,
+                playedIds: sim.playedIds, finalFormation: myForm, stats: sim.stats, playerRatings: ratingsList, motm,
+              })
+            }
+          />
+        )}
+      </View>
+    </SafeAreaView>
+  );
+}     
+  type Tab =
+  | 'ana'
+  | 'lig'
+  | 'avrupa'
+  | 'ulusal'
+  | 'dizilis'
+  | 'kadro'
+  | 'yonetim'
+  | 'ekip'
+  | 'altyapi'
+  | 'transfer'
+  | 'fikstur'
+  | 'veribankasi'
+  | 'kariyer'
+  | 'haber';
+
+// ---------- ANA UYGULAMA ----------
+function Home() {
+  const [lang, setLang] = useState<LangCode>('tr');
+  const [careerIdentity, setCareerIdentity] = useState<CareerProfileIdentity>(DEFAULT_CAREER_IDENTITY);
+  const [g, setG] = useState<Game>(EMPTY);
+  const [screen, setScreen] = useState<'lang' | 'theme' | 'profile' | 'menu' | 'play'>('lang');
+  const [themeMode, setThemeMode] = useState<ThemeMode>('dark');
+  const [squadSync, setSquadSync] = useState(false);
+  const [activeSlot, setActiveSlot] = useState<number | null>(null);
+  const [slots, setSlots] = useState<(SlotSummary | null)[]>(() => Array<SlotSummary | null>(SLOT_COUNT).fill(null));
+  const [confirmDel, setConfirmDel] = useState<number | null>(null);
+  const [saveToast, setSaveToast] = useState('');
+  const [newspaper, setNewspaper] = useState<NewspaperIssue | null>(null);
+  const [queuedLive, setQueuedLive] = useState<LiveSession | null>(null);
+
+  const [pendingSelect, setPendingSelect] = useState<{ leagueId: string; index: number; name: string; rating: number } | null>(null);
+  const [showPendingSquad, setShowPendingSquad] = useState<boolean>(false);
+  const [showExpect, setShowExpect] = useState<boolean>(false);
+
+  const [loaded, setLoaded] = useState(false);
+  const [introDone, setIntroDone] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setIntroDone(true), INTRO_MIN_MS);
+    return () => clearTimeout(t);
+  }, []);
+  const [tab, setTab] = useState<Tab>('ana');
+  const [leagueSection, setLeagueSection] = useState<LeagueSection>('tablo');
+  const [euroSection, setEuroSection] = useState<EuroSection>('kupa');
+  const [cupSection, setCupSection] = useState<CupSection>('kupa');
+  const [planSection, setPlanSection] = useState<GamePlanSection>('formasyon');
+  const [hint, setHint] = useState('');
+  const [msg, setMsg] = useState('');
+  const [live, setLive] = useState<LiveSession | null>(null);
+  const [mpos, setMpos] = useState<Pos | 'ALL'>('ALL');
+  const [marketMode, setMarketMode] = useState<MarketMode>('all');
+  const [allVisibleLimit, setAllVisibleLimit] = useState<number>(120);
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [minRatingFilter, setMinRatingFilter] = useState<number>(0);
+  const [youthOnlyFilter, setYouthOnlyFilter] = useState<boolean>(false);
+  const [minPotFilter, setMinPotFilter] = useState<number>(0);
+  const [ageGroupFilter, setAgeGroupFilter] = useState<AgeFilter>('ALL');
+  const [footFilter, setFootFilter] = useState<Foot | 'ALL'>('ALL');
+  const [sortBy, setSortBy] = useState<SortMode>('rating');
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const [activeSetPieceRole, setActiveSetPieceRole] = useState<SetPieceRole>('captain');
+
+  const [renewal, setRenewal] = useState<{ grade: SeasonGrade; pos: number; summary: string; trust: number; promoted?: boolean } | null>(null);
+  const [leaveView, setLeaveView] = useState<boolean>(false);
+  const [inspectTeamId, setInspectTeamId] = useState<string | null>(null);
+  const [openFixKeys, setOpenFixKeys] = useState<Record<string, boolean>>({});
+  const [analysisTeamId, setAnalysisTeamId] = useState<string | null>(null);
+  const [offerModal, setOfferModal] = useState<{ teamId: string; teamName: string; player: Player } | null>(null);
+  const [offerAmount, setOfferAmount] = useState<number>(0);
+  const [offerFeedback, setOfferFeedback] = useState<string>('');
+
+  const mainScrollRef = useRef<ScrollView | null>(null);
+  const searchBoxRef = useRef<View | null>(null);
+
+  const focusSearchInput = () => {
+    setTimeout(() => {
+      if (searchBoxRef.current && mainScrollRef.current) {
+        searchBoxRef.current.measureLayout(
+          mainScrollRef.current as any,
+          (_x, y) => {
+            mainScrollRef.current?.scrollTo({ y: Math.max(0, y - 16), animated: true });
+          },
+          () => {}
+        );
+      }
+    }, 100);
+  };
+
+  const loadSlotSummaries = async () => {
+    try {
+      const savedTheme = await AsyncStorage.getItem(THEME_STORAGE_KEY);
+      if (savedTheme === 'light' || savedTheme === 'dark') {
+        applyTheme(savedTheme);
+        setThemeMode(savedTheme);
+      } else {
+        applyTheme('dark');
+      }
+
+      const savedLang = await AsyncStorage.getItem(LANG_STORAGE_KEY);
+      if (savedLang) {
+        const normalizedLang = savedLang === 'pt_br' ? 'pt' : savedLang === 'es_ar' ? 'es' : savedLang;
+        if (LANGUAGES.some((l) => l.code === normalizedLang)) {
+          setLang(normalizedLang as LangCode);
+        }
+      }
+
+      const savedProfile = await AsyncStorage.getItem(PROFILE_STORAGE_KEY);
+      if (savedProfile) {
+        try {
+          const parsedProf = JSON.parse(savedProfile);
+          if (parsedProf && typeof parsedProf === 'object') {
+            setCareerIdentity({
+              firstName: typeof parsedProf.firstName === 'string' ? parsedProf.firstName : '',
+              lastName: typeof parsedProf.lastName === 'string' ? parsedProf.lastName : '',
+              age: typeof parsedProf.age === 'number' && parsedProf.age >= 18 && parsedProf.age <= 75 ? parsedProf.age : 35,
+              nationality: typeof parsedProf.nationality === 'string' && parsedProf.nationality.trim() ? parsedProf.nationality : 'Türkiye',
+            });
+          }
+        } catch (e) {}
+      }
+
+      const pairs = await AsyncStorage.multiGet(SLOT_KEYS);
+      const next: (SlotSummary | null)[] = Array<SlotSummary | null>(SLOT_COUNT).fill(null);
+      pairs.forEach(([, val], idx) => {
+        if (!val) return;
+        try {
+          const parsed = hydrateGame(JSON.parse(val));
+          next[idx] = summarizeGame(idx, parsed);
+        } catch (e) {}
+      });
+
+      if (next.every((x) => !x)) {
+        const legacy = await AsyncStorage.getItem(LEGACY_KEY);
+        if (legacy) {
+          try {
+            const parsed = hydrateGame(JSON.parse(legacy));
+            const summary = summarizeGame(0, parsed);
+            if (summary) {
+              await AsyncStorage.setItem(SLOT_KEYS[0], legacy);
+              await AsyncStorage.removeItem(LEGACY_KEY);
+              next[0] = summary;
+            }
+          } catch (e) {}
+        }
+      }
+      setSlots(next);
+    } catch (e) {}
+  };
+
+  useEffect(() => {
+    loadSlotSummaries().finally(() => setLoaded(true));
+  }, []);
+
+  const chooseLanguage = async (code: LangCode) => {
+    setLang(code);
+    try {
+      await AsyncStorage.setItem(LANG_STORAGE_KEY, code);
+    } catch (e) {}
+    setScreen('theme');
+  };
+
+  const chooseTheme = async (mode: ThemeMode) => {
+    applyTheme(mode);
+    setThemeMode(mode);
+    try {
+      await AsyncStorage.setItem(THEME_STORAGE_KEY, mode);
+    } catch (e) {}
+  };
+
+  const confirmCareerProfile = async () => {
+    const cleaned: CareerProfileIdentity = {
+      firstName: careerIdentity.firstName.trim(),
+      lastName: careerIdentity.lastName.trim(),
+      age: clamp(careerIdentity.age || 35, 18, 75),
+      nationality: careerIdentity.nationality.trim() || 'Türkiye',
+    };
+    setCareerIdentity(cleaned);
+    try {
+      await AsyncStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(cleaned));
+    } catch (e) {}
+    setScreen('menu');
+  };
+
+  const saveToSlot = async (slot: number, gameData: Game) => {
+    if (!gameData.teamId) return;
+    const data = slimGame(gameData);
+    try {
+      await AsyncStorage.setItem(SLOT_KEYS[slot], JSON.stringify(data));
+      const summary = summarizeGame(slot, data);
+      setSlots((prev) => prev.map((x, i) => (i === slot ? summary : x)));
+    } catch (e) {}
+  };
+
+  useEffect(() => {
+    if (!loaded || screen !== 'play' || activeSlot === null || !g.teamId) return;
+    const id = setTimeout(() => {
+      saveToSlot(activeSlot, g);
+    }, 500);
+    return () => clearTimeout(id);
+  }, [g, loaded, screen, activeSlot]);
+
+  const openNewInSlot = async (slot: number) => {
+    setSquadSync(true);
+    try {
+      await ensureRemoteSquads();
+    } catch (e) {}
+    setSquadSync(false);
+    setConfirmDel(null);
+    setPendingSelect(null);
+    setShowPendingSquad(false);
+    setActiveSlot(slot);
+    setG(EMPTY);
+    setLive(null);
+    setQueuedLive(null);
+    setNewspaper(null);
+    setDetailId(null);
+    setInspectTeamId(null);
+    setAnalysisTeamId(null);
+    setOfferModal(null);
+    setSearchQuery('');
+    setAllVisibleLimit(120);
+    setTab('lig');
+    setLeagueSection('tablo');
+    setEuroSection('kupa');
+    setCupSection('kupa');
+    setPlanSection('formasyon');
+    setHint('');
+    setMsg('');
+    setScreen('play');
+  };
+
+  const loadSlot = async (slot: number) => {
+    setConfirmDel(null);
+    setPendingSelect(null);
+    setShowPendingSquad(false);
+    try {
+      const raw = await AsyncStorage.getItem(SLOT_KEYS[slot]);
+      if (!raw) return;
+      const restored = hydrateGame(JSON.parse(raw));
+      if (restored.profile?.identity) {
+        setCareerIdentity(restored.profile.identity);
+      }
+      setActiveSlot(slot);
+      setG(restored);
+      setLive(null);
+      setQueuedLive(null);
+      setNewspaper(null);
+      setDetailId(null);
+      setInspectTeamId(null);
+      setAnalysisTeamId(null);
+      setOfferModal(null);
+      setSearchQuery('');
+      setAllVisibleLimit(120);
+      setTab('ana');
+      setLeagueSection('tablo');
+      setEuroSection('kupa');
+      setCupSection('kupa');
+      setPlanSection('formasyon');
+      setHint('');
+      setMsg('');
+      setScreen('play');
+    } catch (e) {}
+  };
+
+  const deleteSlot = async (slot: number) => {
+    try {
+      await AsyncStorage.removeItem(SLOT_KEYS[slot]);
+      setSlots((prev) => prev.map((x, i) => (i === slot ? null : x)));
+      setConfirmDel(null);
+    } catch (e) {}
+  };
+
+  const goMainMenu = async () => {
+    if (activeSlot !== null && g.teamId) {
+      await saveToSlot(activeSlot, g);
+    }
+    setPendingSelect(null);
+    setShowPendingSquad(false);
+    setLive(null);
+    setQueuedLive(null);
+    setNewspaper(null);
+    setDetailId(null);
+    setInspectTeamId(null);
+    setAnalysisTeamId(null);
+    setOfferModal(null);
+    setHint('');
+    setMsg('');
+    setSaveToast('');
+    setScreen('menu');
+  };
+
+  const manualSave = async () => {
+    if (activeSlot === null || !g.teamId) return;
+    await saveToSlot(activeSlot, g);
+    setSaveToast(`${trText(lang, 'slotWord')} ${activeSlot + 1} ✓`);
+    setTimeout(() => setSaveToast(''), 1800);
+  };
+
+  const startGame = (
+    leagueId: string,
+    index: number,
+    carryQuotas?: Record<string, QuotaEntry>,
+    carryPoints?: Record<string, number>,
+    carryCareer?: { profile: ManagerProfile; season: number; intlCycle: IntlCycleState; history: string[]; seasonCoeffHistory?: Record<number, Record<string, number>>; seedOverrides?: Record<string, TeamSeed[]>; keepTeam?: Team; noEuro?: boolean; news?: string[] }
+  ) => {
+    setMsg('');
+    setPendingSelect(null);
+    setShowPendingSquad(false);
+    try {
+      const league = LEAGUES.find((l) => l.id === leagueId) || LEAGUES[0];
+      if (!league || !Array.isArray(league.teams) || league.teams.length === 0) {
+        setMsg('League not found.');
         return;
       }
-      const askClub = offerModal.mode === 'loan'
-        ? +(Math.max(0.2, offerModal.player.val * 0.22)).toFixed(1)
-        : Math.max(0.5, +(offerModal.player.val * 1.05).toFixed(1));
-      if (offerAmount >= askClub * 0.95) {
-        const baseW = offerModal.player.wage || wageOf(offerModal.player.rating);
-        const demanded = +(Math.max(0.02, Math.round(baseW * 1.25 * 100) / 100)).toFixed(2);
-        const initialProposed = +(Math.max(0.02, Math.round(baseW * 1.1 * 100) / 100)).toFixed(2);
-        setOfferFeedback('');
-        setOfferModal({
-          ...offerModal,
-          step: 'wage_talk',
-          agreedFee: offerAmount,
-          demandedWage: demanded,
-          proposedWage: Math.min(initialProposed, demanded),
-          wageRound: 1,
-        });
-      } else {
-        setOfferFeedback(`${fmt(askClub)}`);
+
+      const startSeason = carryCareer ? carryCareer.season : 1;
+      const coeffHist = carryCareer?.seasonCoeffHistory ? { ...carryCareer.seasonCoeffHistory } : {};
+      const quotas = carryQuotas
+        ? { ...carryQuotas }
+        : startSeason === 1
+          ? season1LeagueQuotas()
+          : computeNextSeasonQuotas(startSeason, coeffHist, defaultLeagueQuotas());
+      const points = carryPoints ? { ...carryPoints } : emptyCountryPoints();
+
+      const built = buildAllWorldTeams(league, index, carryCareer?.seedOverrides, lang);
+      const myId = built.myId;
+      let teams = built.teams;
+      let allWorldTeams = built.allWorldTeams;
+      let myTeam = teams.find((x) => x.id === myId) || teams[0];
+      if (carryCareer?.keepTeam && myTeam) {
+        const kept: Team = { ...carryCareer.keepTeam, id: myTeam.id, boardGoal: myTeam.boardGoal };
+        teams = teams.map((x) => (x.id === kept.id ? kept : x));
+        allWorldTeams = allWorldTeams.map((x) => (x.id === kept.id ? kept : x));
+        myTeam = kept;
       }
+      if (!myTeam) {
+        setMsg('Team not found.');
+        return;
+      }
+
+      const q = quotas[league.id] ?? { ucl: league.ucl, uel: league.uel, uecl: league.uecl };
+      const isSeason1 = startSeason === 1;
+      const startCup: CupType | null = carryCareer?.noEuro
+        ? null
+        : isSeason1
+          ? fixedSeason1CupForTeam(myTeam.name)
+          : cupForRank(q, expectedRank(teams, myTeam.id));
+
+      let euro: EuroState | null = null;
+      if (startCup) {
+        try {
+          euro = createEuro(startCup, league.id, myTeam.id, isSeason1, myTeam.name);
+        } catch {
+          euro = null;
+        }
+      }
+
+      const pool = Array.isArray(league.secondDiv) ? [...league.secondDiv] : [];
+      let cup: DomesticCupState | null = null;
+      try {
+        cup = createDomesticCup(league, teams, countryCupPool(league, carryCareer?.seedOverrides, allWorldTeams), myTeam.id);
+      } catch {
+        cup = null;
+      }
+
+      const youthStars = myTeam.staff?.youth?.stars || 0;
+      const youth = generateInitialAcademySquad(1, myTeam.rating, youthStars);
+
+      const profile: ManagerProfile = carryCareer
+        ? {
+            ...carryCareer.profile,
+            identity: carryCareer.profile.identity || careerIdentity,
+            clubs: carryCareer.profile.clubs.includes(myTeam.name)
+              ? carryCareer.profile.clubs
+              : [...carryCareer.profile.clubs, myTeam.name],
+          }
+        : {
+            ...EMPTY_PROFILE,
+            identity: careerIdentity,
+            rep: 64,
+            stars: 2.5,
+            clubs: [myTeam.name],
+          };
+
+      const worldTeamsPool = [
+        ...allWorldTeams,
+        ...(euro?.rivals || []),
+        ...(cup?.extraTeams || []),
+      ];
+
+      const leagueLabel = tLeagueName(lang, league);
+      const cupLabel = tLeagueCupName(lang, league);
+      const managerFullName = `${profile.identity?.firstName || ''} ${profile.identity?.lastName || ''}`.trim();
+      const managerName = managerFullName;
+      const news = [
+        ...(carryCareer?.news || []),
+        managerFullName ? `${managerFullName} • ${tNews(lang, 'appointed', { team: myTeam.name, league: leagueLabel })}` : tNews(lang, 'appointed', { team: myTeam.name, league: leagueLabel }),
+        startCup ? `${tCupName(lang, startCup)}!` : cupLabel,
+      ];
+
+      const generatedMatches = generateFixtures(teams.map((x) => x.id));
+
+      const freshGame: Game = {
+        ...EMPTY,
+        leagueId: league.id,
+        teamId: myTeam.id,
+        teams,
+        worldTeams: worldTeamsPool,
+        worldLeagues: createInitialWorldLeagues(worldTeamsPool, league.id, carryCareer?.seedOverrides),
+        retiredRegens: [],
+        pool,
+        euro,
+        cup,
+        academy: { level: 1, youth, trainedWeek: -1, pendingAge20: [] },
+        intlCycle: carryCareer ? { ...carryCareer.intlCycle, playedBreakWeeks: [] } : createInitialIntlCycle(startSeason),
+        profile,
+        offers: [],
+        futureTransfers: [],
+        jobOffers: [],
+        countryPoints: points,
+        seasonCoeffHistory: coeffHist,
+        leagueQuotas: quotas,
+        season: startSeason,
+        matches: generatedMatches,
+        clubSaleList: genClubSaleList(worldTeamsPool, myTeam.id),
+        clubLoanList: genClubLoanList(worldTeamsPool, myTeam.id),
+        freeAgents: genFreeAgents(),
+        coachMarket: genCoachMarket(),
+        phase: 'summer',
+        breakWeeks: 2,
+        usedBoardRequestsWindow: `s${startSeason}-summer`,
+        usedBoardRequests: {},
+        history: carryCareer ? carryCareer.history : [],
+        news,
+        savedAt: Date.now(),
+      };
+
+      const oppMoves = simulateOpponentTransfers(freshGame, 4);
+      freshGame.news = [...oppMoves, ...freshGame.news].slice(0, 60);
+
+      setG(freshGame);
+      if (!carryCareer) {
+        try {
+          setNewspaper(buildAppointmentNewspaper({
+            lang, club: myTeam.name, country: league.country, leagueName: tLeagueName(lang, league), managerName,
+            teamStars: teamStarRating(myTeam.rating), mgrStars: computeManagerStars(profile), season: startSeason,
+          }));
+        } catch (e) {}
+      }
+      setAllVisibleLimit(120);
+      setTab('ana');
+      setLeagueSection('tablo');
+      setPlanSection('formasyon');
+      setHint('');
+      if (activeSlot !== null) {
+        void saveToSlot(activeSlot, freshGame);
+      }
+    } catch (err: any) {
+      setMsg(`${err?.message || String(err)}`);
+    }
+  };
+
+  const updateMe = (patch: Partial<Team>) =>
+    setG((prev) => ({
+      ...prev,
+      teams: prev.teams.map((x) => (x.id === prev.teamId ? { ...x, ...patch } : x)),
+    }));
+
+  const applyAgreedFutureTransfers = (
+    currentGame: Game,
+    windowKind: 'summer' | 'winter'
+  ): { game: Game; addedNames: string[] } => {
+    const meNow = currentGame.teams.find((x) => x.id === currentGame.teamId);
+    if (!meNow || !currentGame.futureTransfers.length) return { game: currentGame, addedNames: [] };
+
+    const addedNames: string[] = [];
+    let budget = meNow.budget;
+    let myPlayers = [...meNow.players];
+    const remaining: FutureTransfer[] = [];
+    const updatedTeams = currentGame.teams.map((tm) => ({ ...tm, players: [...tm.players] }));
+
+    for (const ft of currentGame.futureTransfers) {
+      if (myPlayers.length >= 35 || budget < ft.fee) {
+        remaining.push(ft);
+        continue;
+      }
+      budget = +(budget - ft.fee).toFixed(1);
+      const joinedPlayer: Player = {
+        ...ft.player,
+        id: `fut-${uid()}`,
+        morale: 82,
+        contract: Math.max(2, ft.player.contract),
+        forSale: false, forLoan: false, loanStatus: 'none',
+        loanClub: undefined, loanWeeks: undefined, loanWageShare: undefined, loanFee: undefined, buyOptionFee: undefined,
+        sellLockSeason: currentGame.season,
+      };
+      myPlayers.push(joinedPlayer);
+      addedNames.push(`${joinedPlayer.name} (${fmt(ft.fee)})`);
+
+      const srcTeam = updatedTeams.find((t) => t.id === ft.sourceTeamId);
+      if (srcTeam) {
+        srcTeam.players = srcTeam.players.filter((p) => p.id !== ft.player.id);
+        srcTeam.xi = srcTeam.xi.filter((id) => id !== ft.player.id);
+        srcTeam.budget = +(srcTeam.budget + ft.fee).toFixed(1);
+      }
+    }
+
+    const finalTeams = updatedTeams.map((tm) => (tm.id === currentGame.teamId ? { ...tm, budget, players: myPlayers } : tm));
+    const winLabel = windowKind === 'summer' ? trText(lang, 'trSale') : trText(lang, 'trLoan');
+    const extraNews = addedNames.length
+      ? [`${winLabel}: ${addedNames.join(', ')}.`]
+      : [];
+
+    return {
+      game: {
+        ...currentGame,
+        teams: finalTeams,
+        futureTransfers: remaining,
+        news: extraNews.length ? [...extraNews, ...currentGame.news].slice(0, 60) : currentGame.news,
+      },
+      addedNames,
+    };
+  };
+
+  const syncBoardRequestWindow = (prev: Game, totalWeeks: number): Partial<Record<BoardRequestKey, boolean>> => {
+    const winKey = currentWindowKey(prev, totalWeeks);
+    if (prev.usedBoardRequestsWindow !== winKey) return {};
+    return prev.usedBoardRequests || {};
+  };
+
+  const playIntlBreak = () => {
+    setG((prev) => {
+      if (!prev.teamId || !prev.leagueId || !prev.teams.length) return prev;
+      const leagueObj = LEAGUES.find((l) => l.id === prev.leagueId) || LEAGUES[0];
+      const meNow = prev.teams.find((x) => x.id === prev.teamId) || prev.teams[0];
+      if (!meNow) return prev;
+      const curCycle = hydrateIntlCycle(prev.intlCycle, prev.season);
+
+      const step = simulateIntlBreakWindow(curCycle, meNow, leagueObj.country, prev.season, prev.week, lang);
+      const teams = prev.teams.map((tm) => {
+        if (tm.id === meNow.id) {
+          const healed = step.updatedPlayers.map((p) => ({ ...p, inj: p.inj > 0 ? p.inj - 1 : 0 }));
+          const nextXi = buildXI(healed, tm.formation, tm.xi);
+          return { ...tm, players: healed, xi: nextXi };
+        }
+        const healedOpp = tm.players.map((p) => ({ ...p, inj: p.inj > 0 ? p.inj - 1 : 0 }));
+        return { ...tm, players: healedOpp, xi: buildXI(healedOpp, tm.formation, tm.xi) };
+      });
+
+      const nextGame: Game = {
+        ...prev,
+        teams,
+        intlCycle: step.cycle,
+        phase: 'season',
+        breakWeeks: 0,
+        news: [...step.news, ...prev.news].slice(0, 60),
+      };
+      if (activeSlot !== null) {
+        void saveToSlot(activeSlot, nextGame);
+      }
+      return nextGame;
+    });
+    setMsg('');
+    setHint('');
+  };
+
+  const advanceBreakWeek = () => {
+    setG((prev) => {
+      if (!prev.teamId || !prev.teams.length) return prev;
+      const curBreakWeeks = prev.breakWeeks ?? 0;
+      const remaining = Math.max(0, curBreakWeeks - 1);
+      const isSummer = prev.phase === 'summer';
+      const news: string[] = [];
+      const returnedToPool: Player[] = [];
+
+      const teams: Team[] = prev.teams.map((tm) => {
+        const isMe = tm.id === prev.teamId;
+        const nextPlayers: Player[] = [];
+
+        for (const p of tm.players) {
+          const healed: Player = { ...p, inj: p.inj > 0 ? p.inj - 1 : 0 };
+          if (isMe && (healed.loanStatus === 'loaned_out' || healed.loanStatus === 'loaned_in')) {
+            const ticked = tickLoanPlayer(
+              healed,
+              news,
+              returnedToPool,
+              tm.staff,
+              tm.trainingFacilityLevel || 1,
+              lang
+            );
+            if (ticked.player) nextPlayers.push(ticked.player);
+          } else {
+            nextPlayers.push(healed);
+          }
+        }
+
+        const nextXi = buildXI(nextPlayers, tm.formation, tm.xi);
+        return { ...tm, players: nextPlayers, xi: nextXi };
+      });
+
+      const updatedMe = teams.find((x) => x.id === prev.teamId) || teams[0];
+      const worldPool = [...teams, ...(prev.euro?.rivals || []), ...(prev.cup?.extraTeams || [])];
+      const freshSaleList = genClubSaleList(worldPool, updatedMe.id);
+      const freshLoanList = genClubLoanList(worldPool, updatedMe.id);
+      const freshFree = [...prev.freeAgents, ...returnedToPool];
+
+      let nextOffers = [...prev.offers];
+      const incoming = maybeGenerateIncomingOffer(updatedMe, nextOffers, prev.week, prev.season, [...worldPool, ...(prev.worldTeams || [])].filter((x, i, arr) => arr.findIndex((y) => y.id === x.id) === i));
+      if (incoming) {
+        const target = updatedMe.players.find((p) => p.id === incoming.playerId);
+        if (target) {
+          nextOffers = [incoming, ...nextOffers];
+          news.push(
+            tNews(lang, 'offer_in', {
+              club: incoming.club,
+              player: target.name,
+              amount: fmt(incoming.amount),
+            })
+          );
+        }
+      }
+
+      const totalW = prev.matches.length
+        ? Math.max(...prev.matches.map((m) => m.week)) + 1
+        : Math.max(1, (teams.length - 1) * 2);
+      const nextPhase: Phase = remaining > 0 ? (prev.phase || 'season') : 'season';
+      const nextWinKey = currentWindowKey({ ...prev, phase: nextPhase, breakWeeks: remaining }, totalW);
+      const prevWinKey = currentWindowKey(prev, totalW);
+
+      const baseNext: Game = {
+        ...prev,
+        teams,
+        clubSaleList: freshSaleList,
+        clubLoanList: freshLoanList,
+        freeAgents: freshFree,
+        offers: nextOffers,
+        phase: nextPhase,
+        breakWeeks: remaining,
+        usedBoardRequestsWindow: nextWinKey,
+        usedBoardRequests: nextWinKey !== prevWinKey ? {} : (prev.usedBoardRequests || {}),
+        news: [...news.reverse(), ...prev.news].slice(0, 60),
+      };
+
+      const applied = applyAgreedFutureTransfers(baseNext, isSummer ? 'summer' : 'winter');
+      if (activeSlot !== null) {
+        void saveToSlot(activeSlot, applied.game);
+      }
+      return applied.game;
+    });
+    setMsg('');
+    setHint('');
+  };
+
+  const buildMatchDayFor = (kind: 'league' | 'euro' | 'cup', m: Match, myT: Team, oppT: Team, iAmHomeX: boolean, neutralX: boolean): MatchDayInfo => {
+    const leagueObj = LEAGUES.find((l) => l.id === g.leagueId) || LEAGUES[0];
+    const curTable = buildTable(g.teams, g.matches);
+    const totalW = g.matches.length ? Math.max(...g.matches.map((x) => x.week)) + 1 : 34;
+    const myPos = Math.max(1, curTable.findIndex((r) => r.teamId === myT.id) + 1);
+    const spec = computeTeamSeasonTarget(leagueObj, { name: myT.name, rating: myT.rating }, getLeagueQuota(g, leagueObj));
+    const played = g.matches.filter((x) => x.hg !== undefined && (x.home === myT.id || x.away === myT.id));
+    let streak = 0;
+    for (let i = played.length - 1; i >= 0; i--) {
+      const x = played[i];
+      const my = x.home === myT.id ? x.hg! : x.ag!;
+      const op = x.home === myT.id ? x.ag! : x.hg!;
+      const r = my > op ? 1 : my < op ? -1 : 0;
+      if (r === 0) break;
+      if (streak === 0) streak = r;
+      else if (Math.sign(streak) === r) streak += r;
+      else break;
+    }
+    const firstPts = curTable[0]?.pts ?? 0;
+    const myPts = curTable.find((r) => r.teamId === myT.id)?.pts ?? 0;
+    const titleRace = myPos <= 2 && g.week >= totalW * 0.5 && firstPts - myPts <= 6;
+    return computeMatchDay({
+      seed: `${g.season}|${kind}|${m.home}|${m.away}|${m.week}|${m.stage || ''}|${m.leg || 0}`,
+      lang, kind, stage: m.stage, week: m.week, totalWeeks: totalW,
+      myTeam: myT, oppTeam: oppT, iAmHome: iAmHomeX, neutral: neutralX,
+      mgrStars: computeManagerStars(g.profile), mgrPlayed: g.profile.played,
+      myPos, tableLen: curTable.length, rel: leagueObj.rel, targetRank: spec.targetRank, streak, titleRace,
+    });
+  };
+
+  const launchWithPreMatchNewspaper = (rawSession: LiveSession) => {
+    const session: LiveSession = {
+      ...rawSession,
+      matchDay: buildMatchDayFor(rawSession.kind, rawSession.match, rawSession.myTeam, rawSession.oppTeam, rawSession.iAmHome, rawSession.neutral),
+    };
+    const leagueObj = LEAGUES.find((l) => l.id === g.leagueId) || LEAGUES[0];
+    const curTable = buildTable(g.teams, g.matches);
+    const totalW = g.matches.length ? Math.max(...g.matches.map((m) => m.week)) + 1 : 34;
+    const myRank = Math.max(1, curTable.findIndex((r) => r.teamId === session.myTeam.id) + 1);
+    const oppRank = Math.max(1, curTable.findIndex((r) => r.teamId === session.oppTeam.id) + 1);
+    const firstPts = curTable[0]?.pts ?? 0;
+    const myPts = curTable.find((r) => r.teamId === session.myTeam.id)?.pts ?? 0;
+
+    const preIssue = evaluateCriticalMatchNewspaper({
+      phase: 'pre',
+      lang,
+      country: leagueObj.country,
+      season: g.season,
+      kind: session.kind,
+      stage: session.match.stage,
+      round: session.match.round,
+      myTeamName: session.myTeam.name,
+      oppTeamName: session.oppTeam.name,
+      week: g.week,
+      totalWeeks: totalW,
+      myRank,
+      oppRank,
+      tableLength: curTable.length,
+      relCount: leagueObj.rel,
+      pointsGapToFirst: Math.max(0, firstPts - myPts),
+      trust: g.trust,
+    });
+
+    if (preIssue) {
+      setQueuedLive(session);
+      setNewspaper(preIssue);
+    } else {
+      setLive(session);
+    }
+  };
+
+  const handleCloseNewspaper = () => {
+    setNewspaper(null);
+    if (queuedLive) {
+      const nextSession = queuedLive;
+      setQueuedLive(null);
+      setLive(nextSession);
+    }
+  };
+
+  const startEuroLive = () => {
+    if (!g.euro || !g.teamId || !g.leagueId || g.euro.eliminated) return;
+    const meRaw = g.teams.find((x) => x.id === g.teamId) || g.teams[0];
+    if (!meRaw) return;
+    const myTeam: Team = { ...meRaw, xi: buildXI(meRaw.players, meRaw.formation, meRaw.xi) };
+    const m = [...g.euro.leagueMatches, ...g.euro.knockout].find(
+      (x) => x.week === g.week && x.hg === undefined && (x.home === meRaw.id || x.away === meRaw.id)
+    );
+    if (!m) return;
+    const oppId = m.home === meRaw.id ? m.away : m.home;
+    const oppRaw = g.euro.rivals.find((r) => r.id === oppId) || g.euro.rivals[0];
+    if (!oppRaw) return;
+    const oppTeam: Team = { ...oppRaw, xi: buildXI(oppRaw.players, oppRaw.formation, oppRaw.xi) };
+    const meta = CUP_META[g.euro.cup];
+    const cupTitle = tCupName(lang, g.euro.cup);
+
+    let aggBaseHome = 0, aggBaseAway = 0;
+    if (m.leg === 2) {
+      const leg1 = g.euro.knockout.find((x) => x.stage === m.stage && x.leg === 1);
+      if (leg1 && leg1.hg !== undefined && leg1.ag !== undefined) {
+        aggBaseHome = leg1.ag;
+        aggBaseAway = leg1.hg;
+      }
+    }
+
+    const legLabel = m.leg === 1 ? ' (1)' : m.leg === 2 ? ' (2)' : '';
+    const isKoDecider = m.stage === 'Final' || m.leg === 2 || (m.stage !== 'Lig' && !m.leg);
+
+    launchWithPreMatchNewspaper({
+      kind: 'euro', match: m, myTeam, oppTeam, iAmHome: m.home === meRaw.id,
+      neutral: m.stage === 'Final', knockout: isKoDecider, aggBaseHome, aggBaseAway,
+      subtitle: m.stage === 'Lig' ? `${cupTitle} • MD ${(m.round ?? 0) + 1}` : `${cupTitle} • ${m.stage}${legLabel}`,
+      badgeColor: meta.color,
+    });
+  };
+
+  const startCupLive = () => {
+    if (!g.cup || !g.teamId || !g.leagueId || g.cup.eliminated) return;
+    const leagueObj = LEAGUES.find((l) => l.id === g.leagueId) || LEAGUES[0];
+    const meRaw = g.teams.find((x) => x.id === g.teamId) || g.teams[0];
+    if (!meRaw) return;
+    const myTeam: Team = { ...meRaw, xi: buildXI(meRaw.players, meRaw.formation, meRaw.xi) };
+    const m = g.cup.matches.find((x) => x.week === g.week && x.hg === undefined);
+    if (!m) return;
+    const oppId = m.home === meRaw.id ? m.away : m.home;
+    const oppRaw =
+      g.teams.find((x) => x.id === oppId) ||
+      g.cup.extraTeams.find((x) => x.id === oppId) ||
+      g.teams.find((x) => x.id !== meRaw.id) ||
+      g.cup.extraTeams[0];
+    if (!oppRaw) return;
+    const oppTeam: Team = { ...oppRaw, xi: buildXI(oppRaw.players, oppRaw.formation, oppRaw.xi) };
+
+    let aggBaseHome = 0, aggBaseAway = 0;
+    if (m.leg === 2) {
+      const leg1 = g.cup.matches.find((x) => x.stage === m.stage && x.leg === 1);
+      if (leg1 && leg1.hg !== undefined && leg1.ag !== undefined) {
+        aggBaseHome = leg1.ag;
+        aggBaseAway = leg1.hg;
+      }
+    }
+
+    const legLabel = m.leg === 1 ? ' (1)' : m.leg === 2 ? ' (2)' : '';
+    const isKoDecider = m.stage === 'Final' || m.leg === 2 || !m.leg;
+
+    launchWithPreMatchNewspaper({
+      kind: 'cup', match: m, myTeam, oppTeam, iAmHome: m.home === meRaw.id,
+      neutral: m.stage === 'Final', knockout: isKoDecider, aggBaseHome, aggBaseAway,
+      subtitle: `${tLeagueCupName(lang, leagueObj)} • ${m.stage}${legLabel}`,
+      badgeColor: DOM_COLOR,
+    });
+  };
+
+  const ensureTeamMatchForWeek = (gameObj: Game, targetWeek: number, teamId: string): Match | undefined => {
+    const existing = gameObj.matches.find(
+      (m) => m.week === targetWeek && (m.home === teamId || m.away === teamId)
+    );
+    if (existing) return existing;
+    const oppCandidate = gameObj.teams.find((tm) => tm.id !== teamId);
+    if (!oppCandidate) return undefined;
+    return {
+      week: targetWeek,
+      home: targetWeek % 2 === 0 ? teamId : oppCandidate.id,
+      away: targetWeek % 2 === 0 ? oppCandidate.id : teamId,
+    };
+  };
+
+  const startLeagueLive = () => {
+    if (!g.teamId || !g.leagueId) return;
+    const meRaw = g.teams.find((x) => x.id === g.teamId) || g.teams[0];
+    if (!meRaw) return;
+
+    const totalW = g.matches.length ? Math.max(...g.matches.map((m) => m.week)) + 1 : Math.max(1, (g.teams.length - 1) * 2);
+    const matchWeek = Math.min(g.week, Math.max(0, totalW - 1));
+    const m = ensureTeamMatchForWeek(g, matchWeek, meRaw.id);
+    if (!m) {
+      const nextW = g.week + 1;
+      setG((prev) => ({
+        ...prev,
+        week: nextW,
+        phase: nextW >= totalW ? 'season' : prev.phase,
+      }));
       return;
     }
 
-    const minAcceptableWage = +(offerModal.demandedWage * 0.92).toFixed(2);
-    if (offerModal.proposedWage >= minAcceptableWage) {
-      const agreedTransfer: FutureTransfer = {
-        id: `ft-${uid()}`,
-        sourceTeamId: offerModal.teamId,
-        sourceTeamName: offerModal.teamName,
-        player: { ...offerModal.player, wage: offerModal.proposedWage },
-        fee: offerModal.agreedFee,
-        agreedSeason: g.season + 1,
-      };
-      const nextGame: Game = {
-        ...g,
-        futureTransfers: [...g.futureTransfers, agreedTransfer],
-        news: [tNews(lang, 'future_deal', { player: offerModal.player.name, club: offerModal.teamName, amount: fmt(offerModal.agreedFee) }), ...g.news].slice(0, 60),
-        savedAt: Date.now(),
-      };
-      setG(nextGame);
-      setOfferModal(null);
-      setOfferFeedback('');
-      void saveToSlot(latestSlotRef.current ?? activeSlot ?? 0, nextGame);
-    } else if (offerModal.wageRound < 2) {
-      const counterWage = +(Math.max(offerModal.proposedWage + 0.02, (offerModal.demandedWage + offerModal.proposedWage) / 2)).toFixed(2);
-      setOfferFeedback(`${fmtWage(counterWage, lang)}/${wkU}`);
-      setOfferModal({
-        ...offerModal,
-        demandedWage: counterWage,
-        proposedWage: counterWage,
-        wageRound: offerModal.wageRound + 1,
+    const oppId = m.home === meRaw.id ? m.away : m.home;
+    const oppRaw =
+      g.teams.find((x) => x.id === oppId) ||
+      g.teams.find((x) => x.id !== meRaw.id) ||
+      generateTeam(`opp-fb-${uid()}`, { name: 'Rakip SK', rating: 70 });
+
+    const myTeam: Team = { ...meRaw, xi: buildXI(meRaw.players, meRaw.formation, meRaw.xi) };
+    const oppTeam: Team = { ...oppRaw, xi: buildXI(oppRaw.players, oppRaw.formation, oppRaw.xi) };
+    launchWithPreMatchNewspaper({
+      kind: 'league', match: { ...m, week: matchWeek }, myTeam, oppTeam, iAmHome: m.home === meRaw.id,
+      neutral: false, knockout: false, subtitle: `${trText(lang, 'tabLeague')} • ${matchWeek + 1}`,
+    });
+  };
+
+  const commitEuro = (session: LiveSession, res: LiveResult) => {
+    if (!g.euro || !g.teamId || !g.leagueId) return;
+    const eu = g.euro;
+    const meta = CUP_META[eu.cup];
+    const prizeCfg = EURO_PRIZE_MONEY[eu.cup];
+    const cupTitle = tCupName(lang, eu.cup);
+    const cupShort = tCupShort(lang, eu.cup);
+    const coeffRules = EURO_COEFF_MATCH[eu.cup];
+    const myTeam: Team = { ...session.myTeam, formation: res.finalFormation };
+    const rivalsFixed = eu.rivals.map((rv) => ({ ...rv, xi: buildXI(rv.players, rv.formation) }));
+    const findTeam = (id: string) => (id === g.teamId ? myTeam : rivalsFixed.find((r) => r.id === id)!);
+
+    const news: string[] = [];
+    const goalMap = new Map<string, number>();
+    const assistMap = new Map<string, number>();
+    const recordEvents = (evs: MatchEvent[]) => {
+      evs.forEach((e) => {
+        if (e.kind === 'goal') {
+          goalMap.set(e.pid, (goalMap.get(e.pid) || 0) + 1);
+          if (e.assistId) assistMap.set(e.assistId, (assistMap.get(e.assistId) || 0) + 1);
+        }
       });
+    };
+    recordEvents(res.events);
+    const { yellowMap, redMap } = collectCards(res.events);
+
+    const myG = session.iAmHome ? res.hg : res.ag;
+    const opG = session.iAmHome ? res.ag : res.hg;
+    const myPen = session.iAmHome ? res.penH : res.penA;
+    const opPen = session.iAmHome ? res.penA : res.penH;
+    const won = myG > opG || (myG === opG && (myPen ?? 0) > (opPen ?? 0));
+    const myResult: 'W' | 'D' | 'L' = myG > opG ? 'W' : myG < opG ? 'L' : won ? 'W' : 'D';
+
+    let coeffEarned = myG > opG ? coeffRules.win : myG === opG ? coeffRules.draw : coeffRules.loss;
+    let prize = 0, trustDelta = 0, repDelta = myG > opG ? 1 : myG < opG ? -1 : 0;
+    let eliminated = eu.eliminated, champion = eu.champion;
+    let nextRivals = [...rivalsFixed];
+    let nextLeague = [...eu.leagueMatches];
+    let nextKo = [...eu.knockout];
+    const newTrophies: Trophy[] = [];
+
+    if (session.match.stage === 'Lig') {
+      let playedRound = 0;
+      nextLeague = eu.leagueMatches.map((m) => {
+        if (m.week !== g.week || m.hg !== undefined) return m;
+        playedRound = m.round ?? 0;
+        if (m.home === g.teamId || m.away === g.teamId) {
+          const matchPrize = myG > opG ? prizeCfg.win : myG === opG ? prizeCfg.draw : prizeCfg.loss;
+          prize += matchPrize;
+          if (myG > opG) trustDelta += 2;
+          else if (myG < opG) trustDelta -= 1;
+          news.push(tNews(lang, myG > opG ? 'match_w' : myG === opG ? 'match_d' : 'match_l', {
+            tag: cupShort, home: findTeam(m.home).name, hg: res.hg, ag: res.ag, away: findTeam(m.away).name,
+            motm: ` (+${fmt(matchPrize)})`,
+          }));
+          return { ...m, hg: res.hg, ag: res.ag, events: res.events };
+        }
+        const r = simulateMatch(findTeam(m.home), findTeam(m.away));
+        recordEvents(r.events);
+        return { ...m, ...r };
+      });
+
+      if (playedRound === 7) {
+        const lTable = euroLeagueTable({ ...eu, leagueMatches: nextLeague }, [myTeam, ...nextRivals]);
+        const myPos = lTable.findIndex((r) => r.teamId === g.teamId) + 1;
+        if (myPos >= 1 && myPos <= 8) {
+          const usedNames = [myTeam.name, ...nextRivals.map((r) => r.name)];
+          const r16Team = generateTeam(`eu-r16-${uid()}`, pickEuroRivalSeeds(eu.cup, g.leagueId, usedNames, 1)[0]);
+          nextRivals = [...nextRivals, r16Team];
+          nextKo = [...nextKo, ...makeTwoLegTie('Son 16', EURO_KO_WEEKS['Son 16'], myPos <= 4 ? r16Team.id : g.teamId, myPos <= 4 ? g.teamId : r16Team.id)];
+          prize += prizeCfg.roundOf16; coeffEarned += EURO_COEFF_PASS; trustDelta += 5; repDelta += 2;
+        } else if (myPos >= 9 && myPos <= 24) {
+          const usedNames = [myTeam.name, ...nextRivals.map((r) => r.name)];
+          const poTeam = generateTeam(`eu-po-${uid()}`, pickEuroRivalSeeds(eu.cup, g.leagueId, usedNames, 1)[0]);
+          nextRivals = [...nextRivals, poTeam];
+          nextKo = [...nextKo, ...makeTwoLegTie('Play-Off', EURO_KO_WEEKS['Play-Off'], myPos <= 16 ? poTeam.id : g.teamId, myPos <= 16 ? g.teamId : poTeam.id)];
+          coeffEarned += EURO_COEFF_PASS; trustDelta += 2; repDelta += 1;
+        } else {
+          eliminated = true; trustDelta -= 3; repDelta -= 1;
+          news.push(tNews(lang, 'elim', { title: cupTitle }));
+        }
+      }
     } else {
-      setOfferModal(null);
-      setOfferFeedback('');
+      const koIdx = eu.knockout.findIndex((m) => m.week === g.week && m.hg === undefined);
+      if (koIdx !== -1) {
+        const m = eu.knockout[koIdx];
+        const matchPrize = myG > opG ? prizeCfg.win : myG === opG ? prizeCfg.draw : prizeCfg.loss;
+        prize += matchPrize;
+        const nm: Match = { ...m, hg: res.hg, ag: res.ag, events: res.events, penH: res.penH, penA: res.penA };
+        nextKo = eu.knockout.map((x, idx) => (idx === koIdx ? nm : x));
+
+        if (m.leg === 1) {
+          news.push(tNews(lang, myG > opG ? 'match_w' : myG === opG ? 'match_d' : 'match_l', { tag: `${cupShort} ${m.stage} (1)`, home: findTeam(m.home).name, hg: res.hg, ag: res.ag, away: findTeam(m.away).name, motm: ` (+${fmt(matchPrize)})` }));
+        } else {
+          const leg1 = m.leg === 2 ? eu.knockout.find((x) => x.stage === m.stage && x.leg === 1) : undefined;
+          const aggH = res.hg + (leg1?.ag ?? 0);
+          const aggA = res.ag + (leg1?.hg ?? 0);
+          const myAgg = session.iAmHome ? aggH : aggA;
+          const opAgg = session.iAmHome ? aggA : aggH;
+          const tiedWon = myAgg > opAgg || (myAgg === opAgg && (myPen ?? 0) > (opPen ?? 0));
+          const penTxt = res.penH !== undefined ? ` (${res.penH}-${res.penA} P)` : '';
+          const aggTxt = m.leg === 2 ? ` [${aggH}-${aggA}]` : '';
+
+          if (tiedWon) {
+            if (m.stage === 'Final') {
+              const stageAndChampPrize = prizeCfg.final + prizeCfg.champion;
+              champion = true; prize += stageAndChampPrize; coeffEarned += EURO_COEFF_CHAMPION; trustDelta += 15;
+              repDelta += eu.cup === 'UCL' ? 12 : eu.cup === 'UEL' ? 8 : 6;
+              const kindMap: Record<CupType, Trophy['kind']> = { UCL: 'ucl', UEL: 'uel', UECL: 'uecl' };
+              newTrophies.push({ season: g.season, club: myTeam.name, title: cupTitle, kind: kindMap[eu.cup] });
+              news.push(tNews(lang, 'champ_win', { title: cupTitle, team: myTeam.name, prize: ` (+${fmt(prize)})` }));
+            } else {
+              const koOrder: EuroStage[] = ['Play-Off', 'Son 16', 'Çeyrek Final', 'Yarı Final', 'Final'];
+              const nextStage = koOrder[koOrder.indexOf(m.stage as EuroStage) + 1] as 'Son 16' | 'Çeyrek Final' | 'Yarı Final' | 'Final';
+              const stagePrize =
+                nextStage === 'Son 16' ? prizeCfg.roundOf16
+                : nextStage === 'Çeyrek Final' ? prizeCfg.quarterFinal
+                : nextStage === 'Yarı Final' ? prizeCfg.semiFinal
+                : prizeCfg.final;
+              const usedNames = [myTeam.name, ...nextRivals.map((x) => x.name)];
+              const nxtTeam = generateTeam(`eu-ko-${uid()}`, pickEuroRivalSeeds(eu.cup, g.leagueId, usedNames, 1)[0]);
+              nextRivals = [...nextRivals, nxtTeam];
+              const iHostFirst = Math.random() < 0.5;
+              nextKo = [...nextKo, ...makeTwoLegTie(nextStage, EURO_KO_WEEKS[nextStage], iHostFirst ? g.teamId : nxtTeam.id, iHostFirst ? nxtTeam.id : g.teamId)];
+              prize += stagePrize; coeffEarned += EURO_COEFF_PASS; trustDelta += 6; repDelta += 3;
+              news.push(tNews(lang, 'match_w', { tag: `${cupShort} ${m.stage}`, home: findTeam(m.home).name, hg: res.hg, ag: `${res.ag}${penTxt}${aggTxt}`, away: findTeam(m.away).name, motm: ` (+${fmt(matchPrize + stagePrize)})` }));
+            }
+          } else {
+            eliminated = true; trustDelta -= 2;
+            news.push(tNews(lang, 'match_l', { tag: `${cupShort} ${m.stage}`, home: findTeam(m.home).name, hg: res.hg, ag: `${res.ag}${penTxt}${aggTxt}`, away: findTeam(m.away).name, motm: ` (+${fmt(matchPrize)})` }));
+          }
+        }
+      }
+    }
+
+    nextRivals = nextRivals.map((rv) => ({
+      ...rv,
+      players: rv.players.map((p) => {
+        const gl = goalMap.get(p.id) || 0, as = assistMap.get(p.id) || 0, played = rv.xi.includes(p.id);
+        return { ...p, euGoals: p.euGoals + gl, euAssists: p.euAssists + as, euApps: p.euApps + (played ? 1 : 0), cGoals: p.cGoals + gl, cAssists: p.cAssists + as, cApps: p.cApps + (played ? 1 : 0) };
+      }),
+    }));
+
+    const playedSet = new Set(res.playedIds);
+    const updatedMePlayers = myTeam.players.map((p) => {
+      const cardRes = applyCardOutcome(p, yellowMap, redMap, true, news, lang);
+      if (p.inj > 0) return { ...p, ...cardRes };
+      const gl = goalMap.get(p.id) || 0, as = assistMap.get(p.id) || 0, played = playedSet.has(p.id);
+      let { form, morale, inj } = p;
+      if (played) {
+        form += (myResult === 'W' ? 0.4 : myResult === 'L' ? -0.4 : 0) + gl * 0.5 + as * 0.3;
+        morale += myResult === 'W' ? 3 : myResult === 'L' ? -2 : 0;
+        if (Math.random() < 0.02) { inj = rnd(1, 4); news.push(tNews(lang, 'injury', { player: p.name, weeks: inj })); }
+      }
+      return {
+        ...p, ...cardRes, form: clamp(form, 1, 10), morale: clamp(morale, 40, 100), inj,
+        euGoals: p.euGoals + gl, euAssists: p.euAssists + as, euApps: p.euApps + (played ? 1 : 0),
+        cGoals: p.cGoals + gl, cAssists: p.cAssists + as, cApps: p.cApps + (played ? 1 : 0),
+      };
+    });
+
+    const teams = g.teams.map((tm) =>
+      tm.id === g.teamId
+        ? { ...tm, formation: res.finalFormation, xi: buildXI(updatedMePlayers, res.finalFormation, myTeam.xi), players: updatedMePlayers, budget: +(tm.budget + prize).toFixed(1) }
+        : tm
+    );
+
+    const nextProfile = recordProfileMatch(g.profile, myG, opG, repDelta);
+    if (newTrophies.length) nextProfile.trophies = [...newTrophies, ...nextProfile.trophies];
+
+    const currentLeagueObj = LEAGUES.find((l) => l.id === g.leagueId)!;
+    const nextCountryPoints = { ...g.countryPoints };
+    if (!currentLeagueObj.isSecondDiv) {
+      nextCountryPoints[g.leagueId] = +((nextCountryPoints[g.leagueId] || 0) + coeffEarned).toFixed(2);
+    }
+
+    const nextTrust = clamp(g.trust + trustDelta, 0, 100);
+    const nextOver = nextTrust <= 0;
+    const np = evaluateCriticalMatchNewspaper({
+      phase: 'post', lang, country: currentLeagueObj.country, season: g.season,
+      kind: 'euro', stage: session.match.stage, round: session.match.round,
+      myTeamName: myTeam.name, oppTeamName: session.oppTeam.name, myGoals: myG, oppGoals: opG,
+      wonOnPens: myG === opG && (myPen ?? 0) > (opPen ?? 0),
+      lostOnPens: myG === opG && (myPen ?? 0) < (opPen ?? 0),
+      week: g.week, totalWeeks: 34, myRank: 1, oppRank: 1, tableLength: 20, relCount: 3, pointsGapToFirst: 0,
+      trust: nextTrust, motmName: res.motm?.name,
+    });
+    if (np) setNewspaper(np);
+
+    const nextGameState: Game = {
+      ...g,
+      teams, profile: nextProfile, countryPoints: nextCountryPoints, trust: nextTrust,
+      over: nextOver,
+      overReason: nextOver ? 'trust' : g.overReason,
+      jobOffers: nextOver ? generateJobOffers(nextProfile, currentLeagueObj.id, myTeam.name, 2, g.leagueQuotas, true, 0, lang) : g.jobOffers,
+      euro: { ...eu, rivals: nextRivals, leagueMatches: nextLeague, knockout: nextKo, eliminated, champion },
+      news: [...news.reverse(), ...g.news].slice(0, 60),
+    };
+    setG(nextGameState);
+    setHint(''); setMsg('');
+    if (activeSlot !== null) {
+      void saveToSlot(activeSlot, nextGameState);
     }
   };
+
+  const commitCup = (session: LiveSession, res: LiveResult) => {
+    if (!g.cup || !g.teamId || !g.leagueId) return;
+    const cup = g.cup;
+    const currentLeagueObj = LEAGUES.find((l) => l.id === g.leagueId)!;
+    const cupTitle = tLeagueCupName(lang, currentLeagueObj);
+    const myTeam: Team = { ...session.myTeam, formation: res.finalFormation };
+    const idx = cup.matches.findIndex((m) => m.week === g.week && m.hg === undefined);
+    if (idx === -1) return;
+    const m = cup.matches[idx];
+    const stage = m.stage as DomStage;
+    const findName = (id: string) => g.teams.find((x) => x.id === id)?.name || cup.extraTeams.find((x) => x.id === id)?.name || '?';
+
+    const myG = session.iAmHome ? res.hg : res.ag;
+    const opG = session.iAmHome ? res.ag : res.hg;
+    const myPen = session.iAmHome ? res.penH : res.penA;
+    const opPen = session.iAmHome ? res.penA : res.penH;
+
+    const updatedMatch: Match = { ...m, hg: res.hg, ag: res.ag, events: res.events, penH: res.penH, penA: res.penA };
+    let nextMatches = cup.matches.map((x, i) => (i === idx ? updatedMatch : x));
+    let nextExtra = [...cup.extraTeams];
+    let nextUsed = [...cup.usedOppIds];
+    let eliminated = cup.eliminated, champion = cup.champion;
+    let prize = 0, trustDelta = 0, repDelta = myG > opG ? 1 : myG < opG ? -1 : 0;
+    const newTrophies: Trophy[] = [];
+    const news: string[] = [];
+    let won = myG > opG;
+
+    if (m.leg === 1) {
+      news.push(tNews(lang, 'match_d', { tag: `${cupTitle} ${stage} (1)`, home: findName(m.home), hg: res.hg, ag: res.ag, away: findName(m.away), motm: '' }));
+    } else {
+      const leg1 = m.leg === 2 ? cup.matches.find((x) => x.stage === stage && x.leg === 1) : undefined;
+      const aggH = res.hg + (leg1?.ag ?? 0);
+      const aggA = res.ag + (leg1?.hg ?? 0);
+      const myAgg = session.iAmHome ? aggH : aggA;
+      const opAgg = session.iAmHome ? aggA : aggH;
+      won = myAgg > opAgg || (myAgg === opAgg && (myPen ?? 0) > (opPen ?? 0));
+      const penTxt = res.penH !== undefined ? ` (${res.penH}-${res.penA} P)` : '';
+      const aggTxt = m.leg === 2 ? ` [${aggH}-${aggA}]` : '';
+      news.push(tNews(lang, won ? 'match_w' : 'match_l', { tag: `${cupTitle} ${stage}`, home: findName(m.home), hg: res.hg, ag: `${res.ag}${penTxt}${aggTxt}`, away: findName(m.away), motm: '' }));
+
+      if (won) {
+        prize = DOM_PRIZE[stage];
+        if (stage === 'Final') {
+          champion = true; trustDelta = 12; repDelta = 6;
+          newTrophies.push({ season: g.season, club: myTeam.name, title: cupTitle, kind: 'cup' });
+          news.push(tNews(lang, 'champ_win', { title: cupTitle, team: myTeam.name, prize: ` (+${fmt(prize)})` }));
+        } else {
+          const order: DomStage[] = ['Son 16', 'Çeyrek Final', 'Yarı Final', 'Final'];
+          const nextStage = order[order.indexOf(stage) + 1];
+          const cupLeagueObj = LEAGUES.find((l) => l.id === g.leagueId) || LEAGUES[0];
+          const draw = drawDomesticOpponent(nextStage, g.teams, countryCupPool(cupLeagueObj, undefined, g.worldTeams, g.worldLeagues), g.teamId, nextUsed, nextExtra.map((x) => x.name));
+          if (draw.extra) nextExtra = [...nextExtra, draw.extra];
+          nextUsed = [...nextUsed, draw.oppId];
+          const iHostFirst = Math.random() < 0.5;
+          nextMatches = [...nextMatches, ...makeTwoLegTie(nextStage, DOM_WEEKS[nextStage], iHostFirst ? g.teamId : draw.oppId, iHostFirst ? draw.oppId : g.teamId)];
+          trustDelta = 3;
+        }
+      } else {
+        eliminated = true; trustDelta = -2;
+      }
+    }
+
+    const goalMap = new Map<string, number>();
+    const assistMap = new Map<string, number>();
+    res.events.forEach((e) => {
+      if (e.kind === 'goal') {
+        goalMap.set(e.pid, (goalMap.get(e.pid) || 0) + 1);
+        if (e.assistId) assistMap.set(e.assistId, (assistMap.get(e.assistId) || 0) + 1);
+      }
+    });
+    const { yellowMap, redMap } = collectCards(res.events);
+    const playedSet = new Set(res.playedIds);
+
+    const applyCupStats = (pl: Player, isMePlayer: boolean, played: boolean): Player => {
+      const gl = goalMap.get(pl.id) || 0, as = assistMap.get(pl.id) || 0;
+      if (!isMePlayer) {
+        return { ...pl, cupGoals: pl.cupGoals + gl, cupAssists: pl.cupAssists + as, cupApps: pl.cupApps + (played ? 1 : 0), cGoals: pl.cGoals + gl, cAssists: pl.cAssists + as, cApps: pl.cApps + (played ? 1 : 0) };
+      }
+      const cardRes = applyCardOutcome(pl, yellowMap, redMap, true, news, lang);
+      if (pl.inj > 0) return { ...pl, ...cardRes };
+      let { form, morale, inj } = pl;
+      if (played) {
+        form += (won ? 0.4 : -0.3) + gl * 0.5 + as * 0.3;
+        morale += won ? 3 : -2;
+        if (Math.random() < 0.02) { inj = rnd(1, 3); news.push(tNews(lang, 'injury', { player: pl.name, weeks: inj })); }
+      }
+      return {
+        ...pl, ...cardRes, form: clamp(form, 1, 10), morale: clamp(morale, 40, 100), inj,
+        cupGoals: pl.cupGoals + gl, cupAssists: pl.cupAssists + as, cupApps: pl.cupApps + (played ? 1 : 0),
+        cGoals: pl.cGoals + gl, cAssists: pl.cAssists + as, cApps: pl.cApps + (played ? 1 : 0),
+      };
+    };
+
+    const oppId = m.home === g.teamId ? m.away : m.home;
+    const teams = g.teams.map((tm) => {
+      if (tm.id === g.teamId) {
+        const updatedPlayers = myTeam.players.map((p) => applyCupStats(p, true, playedSet.has(p.id)));
+        return { ...tm, formation: res.finalFormation, xi: buildXI(updatedPlayers, res.finalFormation, myTeam.xi), players: updatedPlayers, budget: +(tm.budget + prize).toFixed(1) };
+      }
+      if (tm.id === oppId) return { ...tm, players: tm.players.map((p) => applyCupStats(p, false, tm.xi.includes(p.id))) };
+      return tm;
+    });
+
+    nextExtra = nextExtra.map((tm) => (tm.id === oppId ? { ...tm, players: tm.players.map((p) => applyCupStats(p, false, tm.xi.includes(p.id))) } : tm));
+    const nextProfile = recordProfileMatch(g.profile, myG, opG, repDelta);
+    if (newTrophies.length) nextProfile.trophies = [...newTrophies, ...nextProfile.trophies];
+
+    const nextTrust = clamp(g.trust + trustDelta, 0, 100);
+    const nextOver = nextTrust <= 0;
+    const np = evaluateCriticalMatchNewspaper({
+      phase: 'post', lang, country: currentLeagueObj.country, season: g.season,
+      kind: 'cup', stage,
+      myTeamName: myTeam.name, oppTeamName: session.oppTeam.name, myGoals: myG, oppGoals: opG,
+      wonOnPens: myG === opG && (myPen ?? 0) > (opPen ?? 0),
+      lostOnPens: myG === opG && (myPen ?? 0) < (opPen ?? 0),
+      week: g.week, totalWeeks: 34, myRank: 1, oppRank: 1, tableLength: 20, relCount: 3, pointsGapToFirst: 0,
+      trust: nextTrust, motmName: res.motm?.name,
+    });
+    if (np) setNewspaper(np);
+
+    const nextGameState: Game = {
+      ...g, teams, profile: nextProfile, trust: nextTrust,
+      over: nextOver,
+      overReason: nextOver ? 'trust' : g.overReason,
+      jobOffers: nextOver ? generateJobOffers(nextProfile, currentLeagueObj.id, myTeam.name, 2, g.leagueQuotas, true, 0, lang) : g.jobOffers,
+      cup: { ...cup, matches: nextMatches, extraTeams: nextExtra, usedOppIds: nextUsed, eliminated, champion },
+      news: [...news.reverse(), ...g.news].slice(0, 60),
+    };
+    setG(nextGameState);
+    setHint(''); setMsg('');
+    if (activeSlot !== null) {
+      void saveToSlot(activeSlot, nextGameState);
+    }
+  };
+
+  const commitLeague = (session: LiveSession, res: LiveResult) => {
+    const league = LEAGUES.find((l) => l.id === g.leagueId) || LEAGUES[0];
+    const teams0 = g.teams.map((tm) => ({
+      ...tm,
+      formation: tm.id === g.teamId ? res.finalFormation : tm.formation,
+      xi: tm.id === g.teamId ? buildXI(tm.players, res.finalFormation, session.myTeam.xi) : buildXI(tm.players, tm.formation),
+    }));
+    const byId = new Map<string, Team>(teams0.map((x): [string, Team] => [x.id, x]));
+    const resMap = new Map<string, 'W' | 'D' | 'L'>();
+    const goalMap = new Map<string, number>();
+    const assistMap = new Map<string, number>();
+    const weekEvents: MatchEvent[] = [];
+    const news: string[] = [];
+    const returnedToPool: Player[] = [];
+    let trustDelta = 0, myG = 0, opG = 0;
+
+    const matches = g.matches.map((m) => {
+      if (m.week !== g.week) return m;
+      const isMine = m.home === g.teamId || m.away === g.teamId;
+      const hTeamObj = byId.get(m.home) || teams0[0];
+      const aTeamObj = byId.get(m.away) || teams0[1] || teams0[0];
+      const r = isMine ? { hg: res.hg, ag: res.ag, events: res.events } : simulateMatch(hTeamObj, aTeamObj);
+      resMap.set(m.home, r.hg > r.ag ? 'W' : r.hg < r.ag ? 'L' : 'D');
+      resMap.set(m.away, r.ag > r.hg ? 'W' : r.ag < r.hg ? 'L' : 'D');
+      weekEvents.push(...r.events);
+      r.events.forEach((e) => {
+        if (e.kind === 'goal') {
+          goalMap.set(e.pid, (goalMap.get(e.pid) || 0) + 1);
+          if (e.assistId) assistMap.set(e.assistId, (assistMap.get(e.assistId) || 0) + 1);
+        }
+      });
+      if (isMine) {
+        const motmText = res.motm ? ` • MOTM: ${res.motm.name} (${res.motm.rating})` : '';
+        const iAmHome = m.home === g.teamId;
+        myG = iAmHome ? r.hg : r.ag;
+        opG = iAmHome ? r.ag : r.hg;
+        news.push(tNews(lang, myG > opG ? 'match_w' : myG === opG ? 'match_d' : 'match_l', {
+          tag: `${trText(lang, 'fixWeekShort')}${g.week + 1}`,
+          home: hTeamObj.name,
+          hg: r.hg,
+          ag: r.ag,
+          away: aTeamObj.name,
+          motm: motmText,
+        }));
+        const d = (byId.get(g.teamId!)?.rating ?? 70) - (byId.get(iAmHome ? m.away : m.home)?.rating ?? 70);
+        if (myG > opG) trustDelta += d < -5 ? 3 : 2;
+        else if (myG < opG) trustDelta -= d > 5 ? 3 : 2;
+        else trustDelta += d < -5 ? 1 : d > 5 ? -1 : 0;
+      }
+      return { ...m, ...r };
+    });
+
+    const { yellowMap, redMap } = collectCards(weekEvents);
+    const myPlayed = new Set(res.playedIds);
+
+    const teams = teams0.map((tm) => {
+      const isMe = tm.id === g.teamId;
+      const r = resMap.get(tm.id);
+      const trMeta = isMe ? getTrainingMeta(tm.trainingFocus) : TRAINING_PROGRAMS[0];
+      const fitStars = isMe ? (tm.staff?.fitness?.stars || 0) : 0;
+      const facLvl = isMe ? (tm.trainingFacilityLevel || 1) : 1;
+
+      const players: Player[] = [];
+      for (const rawPlayer of tm.players) {
+        let cur: Player = rawPlayer;
+        if (isMe && (cur.loanStatus === 'loaned_out' || cur.loanStatus === 'loaned_in')) {
+          const ticked = tickLoanPlayer(cur, news, returnedToPool, tm.staff, facLvl, lang);
+          if (!ticked.player) continue;
+          cur = ticked.player;
+        }
+        const cardRes = applyCardOutcome(cur, yellowMap, redMap, isMe, news, lang);
+        let { form, morale, inj } = cur;
+        const gl = goalMap.get(cur.id) || 0, as = assistMap.get(cur.id) || 0;
+        const played = isMe ? myPlayed.has(cur.id) : tm.xi.includes(cur.id);
+        if (inj > 0) {
+          const fastHeal = isMe && (trMeta.focus === 'Kondisyon' || fitStars >= 4) && Math.random() < 0.25 ? 2 : 1;
+          inj = Math.max(0, inj - fastHeal);
+        } else if (played) {
+          form += (r === 'W' ? 0.5 : r === 'L' ? -0.5 : 0) + gl * 0.5 + as * 0.3 + (isMe ? trMeta.formDelta : 0);
+          morale += r === 'W' ? 3 : r === 'L' ? -3 : 0;
+          const injProb = 0.03 * (isMe ? trMeta.injRisk * (1 - fitStars * 0.05) : 1);
+          if (Math.random() < injProb) { inj = rnd(1, 6); if (isMe) news.push(tNews(lang, 'injury', { player: cur.name, weeks: inj })); }
+        } else {
+          form += (5 - form) * 0.3 + (isMe ? trMeta.formDelta * 0.5 : 0);
+          morale -= 1;
+        }
+
+        let updated: Player = {
+          ...cur, ...cardRes, form: clamp(form, 1, 10), morale: clamp(morale, 40, 100), inj,
+          goals: cur.goals + gl, assists: cur.assists + as, apps: cur.apps + (played ? 1 : 0),
+          cGoals: cur.cGoals + gl, cAssists: cur.cAssists + as, cApps: cur.cApps + (played ? 1 : 0),
+        };
+
+        if (isMe && updated.loanStatus !== 'loaned_out') {
+          const gain = weeklyDevGain(updated, false, tm.staff, tm.trainingFocus, facLvl);
+          const grown = applyBalancedGrowth(updated, gain);
+          updated = grown.player;
+          if (grown.leveled) news.push(tNews(lang, 'dev', { player: updated.name, rating: updated.rating }));
+        }
+        players.push(updated);
+      }
+
+      let budget = tm.budget;
+      if (isMe) {
+        const stadBonus = Math.max(0, (tm.stadiumLevel || 1) - 1) * 0.35;
+        const weeklyIncome = 1.2 + tm.rating / 22 + stadBonus + (r === 'W' ? 2.0 : r === 'D' ? 0.5 : 0);
+        const weeklyWage = totalWeeklyWage(players, tm.staff);
+        budget = +(tm.budget + weeklyIncome - weeklyWage).toFixed(1);
+      }
+      const nextXi = buildXI(players, tm.formation, tm.xi);
+      return { ...tm, players, budget, xi: nextXi };
+    });
+
+    const nextWeek = g.week + 1;
+    const totalWeeks = matches.length ? Math.max(...matches.map((m) => m.week)) + 1 : Math.max(1, (teams.length - 1) * 2);
+    const half = Math.floor(totalWeeks / 2);
+
+    const curCycle = hydrateIntlCycle(g.intlCycle, g.season);
+    const enteringWinterStart = nextWeek === half - 1;
+    const enteringWinterBreak = nextWeek === half;
+    const enteringIntlBreak =
+      !enteringWinterBreak &&
+      nextWeek < totalWeeks &&
+      INTL_BREAK_WEEKS.includes(nextWeek) &&
+      !curCycle.playedBreakWeeks.includes(nextWeek);
+
+    const nextPhase: Phase = enteringWinterBreak ? 'winter' : enteringIntlBreak ? 'intl_break' : 'season';
+    const nextBreakWeeks = enteringWinterBreak ? 1 : 0;
+    const nextWindowOpen = nextWeek < 2 || enteringWinterStart || enteringWinterBreak;
+
+    const worldPool = [...teams, ...(g.worldTeams || []).filter((wt) => !teams.some((t0) => t0.id === wt.id)), ...(g.euro?.rivals || []), ...(g.cup?.extraTeams || [])];
+    const nextWorldLeagues = advanceWorldLeaguesWeek(g.worldLeagues, worldPool, league.id, nextWeek);
+
+    const refreshTransfer = nextWeek % 6 === 0 || enteringWinterStart || enteringWinterBreak;
+    const clubSaleList = refreshTransfer ? genClubSaleList(worldPool, g.teamId!) : g.clubSaleList;
+    const clubLoanList = refreshTransfer ? genClubLoanList(worldPool, g.teamId!) : g.clubLoanList;
+    const freeAgents = [...g.freeAgents, ...returnedToPool];
+    const coachMarket = refreshTransfer ? genCoachMarket() : g.coachMarket;
+
+    if (enteringIntlBreak) {
+      news.push(trText(lang, 'intlBreakBanner'));
+    }
+
+    let nextAcademy = g.academy;
+    const youthCoachStars = teams.find((x) => x.id === g.teamId)?.staff?.youth?.stars || 0;
+    if (nextWeek % 4 === 0 && g.academy.youth.length > 0) {
+      const developed = g.academy.youth.map((y) => {
+        const cap = Math.min(y.pot ?? 85, 65 + g.academy.level * 5 + youthCoachStars);
+        if (y.rating < cap && Math.random() < 0.25 + g.academy.level * 0.06 + youthCoachStars * 0.04) {
+          const rating = y.rating + 1;
+          return { ...y, rating, val: valueOf(rating, y.age), wage: wageOf(rating) };
+        }
+        return y;
+      });
+      nextAcademy = { ...nextAcademy, youth: developed };
+    }
+
+    const updatedMe = teams.find((x) => x.id === g.teamId) || teams[0];
+    const validPlayerIds = new Set(updatedMe.players.map((p) => p.id));
+    let nextOffers = nextWindowOpen ? g.offers.filter((o) => o.expiresWeek >= nextWeek && validPlayerIds.has(o.playerId)) : [];
+
+    if (nextWindowOpen && nextWeek < totalWeeks) {
+      const freshOffer = maybeGenerateIncomingOffer(updatedMe, nextOffers, nextWeek, g.season, worldPool);
+      if (freshOffer) {
+        const target = updatedMe.players.find((p) => p.id === freshOffer.playerId);
+        if (target) {
+          nextOffers = [freshOffer, ...nextOffers];
+          news.push(tNews(lang, 'offer_in', { club: freshOffer.club, player: target.name, amount: fmt(freshOffer.amount) }));
+        }
+      }
+    }
+
+    const repMatchDelta = myG > opG ? 0.5 : myG < opG ? -0.5 : 0;
+    let nextProfile = recordProfileMatch(g.profile, myG, opG, repMatchDelta);
+    const trust = clamp(g.trust + trustDelta, 0, 100);
+    const over = trust <= 0;
+    let nextJobOffers = g.jobOffers;
+    let nextCountryPoints = { ...g.countryPoints };
+    let nextSeasonCoeffHistory: Record<number, Record<string, number>> = { ...(g.seasonCoeffHistory || {}) };
+    let nextLeagueQuotas = { ...g.leagueQuotas };
+
+    const afterTable = buildTable(teams, matches);
+
+    if (nextWeek >= totalWeeks && !over) {
+      const posMe = afterTable.findIndex((r) => r.teamId === g.teamId) + 1;
+      const exp = expectedRank(teams, g.teamId!);
+      const repSeasonDelta = clamp((exp - posMe) * 1.5, -8, 10) + (posMe === 1 ? 8 : 0);
+      nextProfile = { ...nextProfile, rep: clamp(Math.round(nextProfile.rep + repSeasonDelta), 10, 100) };
+
+      let seasonSuccessBonus = posMe <= exp ? 1 : 0;
+      if (posMe === 1) {
+        seasonSuccessBonus += 2;
+        nextProfile = {
+          ...nextProfile,
+          trophies: [{ season: g.season, club: updatedMe.name, title: tLeagueName(lang, league), kind: 'league' }, ...nextProfile.trophies],
+        };
+        news.push(tNews(lang, 'champ_win', { title: tLeagueName(lang, league), team: updatedMe.name, prize: '' }));
+      }
+      if (g.cup?.champion) seasonSuccessBonus += 1;
+      if (g.euro?.champion) seasonSuccessBonus += 2;
+
+      const myLivePts = league.isSecondDiv ? 0 : (nextCountryPoints[league.id] ?? 0);
+      const seasonPoints = simulateSeasonCpuEuroPoints(league.id, g.leagueQuotas, myLivePts);
+      nextCountryPoints = seasonPoints;
+      nextSeasonCoeffHistory[g.season] = { ...seasonPoints };
+
+      const upcomingSeason = g.season + 1;
+      nextLeagueQuotas = computeNextSeasonQuotas(upcomingSeason, nextSeasonCoeffHistory, g.leagueQuotas);
+
+      const relegated = posMe > afterTable.length - league.rel;
+      nextJobOffers = generateJobOffers(
+        nextProfile, league.id, updatedMe.name, relegated ? 2 : 3, nextLeagueQuotas, relegated, seasonSuccessBonus, lang
+      );
+    } else if (over) {
+      nextProfile = { ...nextProfile, rep: clamp(Math.round(nextProfile.rep - 6), 15, 100) };
+      nextJobOffers = generateJobOffers(nextProfile, league.id, updatedMe.name, 2, nextLeagueQuotas, true, 0, lang);
+    }
+
+    const myRankAfter = afterTable.findIndex((r) => r.teamId === g.teamId) + 1;
+    const oppRankAfter = afterTable.findIndex((r) => r.teamId === session.oppTeam.id) + 1;
+    const firstPts = afterTable[0]?.pts ?? 0;
+    const myPts = afterTable.find((r) => r.teamId === g.teamId)?.pts ?? 0;
+    const np = evaluateCriticalMatchNewspaper({
+      phase: 'post', lang, country: league.country, season: g.season, kind: 'league',
+      myTeamName: session.myTeam.name, oppTeamName: session.oppTeam.name,
+      myGoals: myG, oppGoals: opG, week: g.week, totalWeeks,
+      myRank: myRankAfter, oppRank: oppRankAfter, tableLength: afterTable.length,
+      relCount: league.rel, pointsGapToFirst: Math.max(0, firstPts - myPts),
+      trust, motmName: res.motm?.name,
+    });
+    if (np) setNewspaper(np);
+
+    const candidateState: Game = { ...g, teams, matches, week: nextWeek, phase: nextPhase, breakWeeks: nextBreakWeeks };
+    const nextWinKey = currentWindowKey(candidateState, totalWeeks);
+    const prevWinKey = currentWindowKey(g, totalWeeks);
+
+    const baseState: Game = {
+      ...g, teams, worldLeagues: nextWorldLeagues, matches, week: nextWeek, clubSaleList, clubLoanList, freeAgents, coachMarket,
+      intlCycle: curCycle,
+      phase: nextPhase, breakWeeks: nextBreakWeeks, trust, over,
+      profile: nextProfile, countryPoints: nextCountryPoints, seasonCoeffHistory: nextSeasonCoeffHistory, leagueQuotas: nextLeagueQuotas,
+      offers: nextOffers, jobOffers: nextJobOffers, academy: nextAcademy,
+      usedBoardRequestsWindow: nextWinKey,
+      usedBoardRequests: nextWinKey !== prevWinKey ? {} : (g.usedBoardRequests || {}),
+      overReason: over ? 'trust' : g.overReason,
+      news: [...news.reverse(), ...g.news].slice(0, 60),
+    };
+
+    const oppMoves = simulateOpponentTransfers(baseState);
+    if (oppMoves.length) baseState.news = [...oppMoves, ...baseState.news].slice(0, 60);
+
+    const finalState = enteringWinterStart || enteringWinterBreak ? applyAgreedFutureTransfers(baseState, 'winter').game : baseState;
+    setG(finalState);
+    setHint(''); setMsg('');
+    if (activeSlot !== null) {
+      void saveToSlot(activeSlot, finalState);
+    }
+  };
+
+  const handleLiveComplete = (res: LiveResult) => {
+    if (!live) return;
+    const session = live;
+    setLive(null);
+    if (session.kind === 'euro') commitEuro(session, res);
+    else if (session.kind === 'cup') commitCup(session, res);
+    else commitLeague(session, res);
+  };
+
+  const newSeason = (opts?: { renewed?: boolean }) => {
+    const league = LEAGUES.find((l) => l.id === g.leagueId) || LEAGUES[0];
+    const upcomingSeason = g.season + 1;
+    const savedCoeffHistory: Record<number, Record<string, number>> = {
+      ...(g.seasonCoeffHistory || {}),
+      ...(g.season === 1 && Object.values(g.countryPoints || {}).some((v) => v > 0) && !g.seasonCoeffHistory?.[1]
+        ? { 1: { ...g.countryPoints } }
+        : {}),
+    };
+    const nextSeasonQuotaMap = computeNextSeasonQuotas(upcomingSeason, savedCoeffHistory, g.leagueQuotas);
+    const nextQuotaForMyLeague = nextSeasonQuotaMap[league.id] ?? { ucl: league.ucl, uel: league.uel, uecl: league.uecl };
+
+    const table = buildTable(g.teams, g.matches);
+    const posMe = Math.max(1, table.findIndex((r) => r.teamId === g.teamId) + 1);
+    const exp = expectedRank(g.teams, g.teamId!);
+    const meCurrent = g.teams.find((x) => x.id === g.teamId) || g.teams[0];
+
+    const targetEval = evaluateSeasonTargetOutcome(
+      league,
+      meCurrent,
+      posMe,
+      nextQuotaForMyLeague,
+      g.cup,
+      g.euro,
+      g.trust
+    );
+
+    const pairedPair = SIX_LEAGUE_PAIRS.find(([a, b]) => a === league.id || b === league.id);
+    const isTopOfSixPair = !!pairedPair && pairedPair[0] === league.id;
+    const isBottomOfSixPair = !!pairedPair && pairedPair[1] === league.id;
+    const swapCount = pairedPair ? 3 : 0;
+
+    const sixTransitions = computeSixLeaguePairTransitions(g, table);
+    const relRows = swapCount > 0 && isTopOfSixPair ? table.slice(-swapCount) : [];
+    const relIds = new Set(relRows.map((r) => r.teamId));
+    if (relIds.has(g.teamId!)) {
+      const rescueJobs = g.jobOffers.length
+        ? g.jobOffers
+        : generateJobOffers({ ...g.profile, rep: Math.max(15, g.profile.rep - 5) }, league.id, meCurrent.name, 2, nextSeasonQuotaMap, true, 0, lang);
+      const relegatedGame: Game = {
+        ...g,
+        leagueQuotas: nextSeasonQuotaMap,
+        seasonCoeffHistory: savedCoeffHistory,
+        trust: clamp(g.trust + targetEval.trustDelta, 0, 100),
+        over: true,
+        overReason: 'relegated',
+        jobOffers: rescueJobs,
+        news: [`${meCurrent.name} — ${targetEval.summary}`, ...g.news].slice(0, 60),
+      };
+      setG(relegatedGame);
+      if (activeSlot !== null) void saveToSlot(activeSlot, relegatedGame);
+      return;
+    }
+
+    const wonLeague = posMe === 1;
+    const wonCup = !!g.cup?.champion;
+    const wonEuro = !!g.euro?.champion;
+    const trophyCount = (wonLeague ? 1 : 0) + (wonCup ? 1 : 0) + (wonEuro ? 1 : 0);
+
+    const delta = clamp((exp - posMe) * 3, -20, 25) + (wonLeague ? 15 : 0) + (trophyCount >= 2 ? 10 : 0) + targetEval.trustDelta;
+    const trust = clamp(g.trust + delta, 0, 100);
+    const over = trust <= 0 || targetEval.shouldFire;
+    if (!over && opts?.renewed !== true) {
+      const tRank0 = computeTeamSeasonTarget(league, { name: meCurrent.name, rating: meCurrent.rating }, nextQuotaForMyLeague).targetRank;
+      const grade0 = computeSeasonGrade(posMe, tRank0, wonCup, wonEuro);
+      if (grade0 === 'A' || grade0 === 'B' || grade0 === 'C') {
+        setRenewal({ grade: grade0, pos: posMe, summary: targetEval.summary, trust: Math.round(trust), promoted: isBottomOfSixPair && posMe <= 3 });
+        return;
+      }
+    }
+    const prize = Math.round((g.teams.length - posMe) * 1.2 + (wonLeague ? 20 : 0)) + 15;
+
+    const expiredPlayersToFree: Player[] = [];
+    const coachLevelUps: string[] = [];
+    const newlyRetiredRecords: RetiredRegenEntry[] = [];
+
+    const movingIds = new Set<string>(
+      swapCount > 0
+        ? (isTopOfSixPair ? table.slice(-swapCount) : isBottomOfSixPair ? table.slice(0, swapCount) : []).map((r) => r.teamId)
+        : []
+    );
+
+    const promotedMe = !over && isBottomOfSixPair && movingIds.has(g.teamId!);
+    const survivors = g.teams
+      .filter((tm) => !movingIds.has(tm.id) || (promotedMe && tm.id === g.teamId))
+      .map((tm) => {
+        const isMe = tm.id === g.teamId;
+        let nextStaff = tm.staff;
+        if (isMe && tm.staff) {
+          const updatedStaff: Partial<Record<CoachRole, StaffCoach>> = {};
+          (Object.keys(tm.staff) as CoachRole[]).forEach((rk) => {
+            const c = tm.staff?.[rk];
+            if (!c) return;
+            const nextYears = (c.yearsAtClub || 0) + 1;
+            const gainedStar = nextYears % 3 === 0 && c.stars < 5;
+            const nextStars = gainedStar ? c.stars + 1 : c.stars;
+            if (gainedStar) coachLevelUps.push(tNews(lang, 'staff_hire', { name: c.name, stars: starStr(nextStars) }));
+            updatedStaff[rk] = { ...c, age: c.age + 1, yearsAtClub: nextYears, stars: nextStars };
+          });
+          nextStaff = updatedStaff;
+        }
+
+        const activePlayers = isMe
+          ? tm.players.filter((p) => {
+              if (p.loanStatus === 'loaned_in') return false;
+              if (p.retiring || p.age >= 36) {
+                newlyRetiredRecords.push({
+                  name: p.name,
+                  pos: p.pos,
+                  pos2: p.pos2 ?? null,
+                  height: p.height || 180,
+                  weight: p.weight || 75,
+                  foot: p.foot || 'Sağ',
+                  nationKey: p.nationKey,
+                  clubName: tm.name,
+                  peakRating: clamp(Math.max(p.rating, p.pot ?? p.rating), 50, 97),
+                  dueSeason: g.season + 2,
+                });
+                return false;
+              }
+              if (p.contract <= 1) {
+                expiredPlayersToFree.push({
+                  ...p, id: `fa-${uid()}`, contract: 2, morale: 75, form: 5, inj: 0, yellows: 0, reds: 0, susp: 0,
+                  goals: 0, assists: 0, apps: 0, euGoals: 0, euAssists: 0, euApps: 0, cupGoals: 0, cupAssists: 0, cupApps: 0,
+                  forSale: false, forLoan: false, loanStatus: 'none', sellLockSeason: undefined,
+                });
+                return false;
+              }
+              return true;
+            })
+          : tm.players.filter((p) => {
+              if (p.retiring || p.age >= 36) {
+                newlyRetiredRecords.push({
+                  name: p.name,
+                  pos: p.pos,
+                  pos2: p.pos2 ?? null,
+                  height: p.height || 180,
+                  weight: p.weight || 75,
+                  foot: p.foot || 'Sağ',
+                  nationKey: p.nationKey,
+                  clubName: tm.name,
+                  peakRating: clamp(Math.max(p.rating, p.pot ?? p.rating), 50, 97),
+                  dueSeason: g.season + 2,
+                });
+                return false;
+              }
+              return true;
+            });
+
+        const players = activePlayers.map((p) => {
+          const age = p.age + 1;
+          const pot = p.pot ?? (age <= 23 ? clamp(p.rating + 4, p.rating, 88) : p.rating);
+          let rating = p.rating;
+          let prog = p.devProgress ?? 0;
+          if (age <= 24 && rating < pot) {
+            prog += rnd(15, 45);
+            if (prog >= 100 && rating < pot) { rating += 1; prog = +(prog - 100).toFixed(2); }
+          } else if (age > 29) {
+            rating = clamp(rating - rnd(0, 2), 35, 95);
+          }
+          rating = clamp(rating, 35, 95);
+          const retiring = isMe && age >= 36;
+          const nextContract = isMe ? Math.max(1, p.contract - 1) : p.contract <= 1 ? rnd(2, 4) : p.contract - 1;
+          return {
+            ...p, age, rating, devProgress: +clamp(prog, 0, 99.9).toFixed(2),
+            form: 5, morale: 70, inj: 0, yellows: 0, reds: 0, susp: 0,
+            goals: 0, assists: 0, apps: 0, euGoals: 0, euAssists: 0, euApps: 0, cupGoals: 0, cupAssists: 0, cupApps: 0,
+            val: valueOf(rating, age), wage: isMe ? p.wage : wageOf(rating), contract: nextContract,
+            retiring, forSale: false, forLoan: false, sellLockSeason: undefined,
+          };
+        });
+
+        const xi = buildXI(players, tm.formation);
+        const topAvg = xi.length ? xi.reduce((sum, id) => sum + (players.find((p) => p.id === id)?.rating || tm.rating), 0) / xi.length : tm.rating;
+        const budget = isMe ? +(tm.budget + prize).toFixed(1) : tm.budget;
+        const targetSpec = computeTeamSeasonTarget(league, { name: tm.name, rating: Math.round(topAvg) }, nextQuotaForMyLeague);
+        return {
+          ...tm,
+          rating: Math.round(topAvg),
+          players,
+          budget,
+          xi,
+          staff: nextStaff,
+          setPieces: hydrateSetPieces(tm.setPieces, players),
+          boardGoal: `${tSeasonTargetLabel(lang, targetSpec)} (#${targetSpec.targetRank})`,
+        };
+      });
+
+    if (promotedMe && pairedPair) {
+      const myProg = survivors.find((x) => x.id === g.teamId);
+      const topId = pairedPair[0];
+      const topLg = LEAGUES.find((l) => l.id === topId);
+      const topSeeds = sixTransitions.leagueSeedsById[topId] || [];
+      const idxTop = myProg ? topSeeds.findIndex((sd) => sd.name === myProg.name) : -1;
+      if (myProg && topLg && idxTop >= 0) {
+        const gradeUp = computeSeasonGrade(posMe, computeTeamSeasonTarget(league, { name: meCurrent.name, rating: meCurrent.rating }, nextQuotaForMyLeague).targetRank, wonCup, wonEuro);
+        const upNews = lang === 'tr'
+          ? `🎉 ${myProg.name} ${tLeagueName(lang, topLg)}'e yükseldi! (Sezon notu ${gradeUp})`
+          : `🎉 ${myProg.name} are promoted to the ${tLeagueName(lang, topLg)}! (Season grade ${gradeUp})`;
+        startGame(topId, idxTop, nextSeasonQuotaMap, emptyCountryPoints(), {
+          profile: { ...g.profile, lastGrade: gradeUp },
+          season: upcomingSeason,
+          intlCycle: hydrateIntlCycle(g.intlCycle, g.season),
+          history: [`S${g.season} (${myProg.name}): #${posMe} • ${upNews}`, ...g.history],
+          seasonCoeffHistory: savedCoeffHistory,
+          seedOverrides: sixTransitions.leagueSeedsById,
+          keepTeam: myProg,
+          noEuro: true,
+          news: [upNews],
+        });
+        setDetailId(null);
+        setTab('ana');
+        return;
+      }
+    }
+
+    (g.worldTeams || []).forEach((wt) => {
+      if (g.teams.some((gt) => gt.id === wt.id)) return;
+      for (const p of wt.players) {
+        if (p.retiring || p.age >= 36) {
+          newlyRetiredRecords.push({
+            name: p.name,
+            pos: p.pos,
+            pos2: p.pos2 ?? null,
+            height: p.height || 180,
+            weight: p.weight || 75,
+            foot: p.foot || 'Sağ',
+            nationKey: p.nationKey,
+            clubName: wt.name,
+            peakRating: clamp(Math.max(p.rating, p.pot ?? p.rating), 50, 97),
+            dueSeason: g.season + 2,
+          });
+        }
+      }
+    });
+
+    const currentPool = [...g.pool];
+    const promotedSeeds: TeamSeed[] = swapCount > 0
+      ? (isTopOfSixPair
+          ? (sixTransitions.promotedNamesByLeague[league.id] || []).map((nm) => ({ name: nm, rating: 70 }))
+          : (sixTransitions.relegatedNamesByLeague[league.id] || []).map((nm) => sixTransitions.leagueSeedsById[league.id]?.find((sd) => sd.name === nm) || { name: nm, rating: 68 }))
+      : [];
+    const droppedSeeds: TeamSeed[] = swapCount > 0 && isTopOfSixPair
+      ? g.teams
+          .filter((tm) => movingIds.has(tm.id))
+          .map((tm) => ({
+            name: tm.name,
+            rating: isTopOfSixPair ? clamp(tm.rating - 1, 52, 75) : clamp(tm.rating + 1, 55, 85),
+          }))
+      : [];
+    const nextPool = [...currentPool, ...droppedSeeds];
+    const promotedTeams = promotedSeeds.map((seed, i) => generateTeam(`${league.id}-s${upcomingSeason}-p${i}`, seed, league, nextQuotaForMyLeague, lang));
+    let nextTeams = [...survivors, ...promotedTeams];
+    const myNextTeam = nextTeams.find((x) => x.id === g.teamId) || nextTeams[0];
+    const youthStars = myNextTeam.staff?.youth?.stars || 0;
+
+    const curCycle = hydrateIntlCycle(g.intlCycle, g.season);
+    const finalsOutcome = runFinalsTournamentIfDue(curCycle, myNextTeam, league.country, g.season, lang);
+    if (finalsOutcome.news.length > 0) {
+      nextTeams = nextTeams.map((tm) => (tm.id === myNextTeam.id ? { ...tm, players: finalsOutcome.updatedPlayers } : tm));
+    }
+
+    let nextCup = cupForRank(nextQuotaForMyLeague, posMe);
+    if (wonCup && nextCup !== 'UCL') nextCup = 'UEL';
+    if (wonEuro) {
+      if (g.euro!.cup === 'UCL' || g.euro!.cup === 'UEL') nextCup = 'UCL';
+      else if (g.euro!.cup === 'UECL' && nextCup !== 'UCL') nextCup = 'UEL';
+    }
+    const nextEuro = nextCup ? createEuro(nextCup, league.id, myNextTeam.id, false, myNextTeam.name, sixTransitions.leagueSeedsById) : null;
+    const nextDomCup = createDomesticCup(league, nextTeams, countryCupPool(league, sixTransitions.leagueSeedsById, g.worldTeams), myNextTeam.id);
+
+    const allRegenQueue = [...(g.retiredRegens || []), ...newlyRetiredRecords];
+    const dueRegensForClub = allRegenQueue.filter((r) => r.dueSeason <= upcomingSeason && r.clubName === myNextTeam.name);
+    const pendingRegens = allRegenQueue.filter((r) => r.dueSeason > upcomingSeason);
+
+    const turning20: Player[] = [];
+    const stillUnder20: Player[] = [];
+    for (const y of g.academy.youth) {
+      const age = y.age + 1;
+      const nextProg = (y.devProgress ?? 0) + rnd(20, 45);
+      const leveled = (y.pot ? y.rating < y.pot : false) && nextProg >= 100;
+      const rating = leveled ? y.rating + 1 : y.rating;
+      const agedPlayer: Player = {
+        ...y, age, rating, devProgress: leveled ? +(nextProg - 100).toFixed(2) : +clamp(nextProg, 0, 99.9).toFixed(2),
+        val: valueOf(rating, age), wage: wageOf(rating),
+      };
+      if (age >= 20) turning20.push(agedPlayer);
+      else stillUnder20.push(agedPlayer);
+    }
+
+    const carryPending20 = [...(g.academy.pendingAge20 || []), ...turning20];
+    const openSlotsCount = Math.max(0, ACADEMY_CAPACITY - (stillUnder20.length + carryPending20.length));
+    const freshYouth: Player[] = [];
+    for (let i = 0; i < Math.min(3, openSlotsCount); i++) {
+      freshYouth.push(mkYouth(g.academy.level, myNextTeam.rating, youthStars, stillUnder20.length + freshYouth.length));
+    }
+
+    let nextYouth = [...stillUnder20, ...freshYouth].slice(0, ACADEMY_CAPACITY);
+    for (const rec of dueRegensForClub) {
+      const peak = clamp(rec.peakRating || 72, 50, 97);
+      const startRating = clamp(Math.round(peak * (73 / 92)), 45, 82);
+      const targetPot = clamp(Math.round(peak * (95 / 92)), startRating + 3, 98);
+      const regPlayer: Player = {
+        id: `reg-${uid()}`,
+        name: rec.name,
+        pos: rec.pos,
+        pos2: rec.pos2 ?? null,
+        rating: startRating,
+        age: 16,
+        pot: targetPot,
+        height: rec.height || 180,
+        weight: rec.weight || 75,
+        foot: rec.foot || 'Sağ',
+        nationKey: rec.nationKey,
+        form: 6,
+        morale: 85,
+        inj: 0,
+        val: valueOf(startRating, 16),
+        goals: 0,
+        assists: 0,
+        apps: 0,
+        euGoals: 0,
+        euAssists: 0,
+        euApps: 0,
+        cupGoals: 0,
+        cupAssists: 0,
+        cupApps: 0,
+        cGoals: 0,
+        cAssists: 0,
+        cApps: 0,
+        intlApps: 0,
+        intlGoals: 0,
+        intlAssists: 0,
+        intlMins: 0,
+        wage: wageOf(startRating),
+        contract: 3,
+        yellows: 0,
+        reds: 0,
+        susp: 0,
+        devProgress: 20,
+        forSale: false,
+        forLoan: false,
+        loanStatus: 'none',
+      };
+      if (nextYouth.length < ACADEMY_CAPACITY) {
+        nextYouth.push(regPlayer);
+      } else {
+        let lowestIdx = 0;
+        for (let idx = 1; idx < nextYouth.length; idx++) {
+          if (nextYouth[idx].rating < nextYouth[lowestIdx].rating) lowestIdx = idx;
+        }
+        nextYouth[lowestIdx] = regPlayer;
+      }
+    }
+
+    const seasonNews = [
+      targetEval.summary,
+      ...finalsOutcome.news,
+      ...coachLevelUps,
+      `S${upcomingSeason} • +${fmt(prize)}`,
+      nextCup ? `${tCupName(lang, nextCup)}!` : '',
+    ].filter(Boolean);
+
+    const prevOtherWorld = (g.worldTeams || []).filter(
+      (wt) => !g.teams.some((gt) => gt.id === wt.id) && !(g.euro?.rivals || []).some((er) => er.id === wt.id)
+    );
+    const worldPool = [...nextTeams, ...prevOtherWorld, ...(nextEuro?.rivals || []), ...(nextDomCup?.extraTeams || [])];
+    const mergedFreeAgents = [...expiredPlayersToFree, ...g.freeAgents].slice(0, 40);
+
+    const seasonTargetRank = computeTeamSeasonTarget(league, { name: meCurrent.name, rating: meCurrent.rating }, nextQuotaForMyLeague).targetRank;
+    const seasonGrade = computeSeasonGrade(posMe, seasonTargetRank, wonCup, wonEuro);
+    const baseNewSeason: Game = {
+      ...g,
+      profile: { ...g.profile, lastGrade: seasonGrade },
+      teamId: myNextTeam.id,
+      teams: nextTeams, worldTeams: worldPool, worldLeagues: createInitialWorldLeagues(worldPool, league.id, sixTransitions.leagueSeedsById),
+      retiredRegens: pendingRegens,
+      pool: nextPool, euro: nextEuro, cup: nextDomCup,
+      intlCycle: finalsOutcome.cycle,
+      countryPoints: emptyCountryPoints(),
+      seasonCoeffHistory: savedCoeffHistory,
+      leagueQuotas: nextSeasonQuotaMap,
+      offers: [],
+      jobOffers: over
+        ? generateJobOffers({ ...g.profile, rep: Math.max(15, g.profile.rep - 5) }, league.id, myNextTeam.name, 2, nextSeasonQuotaMap, true, 0, lang)
+        : [],
+      academy: { ...g.academy, youth: nextYouth, trainedWeek: -1, pendingAge20: carryPending20 },
+      week: 0, season: upcomingSeason, phase: 'summer', breakWeeks: 2,
+      usedBoardRequestsWindow: `s${upcomingSeason}-summer`, usedBoardRequests: {},
+      trust, over, overReason: over ? 'trust' : undefined,
+      matches: generateFixtures(nextTeams.map((x) => x.id)),
+      clubSaleList: genClubSaleList(worldPool, myNextTeam.id),
+      clubLoanList: genClubLoanList(worldPool, myNextTeam.id),
+      freeAgents: mergedFreeAgents, coachMarket: genCoachMarket(),
+      history: [`S${g.season} (${myNextTeam.name}): #${posMe} • ${lang === 'tr' ? 'Sezon notu' : 'Season grade'} ${seasonGrade} • ${targetEval.summary} • 🏆 ${table[0]?.name || myNextTeam.name}`, ...g.history],
+      news: [...seasonNews, ...g.news].slice(0, 60),
+    };
+
+    const oppMoves = simulateOpponentTransfers(baseNewSeason, 4);
+    if (oppMoves.length) baseNewSeason.news = [...oppMoves, ...baseNewSeason.news].slice(0, 60);
+
+    const readyNewSeason = applyAgreedFutureTransfers(baseNewSeason, 'summer').game;
+    setG(readyNewSeason);
+    setDetailId(null);
+    setTab('lig');
+    setLeagueSection('tablo');
+    if (activeSlot !== null) {
+      void saveToSlot(activeSlot, readyNewSeason);
+    }
+  };
+
+  const leaveClub = () => {
+    const lg0 = LEAGUES.find((l) => l.id === g.leagueId) || LEAGUES[0];
+    const meNow = g.teams.find((x) => x.id === g.teamId) || g.teams[0];
+    const offers = g.jobOffers.length ? g.jobOffers : generateJobOffers(g.profile, lg0.id, meNow.name, 3, g.leagueQuotas, false, 1, lang);
+    const ng: Game = { ...g, profile: { ...g.profile, lastGrade: renewal?.grade || g.profile.lastGrade }, jobOffers: offers };
+    setG(ng);
+    setRenewal(null);
+    setLeaveView(true);
+  };
+
+  const acceptJobOffer = (job: JobOffer) => {
+    setLeaveView(false);
+    setRenewal(null);
+    const keepQuotas = { ...g.leagueQuotas };
+    const keepPoints = { ...g.countryPoints };
+    const keepCoeffHistory = { ...(g.seasonCoeffHistory || {}) };
+    const keepCycle = hydrateIntlCycle(g.intlCycle, g.season);
+    startGame(job.leagueId, job.teamIndex, keepQuotas, keepPoints, {
+      profile: g.profile,
+      season: g.season + (g.week >= Math.max(1, (g.teams.length - 1) * 2) ? 1 : 0),
+      intlCycle: keepCycle,
+      history: g.history,
+      seasonCoeffHistory: keepCoeffHistory,
+    });
+  };
+
+  const openFutureOfferModal = (team: Team, player: Player) => {
+    setOfferFeedback('');
+    setOfferAmount(Math.max(0.5, Math.round(player.val * 10) / 10));
+    setOfferModal({ teamId: team.id, teamName: team.name, player });
+  };
+
+  if (!loaded || !introDone) {
+    return <IntroSplashScreen />;
+  }
+
+  if (squadSync) {
+    return <SquadSyncScreen lang={lang} />;
+  }
+
+  if (screen === 'lang') {
+    return <LanguageSelectScreen currentLang={lang} onSelect={chooseLanguage} />;
+  }
+
+  if (screen === 'theme') {
+    return (
+      <ThemeSelectScreen
+        lang={lang}
+        current={themeMode}
+        onPick={chooseTheme}
+        onBack={() => setScreen('lang')}
+        onContinue={() => setScreen('profile')}
+      />
+    );
+  }
+
+  if (screen === 'profile') {
+    return (
+      <CareerProfileScreen
+        lang={lang}
+        identity={careerIdentity}
+        onChangeIdentity={setCareerIdentity}
+        onBackToLang={() => setScreen('theme')}
+        onContinue={confirmCareerProfile}
+      />
+    );
+  }
+
+  if (screen === 'menu') {
+    const filledSlots = slots.filter((x): x is SlotSummary => !!x);
+    const latest = [...filledSlots].sort((a, b) => b.savedAt - a.savedAt)[0];
+    const activeLangMeta = LANGUAGES.find((l) => l.code === lang) || LANGUAGES[0];
+    const managerNameDisplay = `${careerIdentity.firstName} ${careerIdentity.lastName}`.trim();
+    const slotLeagueLabel = (info: SlotSummary) => {
+      const lg = LEAGUES.find((l) => l.id === info.leagueId);
+      return lg ? tLeagueName(lang, lg) : info.leagueName;
+    };
+
+    return (
+      <SafeAreaView style={s.root}>
+        <ScrollView contentContainerStyle={{ paddingBottom: 36 }} keyboardShouldPersistTaps="handled">
+          <View style={s.hero}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+              <Image source={FTL_LOGO} style={{ width: 48, height: 48, borderRadius: 10 }} resizeMode="cover" />
+              <Text style={[s.heroTitle, { marginBottom: 0, flex: 1 }]}>FOOTBALL TEAM LEADER</Text>
+              <Pressable onPress={() => chooseTheme(themeMode === 'dark' ? 'light' : 'dark')} style={s.miniGhost}>
+                <Text style={[s.text, { fontSize: 13, fontWeight: '700' }]}>{themeMode === 'dark' ? '☀️' : '🌙'}</Text>
+              </Pressable>
+              <Pressable onPress={() => setScreen('lang')} style={s.miniGhost}>
+                <Text style={[s.text, { fontSize: 13, fontWeight: '700' }]}>
+                  {activeLangMeta.flag} {trText(lang, 'changeLang')}
+                </Text>
+              </Pressable>
+            </View>
+            <Text style={[s.dim, { marginTop: 4 }]}>{activeLangMeta.native} • {activeLangMeta.region}</Text>
+            {managerNameDisplay ? (
+              <Pressable onPress={() => setScreen('profile')} style={{ marginTop: 8, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Text style={{ fontSize: 15 }}>{COUNTRY_FLAGS[careerIdentity.nationality] || '🏳️'}</Text>
+                <Text style={{ color: C.accent, fontWeight: '800', fontSize: 13 }}>
+                  {managerNameDisplay} • {careerIdentity.age} • {tCountryName(lang, careerIdentity.nationality)}
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+
+          {latest && (
+            <View style={[s.card, { marginTop: 14, borderColor: C.good }]}>
+              <Text style={[s.dim, { color: C.good, fontWeight: '800' }]}>{trText(lang, 'quickContinue')}</Text>
+              <View style={{ marginTop: 6 }}>
+                <Btn
+                  label={`${trText(lang, 'loadBtn')} • ${latest.teamName} (${trText(lang, 'slotWord')} ${latest.slot + 1})`}
+                  color={C.good}
+                  onPress={() => loadSlot(latest.slot)}
+                />
+                <Text style={[s.dim, { marginTop: 6, textAlign: 'center' }]}>
+                  {slotLeagueLabel(latest)} • S{latest.season} • {Math.min(latest.week + 1, latest.totalWeeks)}/{latest.totalWeeks} • {fmtDate(latest.savedAt)}
+                </Text>
+              </View>
+            </View>
+          )}
+
+          <Text style={[s.title, { paddingHorizontal: 16, marginTop: 18, marginBottom: 10 }]}>
+            {trText(lang, 'savedSlots')} ({filledSlots.length}/{SLOT_COUNT})
+          </Text>
+
+          {SLOT_INDICES.map((idx) => {
+            const info = slots[idx];
+            const askingDel = confirmDel === idx;
+            const isLatest = !!latest && latest.slot === idx;
+
+            if (!info) {
+              return (
+                <View key={idx} style={[s.card, { marginBottom: 12, borderStyle: 'dashed' }]}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <View>
+                      <Text style={s.title}>{trText(lang, 'slotWord')} {idx + 1}</Text>
+                      <Text style={s.dim}>{trText(lang, 'emptySlot')}</Text>
+                    </View>
+                    <Pressable onPress={() => openNewInSlot(idx)} style={[s.mini, { paddingHorizontal: 14, paddingVertical: 9 }]}>
+                      <Text style={s.miniText}>{trText(lang, 'newCareer')}</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              );
+            }
+
+            return (
+              <View key={idx} style={[s.card, { marginBottom: 12 }, isLatest && { borderColor: C.good }]}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Text style={[s.dim, { color: C.accent, fontWeight: '700' }]}>
+                    {trText(lang, 'slotWord').toUpperCase()} {idx + 1}
+                  </Text>
+                  <Text style={s.dim}>{fmtDate(info.savedAt)}</Text>
+                </View>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 6 }}>
+                  <TeamShield teamName={info.teamName} size={42} leagueId={info.leagueId} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={s.title}>{info.teamName}</Text>
+                    <Text style={[s.dim, { marginTop: 2 }]}>
+                      {slotLeagueLabel(info)} • S{info.season} • {Math.min(info.week + 1, info.totalWeeks)}/{info.totalWeeks}
+                    </Text>
+                  </View>
+                </View>
+                <Text style={[s.dim, { marginTop: 6 }]}>
+                  #{info.pos} • {fmt(info.budget)}{info.trophies > 0 ? ` • 🏆 ${info.trophies}` : ''}
+                </Text>
+
+                {askingDel ? (
+                  <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+                    <Pressable onPress={() => deleteSlot(idx)} style={[s.mini, { flex: 1, alignItems: 'center', paddingVertical: 9, backgroundColor: C.warn }]}>
+                      <Text style={s.miniText}>{trText(lang, 'confirmDel')}</Text>
+                    </Pressable>
+                    <Pressable onPress={() => setConfirmDel(null)} style={[s.miniGhost, { flex: 1, alignItems: 'center', paddingVertical: 9 }]}>
+                      <Text style={s.text}>{trText(lang, 'cancelBtn')}</Text>
+                    </Pressable>
+                  </View>
+                ) : (
+                  <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+                    <Pressable onPress={() => loadSlot(idx)} style={[s.mini, { flex: 2, alignItems: 'center', paddingVertical: 9 }]}>
+                      <Text style={s.miniText}>{trText(lang, 'loadBtn')}</Text>
+                    </Pressable>
+                    <Pressable onPress={() => setConfirmDel(idx)} style={[s.miniGhost, { flex: 1, alignItems: 'center', paddingVertical: 9, borderColor: C.warn }]}>
+                      <Text style={{ color: C.warn, fontWeight: '700', fontSize: 13 }}>{trText(lang, 'deleteBtn')}</Text>
+                    </Pressable>
+                  </View>
+                )}
+              </View>
+            );
+          })}
+        </ScrollView>
+      </SafeAreaView>
+    );
+  }
+
+  if (live) {
+    return <Live session={live} lang={lang} onComplete={handleLiveComplete} />;
+  }
+
+  if (!g.leagueId) {
+    return (
+      <SafeAreaView style={s.root}>
+        <Text style={s.h1}>
+          {activeSlot !== null ? `${trText(lang, 'slotWord')} ${activeSlot + 1} • ` : ''}{trText(lang, 'chooseLeague')}
+        </Text>
+        <FlatList
+          data={LEAGUES}
+          keyExtractor={(l) => l.id}
+          contentContainerStyle={{ gap: 10, padding: 16 }}
+          renderItem={({ item }) => {
+            const q = getLeagueQuota(g, item);
+            const totalQuota = q.ucl + q.uel + q.uecl;
+            return (
+              <Pressable style={[s.card, { flexDirection: 'row', alignItems: 'center', gap: 12 }]} onPress={() => setG({ ...EMPTY, leagueId: item.id })}>
+                <CountryFlag country={item.country} />
+                <View style={{ flex: 1 }}>
+                  <Text style={s.title}>{tLeagueName(lang, item)}</Text>
+                  <Text style={s.dim}>
+                    {tCountryName(lang, item.country)} • {item.teams.length} • {tLeagueCupName(lang, item)} •{' '}
+                    {totalQuota > 0
+                      ? `${q.ucl} ${tCupShort(lang, 'UCL')} / ${q.uel} ${tCupShort(lang, 'UEL')} / ${q.uecl} ${tCupShort(lang, 'UECL')}`
+                      : `Rel: ${item.rel}`}
+                  </Text>
+                </View>
+              </Pressable>
+            );
+          }}
+        />
+        <View style={{ padding: 16 }}><Btn ghost label={trText(lang, 'mainMenu')} onPress={() => setScreen('menu')} /></View>
+      </SafeAreaView>
+    );
+  }
+
+  if (!g.teamId) {
+    const league = LEAGUES.find((l) => l.id === g.leagueId) || LEAGUES[0];
+    const pendingSquadSeeds = pendingSelect ? getCustomSquadSeeds(pendingSelect.name) || [] : [];
+    const leagueQuotasMap = season1LeagueQuotas();
+    const activeLeagueQuota = leagueQuotasMap[league.id] || { ucl: league.ucl, uel: league.uel, uecl: league.uecl };
+
+    return (
+      <SafeAreaView style={s.root}>
+        <Text style={s.h1}>{tLeagueName(lang, league)} • {trText(lang, 'chooseTeam')}</Text>
+        {!!msg && <Text style={[s.dim, { color: C.warn, paddingHorizontal: 16, marginBottom: 8, fontWeight: '700' }]}>{msg}</Text>}
+        <ScrollView contentContainerStyle={{ gap: 8, padding: 16 }} keyboardShouldPersistTaps="handled">
+          {league.teams.map((item, index) => {
+            const targetSpec = computeTeamSeasonTarget(league, item, activeLeagueQuota);
+            return (
+              <Pressable
+                key={`${item.name}-${index}`}
+                style={[s.card, { marginHorizontal: 0, flexDirection: 'row', alignItems: 'center', gap: 14 }]}
+                onPress={() => { setShowPendingSquad(false); setShowExpect(false); setPendingSelect({ leagueId: league.id, index, name: item.name, rating: item.rating }); }}
+              >
+                <TeamShield teamName={item.name} size={46} leagueId={league.id} />
+                <View style={{ flex: 1 }}>
+                  <Text style={s.title}>{item.name}</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 2 }}>
+                    <StarRating value={teamStarRating(item.rating)} size={13} />
+                    <Text style={{ fontSize: 12, color: C.dim }}>👥</Text>
+                    <StarRating value={teamFanStars(item.name, item.rating)} size={13} color="#10B981" />
+                  </View>
+                  <Text style={[s.dim, { fontSize: 11, color: C.accent, marginTop: 2 }]} numberOfLines={1}>
+                    {tSeasonTargetLabel(lang, targetSpec)} (#{targetSpec.targetRank})
+                  </Text>
+                </View>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+        <View style={{ padding: 16 }}>
+          <Btn ghost label={trText(lang, 'backToLeagues')} onPress={() => { setMsg(''); setPendingSelect(null); setG(EMPTY); }} />
+        </View>
+
+        <Modal visible={!!pendingSelect} transparent animationType="fade" onRequestClose={() => { setPendingSelect(null); setShowPendingSquad(false); setShowExpect(false); }}>
+          <Pressable style={s.modalBg} onPress={() => { setPendingSelect(null); setShowPendingSquad(false); setShowExpect(false); }}>
+            {pendingSelect && (
+              <Pressable style={[s.modalCard, { maxHeight: '86%' }]} onPress={() => {}}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 10 }}>
+                  <TeamShield teamName={pendingSelect.name} size={50} leagueId={league.id} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={[s.title, { fontSize: 19 }]} numberOfLines={1}>{pendingSelect.name}</Text>
+                    <Text style={s.dim}>{tLeagueName(lang, league)}</Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 }}>
+                      <Text style={{ fontSize: 11, color: C.dim, width: 52 }}>{lang === 'tr' ? 'Takım' : 'Team'}</Text>
+                      <StarRating value={teamStarRating(pendingSelect.rating)} size={14} />
+                    </View>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 1 }}>
+                      <Text style={{ fontSize: 11, color: C.dim, width: 52 }}>{lang === 'tr' ? 'Taraftar' : 'Fans'}</Text>
+                      <StarRating value={teamFanStars(pendingSelect.name, pendingSelect.rating)} size={14} color="#10B981" />
+                    </View>
+                    {(() => {
+                      const sp = computeTeamSeasonTarget(league, { name: pendingSelect.name, rating: pendingSelect.rating }, activeLeagueQuota);
+                      return (
+                        <Text style={[s.dim, { fontSize: 12, color: C.accent, marginTop: 2 }]}>
+                          {tSeasonTargetLabel(lang, sp)} (#{sp.targetRank})
+                        </Text>
+                      );
+                    })()}
+                  </View>
+                </View>
+
+                {!showExpect && showPendingSquad && (
+                  <View style={[s.card, { marginHorizontal: 0, marginBottom: 10, backgroundColor: C.bg, maxHeight: 240 }]}>
+                    <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled">
+                      {pendingSquadSeeds.length === 0 ? (
+                        <Text style={s.dim}>{trText(lang, 'dbNoPlayersYet')}</Text>
+                      ) : (
+                        pendingSquadSeeds.map((seed, idx) => {
+                          const sNat = resolvePlayerNation({ id: `${pendingSelect.name}-${idx}`, name: seed[0], nationKey: seed[9] ?? undefined } as Player, league.country);
+                          return (
+                            <View key={`${seed[0]}-${idx}`} style={[s.row, { paddingVertical: 6 }]}>
+                              <Text style={[s.cellN, { color: C.accent, width: 42, fontSize: 12, fontWeight: '700' }]}>{tPos(lang, seed[1])}</Text>
+                              <Text style={[s.cellName, s.text, { fontSize: 13 }]} numberOfLines={1}>{seed[0]} ({seed[3]}) • {sNat.flag}</Text>
+                              <Text style={[s.cell, s.text, { fontWeight: '700', fontSize: 13 }]}>{seed[2]}</Text>
+                            </View>
+                          );
+                        })
+                      )}
+                    </ScrollView>
+                  </View>
+                )}
+
+                {!showExpect && (
+                  <>
+                <Btn ghost label={showPendingSquad ? trText(lang, 'hideSquad') : trText(lang, 'showSquad')} onPress={() => setShowPendingSquad((v) => !v)} />
+                <Btn
+                  label={lang === 'tr' ? `${pendingSelect.name} ${trText(lang, 'startWithClub')}` : `${trText(lang, 'startWithClub')} ${pendingSelect.name}`}
+                  color={C.good}
+                  onPress={() => { setShowPendingSquad(false); setShowExpect(true); }}
+                />
+                <Btn ghost label={trText(lang, 'mainMenu')} onPress={() => { setPendingSelect(null); setShowPendingSquad(false); setShowExpect(false); void goMainMenu(); }} />
+                  </>
+                )}
+                {showExpect && (
+                  <>
+                    <Text style={[s.title, { fontSize: 16, marginBottom: 6 }]}>{lang === 'tr' ? '📋 Yönetim Beklentileri' : '📋 Board Expectations'}</Text>
+                    <Text style={[s.dim, { marginBottom: 8 }]}>
+                      {lang === 'tr'
+                        ? `${pendingSelect.name} yönetimi bu sezon senden şunları bekliyor:`
+                        : `The ${pendingSelect.name} board expects the following from you this season:`}
+                    </Text>
+                    <ScrollView style={{ maxHeight: 300 }} nestedScrollEnabled>
+                      {computeBoardExpectations(league, { name: pendingSelect.name, rating: pendingSelect.rating }, activeLeagueQuota, lang).map((it, ix) => (
+                        <View key={`${it.title}-${ix}`} style={[s.card, { marginHorizontal: 0, marginBottom: 8, flexDirection: 'row', gap: 10, backgroundColor: C.bg }]}>
+                          <Text style={{ fontSize: 22 }}>{it.icon}</Text>
+                          <View style={{ flex: 1 }}>
+                            <Text style={[s.text, { fontWeight: '800' }]}>{it.title}</Text>
+                            <Text style={[s.dim, { marginTop: 2 }]}>{it.detail}</Text>
+                            <Text style={{ fontSize: 11, marginTop: 4, fontWeight: '700', color: it.level === 'must' ? C.warn : it.level === 'target' ? C.accent : C.good }}>
+                              {it.level === 'must'
+                                ? (lang === 'tr' ? 'ZORUNLU' : 'MANDATORY')
+                                : it.level === 'target'
+                                  ? (lang === 'tr' ? 'HEDEF' : 'TARGET')
+                                  : (lang === 'tr' ? 'BONUS' : 'BONUS')}
+                            </Text>
+                          </View>
+                        </View>
+                      ))}
+                    </ScrollView>
+                    <Btn
+                      label={lang === 'tr' ? '✅ Beklentileri Kabul Et ve Başla' : '✅ Accept Expectations & Start'}
+                      color={C.good}
+                      onPress={() => { setShowExpect(false); startGame(pendingSelect.leagueId, pendingSelect.index); }}
+                    />
+                    <Btn ghost label={lang === 'tr' ? 'Geri' : 'Back'} onPress={() => setShowExpect(false)} />
+                    <Btn ghost label={trText(lang, 'mainMenu')} onPress={() => { setPendingSelect(null); setShowPendingSquad(false); setShowExpect(false); void goMainMenu(); }} />
+                  </>
+                )}
+              </Pressable>
+            )}
+          </Pressable>
+        </Modal>
+      </SafeAreaView>
+    );
+  }
+
+  const league = LEAGUES.find((l) => l.id === g.leagueId) || LEAGUES[0];
+  const activeQuota = getLeagueQuota(g, league);
+  const me = g.teams.find((x) => x.id === g.teamId) || g.teams[0];
+  if (!me) {
+    return <SafeAreaView style={s.root}><Text style={s.h1}>{trText(lang, 'loading')}</Text></SafeAreaView>;
+  }
+  const totalWeeks = g.matches.length ? Math.max(...g.matches.map((m) => m.week)) + 1 : Math.max(1, (g.teams.length - 1) * 2);
+  const tw = getTransferWindow(g, totalWeeks, lang);
+  const winReqUsedMap = syncBoardRequestWindow(g, totalWeeks);
+  const wkU = trText(lang, 'wkUnit');
+  const mgrStars = computeManagerStars(g.profile);
+
+  const trainingFacLvl = me.trainingFacilityLevel || 1;
+  const stadiumFacLvl = me.stadiumLevel || 1;
+  const academyUpgradeCost = g.academy.level * 5;
+  const trainingUpgradeCost = trainingFacLvl * 5;
+  const stadiumUpgradeCost = stadiumFacLvl * 6;
+  const pendingAge20List = g.academy.pendingAge20 || [];
+
+  const evaluateBoardApproval = (reqKey: BoardRequestKey, cost: number): { approved: boolean; reason: string } => {
+    const rep = g.profile.rep;
+    const trust = g.trust;
+    const postBudget = me.budget - cost;
+
+    if (reqKey === 'budget') {
+      const hasFinancialStrength = me.budget >= 8 || (rep >= 62 && trust >= 55);
+      if (trust < 38) return { approved: false, reason: trText(lang, 'boardRejectedTrust') };
+      if (!hasFinancialStrength && rep < 52) return { approved: false, reason: trText(lang, 'boardRejectedRep', { req: 52 }) };
+      return { approved: true, reason: 'OK' };
+    }
+    if (postBudget < -4) return { approved: false, reason: trText(lang, 'boardRejectedBudget') };
+    if (reqKey === 'stadium' && stadiumFacLvl >= 3 && rep < 58) return { approved: false, reason: trText(lang, 'boardRejectedRep', { req: 58 }) };
+    if (reqKey === 'training' && trainingFacLvl >= 4 && rep < 60) return { approved: false, reason: trText(lang, 'boardRejectedRep', { req: 60 }) };
+    if (trust < 25) return { approved: false, reason: trText(lang, 'boardRejectedTrust') };
+    return { approved: true, reason: 'OK' };
+  };
+
+  const handleBoardRequest = (reqKey: BoardRequestKey) => {
+    const winKey = currentWindowKey(g, totalWeeks);
+    const usedMap = syncBoardRequestWindow(g, totalWeeks);
+    if (usedMap[reqKey]) { setMsg(trText(lang, 'boardUsed')); return; }
+    const nextUsed = { ...usedMap, [reqKey]: true };
+
+    if (reqKey === 'academy') {
+      if (g.academy.level >= 5) return;
+      const check = evaluateBoardApproval('academy', academyUpgradeCost);
+      if (!check.approved) {
+        const nextTrust = clamp(g.trust - 3, 0, 100);
+        setG({ ...g, trust: nextTrust, over: nextTrust <= 0, overReason: nextTrust <= 0 ? 'trust' : g.overReason, usedBoardRequestsWindow: winKey, usedBoardRequests: nextUsed });
+        setMsg(check.reason); return;
+      }
+      const nextLvl = g.academy.level + 1;
+      setG({ ...g, academy: { ...g.academy, level: nextLvl }, teams: g.teams.map((x) => (x.id === me.id ? { ...x, budget: +(x.budget - academyUpgradeCost).toFixed(1) } : x)), trust: clamp(g.trust + 2, 0, 100), usedBoardRequestsWindow: winKey, usedBoardRequests: nextUsed });
+      setMsg(trText(lang, 'boardApprovedLvl', { lvl: nextLvl })); return;
+    }
+
+    if (reqKey === 'training') {
+      if (trainingFacLvl >= 5) return;
+      const check = evaluateBoardApproval('training', trainingUpgradeCost);
+      if (!check.approved) {
+        const nextTrust = clamp(g.trust - 3, 0, 100);
+        setG({ ...g, trust: nextTrust, over: nextTrust <= 0, overReason: nextTrust <= 0 ? 'trust' : g.overReason, usedBoardRequestsWindow: winKey, usedBoardRequests: nextUsed });
+        setMsg(check.reason); return;
+      }
+      const nextLvl = trainingFacLvl + 1;
+      setG({ ...g, teams: g.teams.map((x) => (x.id === me.id ? { ...x, trainingFacilityLevel: nextLvl, budget: +(x.budget - trainingUpgradeCost).toFixed(1) } : x)), trust: clamp(g.trust + 2, 0, 100), usedBoardRequestsWindow: winKey, usedBoardRequests: nextUsed });
+      setMsg(trText(lang, 'boardApprovedLvl', { lvl: nextLvl })); return;
+    }
+
+    if (reqKey === 'stadium') {
+      if (stadiumFacLvl >= 5) return;
+      const check = evaluateBoardApproval('stadium', stadiumUpgradeCost);
+      if (!check.approved) {
+        const nextTrust = clamp(g.trust - 3, 0, 100);
+        setG({ ...g, trust: nextTrust, over: nextTrust <= 0, overReason: nextTrust <= 0 ? 'trust' : g.overReason, usedBoardRequestsWindow: winKey, usedBoardRequests: nextUsed });
+        setMsg(check.reason); return;
+      }
+      const nextLvl = stadiumFacLvl + 1;
+      setG({ ...g, teams: g.teams.map((x) => (x.id === me.id ? { ...x, stadiumLevel: nextLvl, budget: +(x.budget - stadiumUpgradeCost).toFixed(1) } : x)), trust: clamp(g.trust + 3, 0, 100), usedBoardRequestsWindow: winKey, usedBoardRequests: nextUsed });
+      setMsg(trText(lang, 'boardApprovedLvl', { lvl: nextLvl })); return;
+    }
+
+    const reqAmount = g.profile.rep >= 68 && g.trust >= 60 ? 12.0 : 6.0;
+    const check = evaluateBoardApproval('budget', 0);
+    if (!check.approved) {
+      const nextTrust = clamp(g.trust - 4, 0, 100);
+      setG({ ...g, trust: nextTrust, over: nextTrust <= 0, overReason: nextTrust <= 0 ? 'trust' : g.overReason, usedBoardRequestsWindow: winKey, usedBoardRequests: nextUsed });
+      setMsg(check.reason); return;
+    }
+
+    setG({ ...g, teams: g.teams.map((x) => (x.id === me.id ? { ...x, budget: +(x.budget + reqAmount).toFixed(1) } : x)), trust: clamp(g.trust - 2, 0, 100), usedBoardRequestsWindow: winKey, usedBoardRequests: nextUsed });
+    setMsg(trText(lang, 'boardBudgetAdded', { amt: fmt(reqAmount) }));
+  };
+
+  const promoteAge20ToFirstTeam = (p: Player) => {
+    if (me.players.length >= 35) return;
+    setG({
+      ...g,
+      academy: { ...g.academy, pendingAge20: (g.academy.pendingAge20 || []).filter((x) => x.id !== p.id) },
+      teams: g.teams.map((tm) => (tm.id === me.id ? { ...tm, players: [...tm.players, { ...p, morale: 85, contract: 3, forSale: false, forLoan: false, loanStatus: 'none', sellLockSeason: g.season }] } : tm)),
+    });
+  };
+
+  const releaseAge20ToFree = (p: Player) => {
+    const freed: Player = { ...p, id: `fa-${uid()}`, contract: 2, morale: 75, forSale: false, forLoan: false, loanStatus: 'none' };
+    setG({
+      ...g,
+      freeAgents: [freed, ...g.freeAgents].slice(0, 40),
+      academy: { ...g.academy, pendingAge20: (g.academy.pendingAge20 || []).filter((x) => x.id !== p.id) },
+    });
+  };
+
+  const sendSquadPlayerToAcademy = (p: Player) => {
+    if (p.age >= 20 || p.loanStatus !== 'none') return;
+    if (g.academy.youth.length + (g.academy.pendingAge20?.length || 0) >= ACADEMY_CAPACITY) return;
+    const rolledPot = Math.max(p.pot ?? p.rating + 3, rollAcademyPot(g.academy.level, g.academy.youth.length, p.rating));
+    const moved: Player = { ...p, pot: rolledPot, forSale: false, forLoan: false, morale: 82 };
+    setG({
+      ...g,
+      offers: g.offers.filter((o) => o.playerId !== p.id),
+      academy: { ...g.academy, youth: [...g.academy.youth, moved] },
+      teams: g.teams.map((tm) => (tm.id === me.id ? { ...tm, players: tm.players.filter((pl) => pl.id !== p.id), xi: tm.xi.filter((id) => id !== p.id) } : tm)),
+    });
+    if (detailId === p.id) setDetailId(null);
+  };
+
+  const submitFutureOffer = () => {
+    if (!offerModal || !g.teamId) return;
+    const { teamId, teamName, player } = offerModal;
+    const meNow = g.teams.find((x) => x.id === g.teamId)!;
+    if (meNow.players.length + g.futureTransfers.length >= 35) { setOfferFeedback('35/35'); return; }
+    const askPrice = Math.max(0.5, Math.round(player.val * 1.05 * 10) / 10);
+    const clubAccepts = offerAmount >= askPrice || (offerAmount >= player.val * 0.9 && Math.random() < 0.65);
+    if (!clubAccepts) { setOfferFeedback(`${teamName}: ~${fmt(askPrice)}`); return; }
+    const playerAgrees = Math.random() < clamp(0.68 + (g.profile.rep - 50) * 0.004 + clamp((offerAmount - askPrice) * 0.08, -0.15, 0.25), 0.35, 0.95);
+    if (!playerAgrees) { setOfferFeedback(`${player.name} ✗`); return; }
+
+    const agreedSeason = tw.open ? g.season : g.season + 1;
+    const newFuture: FutureTransfer = { id: `fut-${uid()}`, sourceTeamId: teamId, sourceTeamName: teamName, player: { ...player }, fee: +offerAmount.toFixed(1), agreedSeason };
+    const trustImpact = player.rating >= meNow.rating + 3 ? 2 : offerAmount > meNow.budget * 0.6 ? -2 : 1;
+    const nextTrust = clamp(g.trust + trustImpact, 0, 100);
+    setG({
+      ...g, trust: nextTrust, over: nextTrust <= 0, overReason: nextTrust <= 0 ? 'trust' : g.overReason,
+      futureTransfers: [newFuture, ...g.futureTransfers],
+      news: [tNews(lang, 'future_deal', { player: player.name, club: teamName, amount: fmt(offerAmount) }), ...g.news].slice(0, 60),
+    });
+    setOfferModal(null);
+  };
+
+  if (g.over || leaveView) {
+    const rescueJobs = g.jobOffers.length
+      ? g.jobOffers
+      : generateJobOffers({ ...g.profile, rep: Math.max(15, g.profile.rep - 5) }, league.id, me.name, 2, g.leagueQuotas, true, 0, lang);
+    return (
+      <SafeAreaView style={s.root}>
+        <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
+          <Text style={s.h1}>{!g.over ? (lang === 'tr' ? 'Takımdan Ayrıl' : 'Leave the Club') : g.overReason === 'relegated' ? 'Relegated' : 'Dismissed'}</Text>
+          <View style={s.card}>
+            <Text style={s.text}>{me.name}</Text>
+            <Text style={[s.dim, { marginTop: 8 }]}>
+              {starStr(mgrStars)} ({mgrStars.toFixed(1)}★) • {g.profile.played}M • {g.profile.w}W {g.profile.d}D {g.profile.l}L • 🏆 {g.profile.trophies.length}
+            </Text>
+          </View>
+          {rescueJobs.map((job) => (
+            <View key={job.id} style={[s.card, { marginTop: 10 }]}>
+              <Text style={[s.dim, { color: C.good, fontWeight: '700' }]}>{job.leagueName} • {job.country}</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Text style={s.title}>{job.teamName}</Text><StarRating value={teamStarRating(job.rating)} size={12} /></View>
+              <Text style={s.dim}>{fmt(job.budget)} • {job.cupNote}</Text>
+              <Btn label={`${trText(lang, 'careerAcceptJob')} • ${job.teamName}`} color={C.good} onPress={() => acceptJobOffer(job)} />
+            </View>
+          ))}
+          <View style={{ paddingHorizontal: 16, marginTop: 8 }}>
+            {!g.over ? <Btn color={C.good} label={lang === 'tr' ? `Vazgeç, ${me.name} ile devam et` : `Cancel, stay at ${me.name}`} onPress={() => setLeaveView(false)} /> : null}
+            <Btn ghost label={trText(lang, 'mainMenu')} onPress={goMainMenu} />
+          </View>
+        </ScrollView>
+      </SafeAreaView>
+    );
+  }
+
   const table = buildTable(g.teams, g.matches);
   const inIntlBreak = g.phase === 'intl_break';
   const inBreak = (g.phase === 'summer' || g.phase === 'winter') && (g.breakWeeks ?? 0) > 0;
@@ -7536,123 +14453,6 @@ function advanceWorldLeaguesWeek(
       ? (pendingCup.home === me.id ? pendingCup.away : pendingCup.home)
       : opp?.id ?? null;
 
-  const activeMatchContext = pendingEuro && euroOpp
-    ? { homeId: pendingEuro.home, awayId: pendingEuro.away, oppObj: euroOpp, isKoOrFinal: pendingEuro.stage !== 'Lig' }
-    : pendingCup && cupOpp
-      ? { homeId: pendingCup.home, awayId: pendingCup.away, oppObj: cupOpp, isKoOrFinal: true }
-      : next && opp
-        ? { homeId: next.home, awayId: next.away, oppObj: opp, isKoOrFinal: false }
-        : null;
-
-  const homeTeamForMatch = activeMatchContext ? (findAnyTeam(activeMatchContext.homeId) || me) : me;
-  const matchRefInfo = activeMatchContext
-    ? getMatchReferee(`ref-${nameOf(activeMatchContext.homeId)}-${nameOf(activeMatchContext.awayId)}-${g.week}`)
-    : null;
-  const matchAtmosphereInfo = activeMatchContext
-    ? computeMatchdayAtmosphere(g, homeTeamForMatch, me, mgrStars, pos, table.length, league.rel, g.week, totalWeeks, activeMatchContext.isKoOrFinal, lang)
-    : null;
-
-  const mySquadIds = new Set(me.players.map((p) => p.id));
-  const myClubOffers = (g.offers || []).filter(
-    (o) => mySquadIds.has(o.playerId) && me.players.some((p) => p.id === o.playerId && !p.retiring && p.loanStatus === 'none')
-  );
-  const hasMyClubOffers = myClubOffers.length > 0;
-
-  const renderMatchdayInfoPanel = () => {
-    if (!matchAtmosphereInfo || !matchRefInfo) return null;
-    const attColor =
-      matchAtmosphereInfo.attendancePct >= 75
-        ? C.good
-        : matchAtmosphereInfo.attendancePct < 55
-          ? C.warn
-          : C.accent;
-    return (
-      <View
-        style={{
-          marginTop: 10,
-          padding: hasMyClubOffers ? 10 : 14,
-          minHeight: hasMyClubOffers ? 116 : 164,
-          justifyContent: 'space-between',
-          borderRadius: 10,
-          backgroundColor: C.bg,
-          borderWidth: 1,
-          borderColor: C.line,
-          gap: hasMyClubOffers ? 8 : 11,
-        }}
-      >
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-          <Text style={{ color: C.text, fontSize: 12, fontWeight: '800', flex: 1 }} numberOfLines={1}>
-            {matchAtmosphereInfo.weather}
-          </Text>
-          <Text style={{ color: C.accent, fontSize: 11, fontWeight: '700' }} numberOfLines={1}>
-            {matchAtmosphereInfo.stadiumQuality} • {matchAtmosphereInfo.pitchCondition}
-          </Text>
-        </View>
-
-        <View style={{ gap: 4 }}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-            <Text style={{ color: attColor, fontSize: 12, fontWeight: '800' }}>
-              Doluluk: %{matchAtmosphereInfo.attendancePct}
-            </Text>
-            {matchAtmosphereInfo.attendanceNote ? (
-              <Text style={{ color: C.dim, fontSize: 11, fontWeight: '600', flex: 1, textAlign: 'right' }} numberOfLines={1}>
-                {matchAtmosphereInfo.attendanceNote}
-              </Text>
-            ) : null}
-          </View>
-          <View style={{ height: 5, backgroundColor: C.line, borderRadius: 3, overflow: 'hidden' }}>
-            <View style={{ width: `${matchAtmosphereInfo.attendancePct}%`, height: '100%', backgroundColor: attColor, borderRadius: 3 }} />
-          </View>
-        </View>
-
-        <View style={{ borderTopWidth: 1, borderTopColor: C.line, paddingTop: 6, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-          <View style={{ flex: 1 }}>
-            <Text style={{ color: C.text, fontSize: 12, fontWeight: '800' }} numberOfLines={1}>
-              Hakem: {matchRefInfo.name}
-            </Text>
-            <Text style={{ color: C.dim, fontSize: 11, fontWeight: '600', marginTop: 1 }}>
-              Sertlik: {matchRefInfo.strictness}
-            </Text>
-          </View>
-          <View style={{ alignItems: 'flex-end', gap: 2 }}>
-            <Text style={{ color: C.sec, fontSize: 11, fontWeight: '800' }}>
-              {matchRefInfo.avgYellows.toFixed(1)} SK / {matchRefInfo.avgReds.toFixed(2)} KK
-            </Text>
-            <Text style={{ color: C.accent, fontSize: 11, fontWeight: '700' }}>
-              Penaltı: %{Math.round(matchRefInfo.penRate * 100)}
-            </Text>
-          </View>
-        </View>
-      </View>
-    );
-  };
-
-  const renderMyClubOffersBanner = () => {
-    if (!hasMyClubOffers) return null;
-    return (
-      <View style={[s.card, { backgroundColor: C.card, marginHorizontal: 0, marginTop: 10, borderColor: C.accent }]}>
-        <Text style={{ color: C.accent, fontWeight: '800', fontSize: 12 }}>
-          {lang === 'tr' ? 'TRANSFER TEKLİFLERİ' : lang === 'ar_ma' ? 'عروض الانتقالات' : 'TRANSFER OFFERS'} ({myClubOffers.length})
-        </Text>
-        {myClubOffers.slice(0, 3).map((off) => {
-          const pl = me.players.find((x) => x.id === off.playerId);
-          return (
-            <Pressable
-              key={off.id}
-              onPress={() => setTab('transfer')}
-              style={[s.row, { borderBottomColor: C.line, paddingVertical: 6 }]}
-            >
-              <Text style={{ color: C.text, fontSize: 13, fontWeight: '700', flex: 1 }} numberOfLines={1}>
-                {off.club} → {pl?.name || off.playerId} ({off.intent === 'loan' ? trText(lang, 'trLoan') : trText(lang, 'trSale')})
-              </Text>
-              <Text style={{ color: C.good, fontWeight: '800', fontSize: 13 }}>{fmt(off.amount)}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
-    );
-  };
-
   const zoneColor = (rank: number): string | undefined => {
     if (rank <= activeQuota.ucl) return CUP_META.UCL.color;
     if (rank <= activeQuota.ucl + activeQuota.uel) return CUP_META.UEL.color;
@@ -7695,15 +14495,12 @@ function advanceWorldLeaguesWeek(
 
   const hireCoach = (coach: StaffCoach) => {
     if (me.budget < coach.fee) return;
-    const nextGame: Game = {
+    setG({
       ...g,
       coachMarket: g.coachMarket.filter((c) => c.id !== coach.id),
       teams: g.teams.map((tm) => (tm.id === me.id ? { ...tm, budget: +(tm.budget - coach.fee).toFixed(1), staff: { ...(tm.staff || {}), [coach.role]: { ...coach, yearsAtClub: 0 } } } : tm)),
-      news: [tNews(lang, 'staff_hire', { name: coach.name }), ...g.news].slice(0, 60),
-      savedAt: Date.now(),
-    };
-    setG(nextGame);
-    void saveToSlot(latestSlotRef.current ?? activeSlot ?? 0, nextGame);
+      news: [tNews(lang, 'staff_hire', { name: coach.name, stars: starStr(coach.stars) }), ...g.news].slice(0, 60),
+    });
   };
 
   const dismissCoach = (role: CoachRole) => {
@@ -7717,40 +14514,31 @@ function advanceWorldLeaguesWeek(
   const releasePlayerToFree = (p: Player) => {
     if (p.loanStatus !== 'none') return;
     const freed: Player = { ...p, id: `fa-${uid()}`, contract: 2, morale: 75, form: 5, inj: 0, yellows: 0, reds: 0, susp: 0, forSale: false, forLoan: false, loanStatus: 'none', sellLockSeason: undefined };
-    const nextGame: Game = {
+    setG({
       ...g, freeAgents: [freed, ...g.freeAgents], offers: g.offers.filter((o) => o.playerId !== p.id),
       teams: g.teams.map((tm) => (tm.id === me.id ? { ...tm, players: tm.players.filter((pl) => pl.id !== p.id), xi: tm.xi.filter((id) => id !== p.id) } : tm)),
-      savedAt: Date.now(),
-    };
-    setG(nextGame);
-    void saveToSlot(latestSlotRef.current ?? activeSlot ?? 0, nextGame);
+    });
     if (detailId === p.id) setDetailId(null);
   };
 
   const toggleSaleList = (p: Player) => {
     if (p.loanStatus !== 'none' || p.retiring || p.sellLockSeason === g.season) return;
     const nextForSale = !p.forSale;
-    const nextGame: Game = {
+    setG({
       ...g,
       offers: nextForSale ? g.offers : g.offers.filter((o) => !(o.playerId === p.id && o.intent === 'buy')),
       teams: g.teams.map((x) => (x.id === me.id ? { ...x, players: x.players.map((y) => (y.id === p.id ? { ...y, forSale: nextForSale, forLoan: nextForSale ? false : y.forLoan } : y)) } : x)),
-      savedAt: Date.now(),
-    };
-    setG(nextGame);
-    void saveToSlot(latestSlotRef.current ?? activeSlot ?? 0, nextGame);
+    });
   };
 
   const toggleLoanList = (p: Player) => {
     if (p.loanStatus !== 'none' || p.retiring || p.sellLockSeason === g.season) return;
     const nextForLoan = !p.forLoan;
-    const nextGame: Game = {
+    setG({
       ...g,
       offers: nextForLoan ? g.offers : g.offers.filter((o) => !(o.playerId === p.id && o.intent === 'loan')),
       teams: g.teams.map((x) => (x.id === me.id ? { ...x, players: x.players.map((y) => (y.id === p.id ? { ...y, forLoan: nextForLoan, forSale: nextForLoan ? false : y.forSale } : y)) } : x)),
-      savedAt: Date.now(),
-    };
-    setG(nextGame);
-    void saveToSlot(latestSlotRef.current ?? activeSlot ?? 0, nextGame);
+    });
   };
 
   const buyListedPlayer = (item: ClubListedPlayer) => {
@@ -7762,53 +14550,43 @@ function advanceWorldLeaguesWeek(
       return tm;
     });
     const trustChange = bought.rating >= me.rating + 2 ? 2 : item.fee > me.budget * 0.65 ? -2 : 1;
-    const nextGame: Game = { ...g, trust: clamp(g.trust + trustChange, 0, 100), clubSaleList: g.clubSaleList.filter((x) => x.player.id !== item.player.id), teams: nextTeams, news: [tNews(lang, 'future_deal', { player: bought.name, club: item.clubName, amount: fmt(item.fee) }), ...g.news].slice(0, 60), savedAt: Date.now() };
-    setG(nextGame);
-    void saveToSlot(latestSlotRef.current ?? activeSlot ?? 0, nextGame);
+    const sellerOut = g.teams.some((tm) => tm.id === item.clubId) ? {} : mapAnyTeam(g, item.clubId, (tm) => ({ ...tm, budget: +(tm.budget + item.fee).toFixed(1), players: tm.players.filter((pl) => pl.id !== item.player.id), xi: tm.xi.filter((id) => id !== item.player.id) }));
+    setG({ ...g, ...sellerOut, trust: clamp(g.trust + trustChange, 0, 100), clubSaleList: g.clubSaleList.filter((x) => x.player.id !== item.player.id), teams: nextTeams, news: [tNews(lang, 'future_deal', { player: bought.name, club: item.clubName, amount: fmt(item.fee) }), ...g.news].slice(0, 60) });
   };
 
   const loanListedPlayer = (item: ClubListedPlayer) => {
     if (!tw.open || me.players.length >= 35 || me.budget < item.fee) return;
     const weeks = item.loanWeeks ?? 16;
     const joined: Player = { ...item.player, id: `lin-${uid()}`, loanStatus: 'loaned_in', loanClub: item.clubName, loanWeeks: weeks, loanFee: item.fee, buyOptionFee: item.buyOptionFee, forSale: false, forLoan: false, morale: 82, contract: 1, sellLockSeason: g.season };
-    const nextGame: Game = {
+    setG({
       ...g,
       clubLoanList: g.clubLoanList.filter((x) => x.player.id !== item.player.id),
       teams: g.teams.map((x) => (x.id === me.id ? { ...x, budget: +(x.budget - item.fee).toFixed(1), players: [...x.players, joined] } : x)),
       news: [tNews(lang, 'future_deal', { player: joined.name, club: item.clubName, amount: `${weeks}${wkU}` }), ...g.news].slice(0, 60),
-      savedAt: Date.now(),
-    };
-    setG(nextGame);
-    void saveToSlot(latestSlotRef.current ?? activeSlot ?? 0, nextGame);
+    });
   };
 
   const exerciseBuyOption = (p: Player) => {
     if (!p.buyOptionFee || p.loanStatus !== 'loaned_in' || me.budget < p.buyOptionFee) return;
     const fee = p.buyOptionFee;
-    const nextGame: Game = {
+    setG({
       ...g,
       teams: g.teams.map((tm) =>
         tm.id === me.id
           ? { ...tm, budget: +(tm.budget - fee).toFixed(1), players: tm.players.map((pl) => (pl.id === p.id ? { ...pl, loanStatus: 'none', loanClub: undefined, loanWeeks: undefined, loanFee: undefined, buyOptionFee: undefined, contract: 3, morale: clamp(pl.morale + 10, 40, 100) } : pl)) }
           : tm
       ),
-      savedAt: Date.now(),
-    };
-    setG(nextGame);
-    void saveToSlot(latestSlotRef.current ?? activeSlot ?? 0, nextGame);
+    });
   };
 
   const signFreeAgent = (p: Player) => {
     if (me.players.length >= 35) return;
-    const nextGame: Game = {
+    setG({
       ...g,
       freeAgents: g.freeAgents.filter((x) => x.id !== p.id),
       teams: g.teams.map((x) => (x.id === me.id ? { ...x, players: [...x.players, { ...p, morale: 82, contract: 2, forSale: false, forLoan: false, loanStatus: 'none', sellLockSeason: g.season }] } : x)),
       news: [tNews(lang, 'free_sign', { player: p.name }), ...g.news].slice(0, 60),
-      savedAt: Date.now(),
-    };
-    setG(nextGame);
-    void saveToSlot(latestSlotRef.current ?? activeSlot ?? 0, nextGame);
+    });
   };
 
   const renewContract = (p: Player) => {
@@ -7817,100 +14595,114 @@ function advanceWorldLeaguesWeek(
     if (me.budget < bonus) return;
     const nextWage = Math.max(p.wage, wageOf(p.rating));
     const nextContract = Math.min(5, p.contract + 2);
-    const nextGame: Game = {
+    setG({
       ...g,
       teams: g.teams.map((x) => (x.id === me.id ? { ...x, budget: +(x.budget - bonus).toFixed(1), players: x.players.map((y) => (y.id === p.id ? { ...y, contract: nextContract, wage: nextWage, morale: clamp(y.morale + 8, 40, 100) } : y)) } : x)),
-      savedAt: Date.now(),
-    };
-    setG(nextGame);
-    void saveToSlot(latestSlotRef.current ?? activeSlot ?? 0, nextGame);
+    });
   };
 
   const persuadeRetire = (p: Player) => {
     const cost = retireOfferCost(p);
     if (me.budget < cost) return;
     if (Math.random() < 0.5) {
-      const nextGame: Game = { ...g, teams: g.teams.map((x) => (x.id === me.id ? { ...x, budget: +(x.budget - cost).toFixed(1), players: x.players.map((y) => (y.id === p.id ? { ...y, retiring: false, contract: Math.max(2, y.contract), morale: clamp(y.morale + 12, 40, 100) } : y)) } : x)), savedAt: Date.now() };
-      setG(nextGame);
-      void saveToSlot(latestSlotRef.current ?? activeSlot ?? 0, nextGame);
+      setG({ ...g, teams: g.teams.map((x) => (x.id === me.id ? { ...x, budget: +(x.budget - cost).toFixed(1), players: x.players.map((y) => (y.id === p.id ? { ...y, retiring: false, contract: Math.max(2, y.contract), morale: clamp(y.morale + 12, 40, 100) } : y)) } : x)) });
     } else {
       confirmRetire(p);
     }
   };
 
   const confirmRetire = (p: Player) => {
-    const nextGame: Game = {
+    setG({
       ...g, offers: g.offers.filter((o) => o.playerId !== p.id),
       teams: g.teams.map((x) => (x.id === me.id ? { ...x, players: x.players.filter((y) => y.id !== p.id), xi: x.xi.filter((id) => id !== p.id) } : x)),
-      savedAt: Date.now(),
-    };
-    setG(nextGame);
-    void saveToSlot(latestSlotRef.current ?? activeSlot ?? 0, nextGame);
+    });
     if (detailId === p.id) setDetailId(null);
   };
 
+  const setGRaw = setG;
+  const attendCamp = () => {
+    const grade = g.profile.lastGrade;
+    if (!grade || g.season < 2 || g.profile.campSeason === g.season) return;
+    const [p1, ph] = CAMP_ODDS[grade];
+    const r = Math.random();
+    const gain = r < p1 ? 1 : r < p1 + ph ? 0.5 : 0;
+    const cur = computeManagerStars(g.profile);
+    const nextStars = clamp(cur + gain, 0.5, 5);
+    const line = lang === 'tr'
+      ? `Antrenörlük kampı tamamlandı (sezon notu ${grade}): ${gain > 0 ? `+${gain} yıldız` : 'yıldız kazanılamadı'}`
+      : `Coaching camp finished (season grade ${grade}): ${gain > 0 ? `+${gain} star` : 'no star gained'}`;
+    const ng: Game = { ...g, profile: { ...g.profile, stars: nextStars, campSeason: g.season, campGain: gain }, news: [line, ...g.news].slice(0, 60) };
+    setG(ng);
+    if (activeSlot !== null) void saveToSlot(activeSlot, ng);
+  };
   const acceptOffer = (offer: IncomingOffer) => {
     if (!tw.open) return;
     const p = me.players.find((x) => x.id === offer.playerId);
-    if (!p) { setG({ ...g, offers: g.offers.filter((o) => o.id !== offer.id), savedAt: Date.now() }); return; }
+    if (!p) { setGRaw({ ...g, offers: g.offers.filter((o) => o.id !== offer.id) }); return; }
+    const buyerId = offer.clubId || [...g.teams, ...(g.worldTeams || []), ...(g.euro?.rivals || []), ...(g.cup?.extraTeams || [])].find((x) => x.name === offer.club)?.id;
+    const setG = (ng: Game) => {
+      if (!buyerId) { setGRaw(ng); return; }
+      setGRaw({
+        ...ng,
+        ...mapAnyTeam(ng, buyerId, (tm) => {
+          const budget = Math.max(0.2, +(tm.budget - offer.amount).toFixed(1));
+          if (offer.intent === 'loan') {
+            const copy: Player = { ...p, id: `ln-${uid()}`, forSale: false, forLoan: false, loanStatus: 'loaned_in', loanClub: me.name, loanWeeks: 16, morale: clamp((p.morale || 70) + 4, 40, 100) };
+            return { ...tm, budget, players: [...tm.players, copy] };
+          }
+          const bought: Player = { ...p, id: `tr-${uid()}`, forSale: false, forLoan: false, loanStatus: 'none', contract: rnd(2, 4), morale: clamp((p.morale || 70) + 6, 40, 100) };
+          const nextPlayers = [...tm.players, bought];
+          return { ...tm, budget, players: nextPlayers, xi: buildXI(nextPlayers, tm.formation, tm.xi) };
+        }),
+      });
+    };
     if (offer.intent === 'loan') {
-      const nextGame: Game = {
+      setG({
         ...g, offers: g.offers.filter((o) => o.id !== offer.id),
         teams: g.teams.map((x) => (x.id === me.id ? { ...x, budget: +(x.budget + offer.amount).toFixed(1), xi: x.xi.filter((id) => id !== p.id), players: x.players.map((y) => (y.id === p.id ? { ...y, forLoan: false, loanStatus: 'loaned_out', loanClub: offer.club, loanWeeks: 16, loanWageShare: 0.75, buyOptionFee: offer.buyOptionFee } : y)) } : x)),
-        savedAt: Date.now(),
-      };
-      setG(nextGame);
-      void saveToSlot(latestSlotRef.current ?? activeSlot ?? 0, nextGame);
+      });
       return;
     }
     const trustChange = offer.amount >= p.val ? 1 : -1;
-    const nextGame: Game = { ...g, trust: clamp(g.trust + trustChange, 0, 100), offers: g.offers.filter((o) => o.id !== offer.id), teams: g.teams.map((x) => (x.id === me.id ? { ...x, budget: +(x.budget + offer.amount).toFixed(1), players: x.players.filter((y) => y.id !== p.id), xi: x.xi.filter((id) => id !== p.id) } : x)), savedAt: Date.now() };
-    setG(nextGame);
-    void saveToSlot(latestSlotRef.current ?? activeSlot ?? 0, nextGame);
+    setG({ ...g, trust: clamp(g.trust + trustChange, 0, 100), offers: g.offers.filter((o) => o.id !== offer.id), teams: g.teams.map((x) => (x.id === me.id ? { ...x, budget: +(x.budget + offer.amount).toFixed(1), players: x.players.filter((y) => y.id !== p.id), xi: x.xi.filter((id) => id !== p.id) } : x)) });
   };
 
   const negotiateOffer = (offer: IncomingOffer) => {
     if (!tw.open) return;
     const ask = Math.max(offer.amount + 0.2, Math.round(offer.amount * 1.15 * 10) / 10);
-    if (offer.finalWarning || offer.round >= 2) { setG({ ...g, offers: g.offers.filter((o) => o.id !== offer.id), savedAt: Date.now() }); return; }
+    if (offer.finalWarning || offer.round >= 2) { setG({ ...g, offers: g.offers.filter((o) => o.id !== offer.id) }); return; }
     if (ask <= offer.maxAmount) {
-      setG({ ...g, offers: g.offers.map((o) => (o.id === offer.id ? { ...o, amount: ask, round: o.round + 1 } : o)), savedAt: Date.now() });
+      setG({ ...g, offers: g.offers.map((o) => (o.id === offer.id ? { ...o, amount: ask, round: o.round + 1 } : o)) });
     } else if (offer.maxAmount > offer.amount + 0.1 && Math.random() < 0.72) {
-      setG({ ...g, offers: g.offers.map((o) => (o.id === offer.id ? { ...o, amount: offer.maxAmount, round: o.round + 1, finalWarning: true } : o)), savedAt: Date.now() });
+      setG({ ...g, offers: g.offers.map((o) => (o.id === offer.id ? { ...o, amount: offer.maxAmount, round: o.round + 1, finalWarning: true } : o)) });
     } else {
-      setG({ ...g, offers: g.offers.filter((o) => o.id !== offer.id), savedAt: Date.now() });
+      setG({ ...g, offers: g.offers.filter((o) => o.id !== offer.id) });
     }
   };
 
-  const rejectOffer = (offer: IncomingOffer) => setG({ ...g, offers: g.offers.filter((o) => o.id !== offer.id), savedAt: Date.now() });
+  const rejectOffer = (offer: IncomingOffer) => setG({ ...g, offers: g.offers.filter((o) => o.id !== offer.id) });
 
   const scout = () => {
     if (me.budget < 2) return;
     const worldPool = [...(g.worldTeams || g.teams), ...(g.euro?.rivals || []), ...(g.cup?.extraTeams || [])];
-    const nextGame: Game = {
+    setG({
       ...g,
       clubSaleList: genClubSaleList(worldPool, me.id),
       clubLoanList: genClubLoanList(worldPool, me.id),
       freeAgents: [...g.freeAgents, ...genFreeAgents().slice(0, 6)].slice(0, 40),
       teams: g.teams.map((x) => (x.id === me.id ? { ...x, budget: +(x.budget - 2).toFixed(1) } : x)),
-      savedAt: Date.now(),
-    };
-    setG(nextGame);
-    void saveToSlot(latestSlotRef.current ?? activeSlot ?? 0, nextGame);
+    });
   };
 
   const upgradeCost = g.academy.level * 5;
   const upgradeAcademy = () => {
     if (g.academy.level >= 5 || me.budget < upgradeCost) return;
     const nextLvl = g.academy.level + 1;
-    const nextGame: Game = {
+    setG({
       ...g,
       academy: { ...g.academy, level: nextLvl },
       teams: g.teams.map((x) => (x.id === me.id ? { ...x, budget: +(x.budget - upgradeCost).toFixed(1) } : x)),
-      savedAt: Date.now(),
-    };
-    setG(nextGame);
-    void saveToSlot(latestSlotRef.current ?? activeSlot ?? 0, nextGame);
+    });
   };
 
   const scoutYouth = () => {
@@ -7920,14 +14712,11 @@ function advanceWorldLeaguesWeek(
     const addCount = Math.min(2, ACADEMY_CAPACITY - totalYouthCount);
     const found: Player[] = [];
     for (let i = 0; i < addCount; i++) found.push(mkYouth(g.academy.level, me.rating, youthStars, g.academy.youth.length + i));
-    const nextGame: Game = {
+    setG({
       ...g,
       academy: { ...g.academy, youth: [...g.academy.youth, ...found].slice(0, ACADEMY_CAPACITY) },
       teams: g.teams.map((x) => (x.id === me.id ? { ...x, budget: +(x.budget - 1.5).toFixed(1) } : x)),
-      savedAt: Date.now(),
-    };
-    setG(nextGame);
-    void saveToSlot(latestSlotRef.current ?? activeSlot ?? 0, nextGame);
+    });
   };
 
   const trainYouth = (y: Player) => {
@@ -7937,32 +14726,26 @@ function advanceWorldLeaguesWeek(
     const nextProg = (y.devProgress ?? 0) + progGain;
     const leveled = nextProg >= 100 && (!y.pot || y.rating < y.pot);
     const newRating = leveled ? Math.min(y.pot ?? 96, y.rating + 1) : y.rating;
-    const nextGame: Game = {
+    setG({
       ...g,
       academy: {
         ...g.academy, trainedWeek: g.week,
         youth: g.academy.youth.map((p) => (p.id === y.id ? { ...p, rating: newRating, devProgress: leveled ? +(nextProg - 100).toFixed(2) : +clamp(nextProg, 0, 99.9).toFixed(2), val: valueOf(newRating, p.age), wage: wageOf(newRating) } : p)),
       },
       teams: g.teams.map((x) => (x.id === me.id ? { ...x, budget: +(x.budget - 0.5).toFixed(1) } : x)),
-      savedAt: Date.now(),
-    };
-    setG(nextGame);
-    void saveToSlot(latestSlotRef.current ?? activeSlot ?? 0, nextGame);
+    });
   };
 
   const promoteYouth = (y: Player) => {
     if (me.players.length >= 35) return;
-    const nextGame: Game = {
+    setG({
       ...g,
       academy: { ...g.academy, youth: g.academy.youth.filter((p) => p.id !== y.id) },
       teams: g.teams.map((x) => (x.id === me.id ? { ...x, players: [...x.players, { ...y, morale: 85, contract: 3, forSale: false, forLoan: false, loanStatus: 'none' }] } : x)),
-      savedAt: Date.now(),
-    };
-    setG(nextGame);
-    void saveToSlot(latestSlotRef.current ?? activeSlot ?? 0, nextGame);
+    });
   };
 
-  const releaseYouth = (y: Player) => setG({ ...g, academy: { ...g.academy, youth: g.academy.youth.filter((p) => p.id !== y.id) }, savedAt: Date.now() });
+  const releaseYouth = (y: Player) => setG({ ...g, academy: { ...g.academy, youth: g.academy.youth.filter((p) => p.id !== y.id) } });
 
   const allLeaguePlayers = g.teams.flatMap((tm) => tm.players.map((p) => ({ ...p, team: tm.name })));
   const scorers = allLeaguePlayers.filter((p) => p.goals > 0).sort((a, b) => b.goals - a.goals || b.assists - a.assists).slice(0, 15);
@@ -7995,54 +14778,20 @@ function advanceWorldLeaguesWeek(
   const sortPlayersList = <T,>(arr: T[], getP: (item: T) => Player): T[] =>
     [...arr].sort((a, b) => {
       const pa = getP(a), pb = getP(b);
-      if (sortBy === 'pot') return (pb.pot ?? pb.rating) - (pa.pot ?? pa.rating) || pb.rating - pa.rating;
+      if (sortBy === 'pot') return (pb.pot ?? pb.rating) - (pa.pot ?? pa.rating) || pb.rating - a.rating;
       if (sortBy === 'age') return pa.age - pb.age || (pb.pot ?? pb.rating) - (pa.pot ?? pa.rating);
       if (sortBy === 'val') return pa.val - pb.val || pb.rating - a.rating;
       return pb.rating - pa.rating || (pb.pot ?? pb.rating) - (pa.pot ?? pa.rating);
     });
 
   const allWorldTeamsForSearch: Team[] = Array.from(
-    new Map<string, Team>(
-      [...(g.worldTeams || []), ...g.teams, ...(g.euro?.rivals || []), ...(g.cup?.extraTeams || [])]
-        .filter((tm) => tm.players && tm.players.length > 0)
-        .map((tm) => [tm.id, tm])
-    ).values()
+    new Map<string, Team>([...(g.worldTeams || []), ...g.teams, ...(g.euro?.rivals || []), ...(g.cup?.extraTeams || [])].map((tm) => [tm.id, tm])).values()
   );
 
-  const allWorldPlayersPool = (() => {
-    const seenKeys = new Set<string>();
-    const uniqueEntries: { player: Player; teamId: string | null; teamName: string; isMine: boolean; isFreeAgent: boolean }[] = [];
-
-    for (const tm of allWorldTeamsForSearch) {
-      for (const p of tm.players) {
-        const dedupKey = `${p.name.trim().toLowerCase()}|${p.pos}|${p.age}`;
-        if (seenKeys.has(dedupKey)) continue;
-        seenKeys.add(dedupKey);
-        uniqueEntries.push({
-          player: p,
-          teamId: tm.id,
-          teamName: tm.name,
-          isMine: tm.id === me.id,
-          isFreeAgent: false,
-        });
-      }
-    }
-
-    for (const p of g.freeAgents) {
-      const dedupKey = `${p.name.trim().toLowerCase()}|${p.pos}|${p.age}`;
-      if (seenKeys.has(dedupKey)) continue;
-      seenKeys.add(dedupKey);
-      uniqueEntries.push({
-        player: p,
-        teamId: null,
-        teamName: trText(lang, 'trFree'),
-        isMine: false,
-        isFreeAgent: true,
-      });
-    }
-
-    return uniqueEntries;
-  })();
+  const allWorldPlayersPool = [
+    ...allWorldTeamsForSearch.flatMap((tm) => tm.players.map((p) => ({ player: p, teamId: tm.id as string | null, teamName: tm.name, isMine: tm.id === me.id, isFreeAgent: false }))),
+    ...g.freeAgents.map((p) => ({ player: p, teamId: null as string | null, teamName: trText(lang, 'trFree'), isMine: false, isFreeAgent: true })),
+  ];
 
   const filteredAllPlayers = sortPlayersList(allWorldPlayersPool.filter((entry) => matchesPlayerFilters(entry.player, entry.teamName)), (x) => x.player);
   const filteredSaleList = sortPlayersList(g.clubSaleList.filter((item) => matchesPlayerFilters(item.player, item.clubName)), (x) => x.player);
@@ -8107,7 +14856,7 @@ function advanceWorldLeaguesWeek(
   const academyAlertCount = pendingAge20List.length;
 
   const tabs: [Tab, string][] = [
-    ['anasayfa', trText(lang, 'tabHome')],
+    ['ana', trText(lang, 'tabHome')],
     ['lig', trText(lang, 'tabLeague')],
     ['avrupa', trText(lang, 'tabEuro')],
     ['ulusal', trText(lang, 'tabCup')],
@@ -8126,77 +14875,55 @@ function advanceWorldLeaguesWeek(
   const winRate = g.profile.played ? Math.round((g.profile.w / g.profile.played) * 100) : 0;
 
   return (
-    <SafeAreaView style={[s.root, { backgroundColor: C.bg }]}>
+    <SafeAreaView style={s.root}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={Platform.OS === 'ios' ? 12 : 0}>
         <NewspaperModal issue={newspaper} lang={lang} onClose={handleCloseNewspaper} />
 
         {/* OYUNCU DETAY MODALI */}
         <Modal visible={!!detailPlayer} transparent animationType="fade" onRequestClose={() => setDetailId(null)}>
-          <Pressable style={[s.modalBg, { backgroundColor: C.modalBackdrop }]} onPress={() => setDetailId(null)}>
+          <Pressable style={s.modalBg} onPress={() => setDetailId(null)}>
             {detailPlayer && detailNat && (
-              <Pressable style={[s.modalCard, { backgroundColor: C.card, borderColor: C.line, maxHeight: '88%' }]} onPress={() => {}}>
+              <Pressable style={[s.modalCard, { maxHeight: '88%' }]} onPress={() => {}}>
                 <ScrollView keyboardShouldPersistTaps="handled">
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                     <View style={{ flex: 1 }}>
-                      <Text style={{ color: C.accent, fontWeight: '800', fontSize: 13 }}>
+                      <Text style={[s.dim, { color: C.accent, fontWeight: '800' }]}>
                         {tPos(lang, detailPlayer.pos)} • {tPosName(lang, detailPlayer.pos)}
                         {detailPlayer.pos2 ? ` | ${tPos(lang, detailPlayer.pos2)} (${tPosName(lang, detailPlayer.pos2)})` : ''}
                       </Text>
-                      <Text style={[s.title, { fontSize: 20, marginTop: 2, color: C.text }]}>{detailPlayer.name}</Text>
-                      <Text style={{ color: C.dim, fontSize: 13 }}>
+                      <Text style={[s.title, { fontSize: 20, marginTop: 2 }]}>{detailPlayer.name}</Text>
+                      <Text style={s.dim}>
                         {detailPlayer.age}y {detailPlayer.pot && detailPlayer.age <= 24 ? `• ${trText(lang, 'acadPotLabel')} ${detailPlayer.pot}` : ''}
+                        {detailPlayer.inj > 0 ? ` • ${trText(lang, 'statInj')} ${detailPlayer.inj}${wkU}` : ''}
+                        {detailPlayer.susp > 0 ? ` • ${trText(lang, 'statBan')} ${detailPlayer.susp}` : ''}
                       </Text>
-                      <Text style={{ marginTop: 4, color: C.dim, fontSize: 13 }}>
+                      <Text style={[s.dim, { marginTop: 4 }]}>
                         {detailPlayer.height || 180}cm • {detailPlayer.weight || 75}kg • {tFoot(lang, detailPlayer.foot)} • {detailNat.flag} {tCountryName(lang, detailNat.countryKey)}
                       </Text>
                       <ArchetypeBadge player={detailPlayer} lang={lang} />
                     </View>
-                    <View style={[s.ratingBadge, { backgroundColor: C.bg, borderColor: C.accent }]}>
-                      <Text style={[s.ratingBadgeVal, { color: C.accent }]}>{detailPlayer.rating}</Text>
-                      <Text style={[s.ratingBadgeLbl, { color: C.dim }]}>{trText(lang, 'statEff')} {Math.round(eff(detailPlayer))}</Text>
+                    <View style={s.ratingBadge}>
+                      <Text style={s.ratingBadgeVal}>{detailPlayer.rating}</Text>
+                      <Text style={s.ratingBadgeLbl}>{trText(lang, 'statEff')} {Math.round(eff(detailPlayer))}</Text>
                     </View>
                   </View>
 
-                  <View style={[s.card, { marginHorizontal: 0, marginTop: 12, backgroundColor: C.bg, borderColor: C.line, gap: 4 }]}>
-                    <Text style={{ fontSize: 13, fontWeight: '700', color: C.accent }}>
-                      Form: {detailPlayer.form.toFixed(1)}/10 • Kondisyon: %{getConditionPct(detailPlayer)} • Morale: %{detailPlayer.morale}
-                    </Text>
-                    {detailPlayer.inj > 0 ? (
-                      <Text style={{ color: C.warn, fontSize: 13, fontWeight: '800' }}>
-                        🩺 {getInjuryDetailLabel(detailPlayer, lang)}
-                      </Text>
-                    ) : (
-                      <Text style={{ fontSize: 12, color: C.good }}>
-                        🩺 {lang === 'tr' ? 'Sakatlık yok' : lang === 'ar_ma' ? 'لا توجد إصابة' : 'Fit / No injury'}
-                      </Text>
-                    )}
-                    {detailPlayer.susp > 0 ? (
-                      <Text style={{ color: C.red, fontSize: 13, fontWeight: '800' }}>
-                        🟥 {getSuspensionDetailLabel(detailPlayer, lang)}
-                      </Text>
-                    ) : (
-                      <Text style={{ fontSize: 12, color: C.dim }}>
-                        🟨 {detailPlayer.yellows} • 🟥 {detailPlayer.reds} ({lang === 'tr' ? 'Ceza yok' : lang === 'ar_ma' ? 'لا يوجد إيقاف' : 'No ban'})
-                      </Text>
-                    )}
-                  </View>
-
                   <View style={[s.statGrid, { marginTop: 12 }]}>
-                    <View style={[s.statBox, { backgroundColor: C.bg, borderColor: C.line }]}><Text style={[s.statVal, { color: C.text }]}>{detailPlayer.apps}</Text><Text style={{ color: C.dim, fontSize: 13 }}>{trText(lang, 'statApps')}</Text></View>
-                    <View style={[s.statBox, { backgroundColor: C.bg, borderColor: C.line }]}><Text style={[s.statVal, { color: C.accent }]}>{detailPlayer.goals}</Text><Text style={{ color: C.dim, fontSize: 13 }}>{trText(lang, 'statGoals')}</Text></View>
-                    <View style={[s.statBox, { backgroundColor: C.bg, borderColor: C.line }]}><Text style={[s.statVal, { color: C.good }]}>{detailPlayer.assists}</Text><Text style={{ color: C.dim, fontSize: 13 }}>{trText(lang, 'statAssists')}</Text></View>
-                    <View style={[s.statBox, { backgroundColor: C.bg, borderColor: C.line }]}><Text style={[s.statVal, { color: C.sec }]}>%{Math.round(detailPlayer.devProgress ?? 0)}</Text><Text style={{ color: C.dim, fontSize: 13 }}>{trText(lang, 'acadDevLabel')}</Text></View>
+                    <View style={s.statBox}><Text style={s.statVal}>{detailPlayer.apps}</Text><Text style={s.dim}>{trText(lang, 'statApps')}</Text></View>
+                    <View style={s.statBox}><Text style={[s.statVal, { color: C.accent }]}>{detailPlayer.goals}</Text><Text style={s.dim}>{trText(lang, 'statGoals')}</Text></View>
+                    <View style={s.statBox}><Text style={[s.statVal, { color: C.good }]}>{detailPlayer.assists}</Text><Text style={s.dim}>{trText(lang, 'statAssists')}</Text></View>
+                    <View style={s.statBox}><Text style={[s.statVal, { color: C.sec }]}>%{Math.round(detailPlayer.devProgress ?? 0)}</Text><Text style={s.dim}>{trText(lang, 'acadDevLabel')}</Text></View>
                   </View>
 
-                  <View style={[s.card, { marginHorizontal: 0, marginTop: 12, backgroundColor: C.bg, borderColor: C.line }]}>
-                    <Text style={{ color: C.dim, fontSize: 13 }}>
+                  <View style={[s.card, { marginHorizontal: 0, marginTop: 12, backgroundColor: C.bg }]}>
+                    <Text style={s.dim}>
                       +{weeklyDevGain(detailPlayer, detailPlayer.loanStatus === 'loaned_out', me.staff, me.trainingFocus, trainingFacLvl).toFixed(1)}/{wkU} • Form {detailPlayer.form.toFixed(1)}
                     </Text>
-                    <Text style={{ marginTop: 4, color: C.dim, fontSize: 13 }}>
+                    <Text style={[s.dim, { marginTop: 4 }]}>
                       {fmt(detailPlayer.val)} • {fmtWage(effectiveWage(detailPlayer), lang)}/{wkU} • {detailPlayer.contract}Y
                     </Text>
                     {(detailPlayer.intlApps || 0) > 0 && (
-                      <Text style={{ marginTop: 4, color: C.good, fontSize: 13 }}>
+                      <Text style={[s.dim, { marginTop: 4, color: C.good }]}>
                         {detailNat.flag} {tCountryName(lang, detailNat.countryKey)} • {detailPlayer.intlApps}M • {detailPlayer.intlMins || 0}' • {detailPlayer.intlGoals || 0}G • {detailPlayer.intlAssists || 0}A
                       </Text>
                     )}
@@ -8213,9 +14940,9 @@ function advanceWorldLeaguesWeek(
                   {detailPlayer.retiring ? (
                     <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
                       <Pressable onPress={() => persuadeRetire(detailPlayer)} style={[s.mini, { flex: 1.5, alignItems: 'center', paddingVertical: 10, backgroundColor: C.good }]}>
-                        <Text style={[s.miniText, { color: '#0B1120' }]}>{trText(lang, 'sqPersuade')} ({fmt(retireOfferCost(detailPlayer))})</Text>
+                        <Text style={s.miniText}>{trText(lang, 'sqPersuade')} ({fmt(retireOfferCost(detailPlayer))})</Text>
                       </Pressable>
-                      <Pressable onPress={() => confirmRetire(detailPlayer)} style={[s.miniGhost, { backgroundColor: C.card, flex: 1, alignItems: 'center', paddingVertical: 10, borderColor: C.warn }]}>
+                      <Pressable onPress={() => confirmRetire(detailPlayer)} style={[s.miniGhost, { flex: 1, alignItems: 'center', paddingVertical: 10, borderColor: C.warn }]}>
                         <Text style={{ color: C.warn, fontWeight: '700', fontSize: 13 }}>{trText(lang, 'sqRetire')}</Text>
                       </Pressable>
                     </View>
@@ -8225,21 +14952,21 @@ function advanceWorldLeaguesWeek(
                         {detailPlayer.loanStatus === 'none' && detailPlayer.sellLockSeason !== g.season && (
                           <>
                             <Pressable onPress={() => toggleSaleList(detailPlayer)} style={[s.mini, { flex: 1, alignItems: 'center', paddingVertical: 10, backgroundColor: detailPlayer.forSale ? C.warn : C.accent }]}>
-                              <Text style={[s.miniText, { color: '#0B1120' }]}>{detailPlayer.forSale ? trText(lang, 'sqOnSale') : trText(lang, 'sqPutSale')}</Text>
+                              <Text style={s.miniText}>{detailPlayer.forSale ? trText(lang, 'sqOnSale') : trText(lang, 'sqPutSale')}</Text>
                             </Pressable>
                             <Pressable onPress={() => toggleLoanList(detailPlayer)} style={[s.mini, { flex: 1, alignItems: 'center', paddingVertical: 10, backgroundColor: detailPlayer.forLoan ? C.warn : C.sec }]}>
-                              <Text style={[s.miniText, { color: '#0B1120' }]}>{detailPlayer.forLoan ? trText(lang, 'sqOnLoan') : trText(lang, 'sqPutLoan')}</Text>
+                              <Text style={s.miniText}>{detailPlayer.forLoan ? trText(lang, 'sqOnLoan') : trText(lang, 'sqPutLoan')}</Text>
                             </Pressable>
                           </>
                         )}
                         {detailPlayer.loanStatus !== 'loaned_in' && detailPlayer.contract < 4 && (
                           <Pressable onPress={() => renewContract(detailPlayer)} style={[s.mini, { flex: 1, alignItems: 'center', paddingVertical: 10, backgroundColor: C.good }]}>
-                            <Text style={[s.miniText, { color: '#0B1120' }]}>{trText(lang, 'sqRenew')}</Text>
+                            <Text style={s.miniText}>{trText(lang, 'sqRenew')}</Text>
                           </Pressable>
                         )}
                       </View>
                       {detailPlayer.loanStatus === 'none' && (
-                        <Pressable onPress={() => releasePlayerToFree(detailPlayer)} style={[s.miniGhost, { backgroundColor: C.card, alignItems: 'center', paddingVertical: 9, marginTop: 8, borderColor: C.warn }]}>
+                        <Pressable onPress={() => releasePlayerToFree(detailPlayer)} style={[s.miniGhost, { alignItems: 'center', paddingVertical: 9, marginTop: 8, borderColor: C.warn }]}>
                           <Text style={{ color: C.warn, fontWeight: '700', fontSize: 13 }}>{trText(lang, 'acadAge20Release')}</Text>
                         </Pressable>
                       )}
@@ -8252,120 +14979,16 @@ function advanceWorldLeaguesWeek(
           </Pressable>
         </Modal>
 
-        {/* FİKSTÜR MAÇ DETAY MODALI (YALNIZCA KARTLAR, GOLLER, PENALTILAR, KK & VAR İPTALLİ GOLLER) */}
-        <Modal visible={!!inspectedFixtureMatch} transparent animationType="fade" onRequestClose={() => setInspectedFixtureMatch(null)}>
-          <Pressable style={[s.modalBg, { backgroundColor: C.modalBackdrop }]} onPress={() => setInspectedFixtureMatch(null)}>
-            {inspectedFixtureMatch && (() => {
-              const rawEvents = inspectedFixtureMatch.match.events || [];
-              const visibleEvents = rawEvents.filter((ev) => {
-                if (ev.kind === 'goal' || ev.kind === 'own_goal' || ev.kind === 'yellow' || ev.kind === 'red') return true;
-                if (ev.kind === 'var_cancel') {
-                  return ev.detail !== 'var_no_penalty';
-                }
-                return false;
-              });
-
-              return (
-                <Pressable style={[s.modalCard, { backgroundColor: C.card, borderColor: C.line, maxHeight: '88%' }]} onPress={() => {}}>
-                  <ScrollView>
-                    <Text style={{ color: inspectedFixtureMatch.compColor, fontWeight: '800', textAlign: 'center', fontSize: 13 }}>
-                      {inspectedFixtureMatch.compLabel} • {trText(lang, 'fixWeekShort')}{inspectedFixtureMatch.week + 1}
-                    </Text>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, marginTop: 10 }}>
-                      <Pressable onPress={() => { const hId = inspectedFixtureMatch.match.home; setInspectedFixtureMatch(null); setInspectTeamId(hId); }} style={{ flex: 1, alignItems: 'center', gap: 4 }}>
-                        <TeamShield teamName={nameOf(inspectedFixtureMatch.match.home)} size={38} leagueId={league.id} />
-                        <Text style={{ fontSize: 13, fontWeight: '800', textAlign: 'center', color: C.text }} numberOfLines={2}>{nameOf(inspectedFixtureMatch.match.home)}</Text>
-                      </Pressable>
-                      <View style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, backgroundColor: C.bg, borderWidth: 1, borderColor: C.line }}>
-                        <Text style={{ color: C.accent, fontSize: 20, fontWeight: '900' }}>
-                          {inspectedFixtureMatch.match.hg !== undefined && inspectedFixtureMatch.match.ag !== undefined
-                            ? `${inspectedFixtureMatch.match.hg} - ${inspectedFixtureMatch.match.ag}`
-                            : 'vs'}
-                        </Text>
-                      </View>
-                      <Pressable onPress={() => { const aId = inspectedFixtureMatch.match.away; setInspectedFixtureMatch(null); setInspectTeamId(aId); }} style={{ flex: 1, alignItems: 'center', gap: 4 }}>
-                        <TeamShield teamName={nameOf(inspectedFixtureMatch.match.away)} size={38} leagueId={league.id} />
-                        <Text style={{ fontSize: 13, fontWeight: '800', textAlign: 'center', color: C.text }} numberOfLines={2}>{nameOf(inspectedFixtureMatch.match.away)}</Text>
-                      </Pressable>
-                    </View>
-
-                    {inspectedFixtureMatch.match.penH !== undefined && inspectedFixtureMatch.match.penA !== undefined && (
-                      <Text style={{ textAlign: 'center', color: C.accent, fontWeight: '700', marginTop: 6, fontSize: 13 }}>
-                        Pen: {inspectedFixtureMatch.match.penH} - {inspectedFixtureMatch.match.penA}
-                      </Text>
-                    )}
-
-                    <View style={[s.card, { marginHorizontal: 0, marginTop: 12, backgroundColor: C.bg, borderColor: C.line }]}>
-                      <Text style={[s.title, { fontSize: 14, color: C.accent, marginBottom: 8 }]}>
-                        {lang === 'tr' ? 'Maç Olayları (Goller, Penaltılar, Kartlar & VAR)' : lang === 'ar_ma' ? 'أحداث المباراة (أهداف، ركلات جزاء، بطاقات وVAR)' : 'Match Events (Goals, Penalties, Cards & VAR)'}
-                      </Text>
-                      {visibleEvents.length === 0 ? (
-                        <Text style={{ color: C.dim, fontSize: 13 }}>
-                          {inspectedFixtureMatch.match.hg === undefined
-                            ? (lang === 'tr' ? 'Maç henüz oynanmadı.' : lang === 'ar_ma' ? 'لم تُلعب المباراة بعد.' : 'Match not played yet.')
-                            : (lang === 'tr' ? 'Kayıtlı gol/kart/VAR olayı bulunmuyor.' : lang === 'ar_ma' ? 'لا توجد أحداث أهداف أو بطاقات أو VAR مسجلة.' : 'No goal, card, or VAR events recorded.')}
-                        </Text>
-                      ) : (
-                        visibleEvents.map((ev, idx) => {
-                          const teamLabel = ev.team === 'home' ? nameOf(inspectedFixtureMatch.match.home) : nameOf(inspectedFixtureMatch.match.away);
-                          const isOwnGoal = ev.kind === 'own_goal';
-                          const isVarCancel = ev.kind === 'var_cancel';
-                          const isPenaltyGoal = ev.kind === 'goal' && (ev.detail === 'penalty' || ev.detail === 'var_penalty');
-                          const evIcon = isOwnGoal
-                            ? '🔴⚽'
-                            : isVarCancel
-                              ? '🖥️❌'
-                              : ev.kind === 'goal'
-                                ? (isPenaltyGoal ? '⚽(P)' : '⚽')
-                                : ev.kind === 'red'
-                                  ? '🟥'
-                                  : '🟨';
-                          const statusNote = isOwnGoal
-                            ? 'KK'
-                            : isVarCancel
-                              ? 'VAR İPTAL'
-                              : isPenaltyGoal
-                                ? 'PENALTI'
-                                : ev.assist
-                                  ? `Assist: ${ev.assist}`
-                                  : '';
-                          return (
-                            <View key={idx} style={[s.row, { paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: C.line }]}>
-                              <Text style={[s.cellN, { width: 36, color: C.accent, fontWeight: '800' }]}>{ev.minute}'</Text>
-                              <Text style={{ fontSize: 13, marginRight: 6, fontWeight: '800', color: isOwnGoal || isVarCancel ? C.warn : ev.kind === 'goal' ? C.good : C.text }}>{evIcon}</Text>
-                              <View style={{ flex: 1 }}>
-                                <Text style={{ fontSize: 13, fontWeight: ev.kind === 'goal' || ev.kind === 'red' || isOwnGoal || isVarCancel ? '800' : '600', color: isOwnGoal || isVarCancel ? C.warn : ev.kind === 'goal' ? C.good : ev.kind === 'red' ? C.red : C.sec }}>
-                                  {ev.player} ({teamLabel})
-                                </Text>
-                                {statusNote ? <Text style={{ fontSize: 11, color: isOwnGoal || isVarCancel ? C.warn : C.dim }}>{statusNote}</Text> : null}
-                              </View>
-                            </View>
-                          );
-                        })
-                      )}
-                    </View>
-
-                    <Btn ghost label="X" onPress={() => setInspectedFixtureMatch(null)} />
-                  </ScrollView>
-                </Pressable>
-              );
-            })()}
-          </Pressable>
-        </Modal>
-
         {/* TAKIM KADROSU İNCELEME MODALI */}
         <Modal visible={!!inspectedTeam} transparent animationType="fade" onRequestClose={() => setInspectTeamId(null)}>
-          <Pressable style={[s.modalBg, { backgroundColor: C.modalBackdrop }]} onPress={() => setInspectTeamId(null)}>
+          <Pressable style={s.modalBg} onPress={() => setInspectTeamId(null)}>
             {inspectedTeam && (
-              <Pressable style={[s.modalCard, { backgroundColor: C.card, borderColor: C.line, maxHeight: '86%' }]} onPress={() => {}}>
+              <Pressable style={[s.modalCard, { maxHeight: '86%' }]} onPress={() => {}}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 }}>
                   <TeamShield teamName={inspectedTeam.name} size={42} leagueId={league.id} />
                   <View style={{ flex: 1 }}>
-                    <Text style={[s.title, { fontSize: 18, color: C.text }]} numberOfLines={1}>{inspectedTeam.name}</Text>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 3 }}>
-                      <StarBoxRating stars={ratingToStars(inspectedTeam.rating)} size={12} color={C.accent} />
-                      <Text style={{ color: C.dim, fontSize: 13 }}>• {inspectedTeam.formation} • {tStyle(lang, inspectedTeam.style)}</Text>
-                    </View>
+                    <Text style={[s.title, { fontSize: 18 }]} numberOfLines={1}>{inspectedTeam.name}</Text>
+                    <Text style={s.dim}>OVR {teamPower(inspectedTeam).toFixed(1)} • {inspectedTeam.formation} • {tStyle(lang, inspectedTeam.style)}</Text>
                   </View>
                 </View>
                 <ScrollView style={{ maxHeight: 430 }}>
@@ -8374,7 +14997,7 @@ function advanceWorldLeaguesWeek(
                     if (!list.length) return [];
                     return [
                       <View key={`hdr-${ps}`} style={{ paddingTop: 6, paddingBottom: 2 }}>
-                        <Text style={{ fontSize: 11, fontWeight: '800', color: C.accent }}>
+                        <Text style={[s.dim, { fontSize: 11, fontWeight: '800', color: C.accent }]}>
                           {tPosName(lang, ps).toUpperCase()} ({tPos(lang, ps)})
                         </Text>
                       </View>,
@@ -8386,17 +15009,17 @@ function advanceWorldLeaguesWeek(
                           <Pressable
                             key={p.id}
                             disabled={!isOtherTeam || alreadyAgreed}
-                            onPress={() => { const tTeam = inspectedTeam; setInspectTeamId(null); openFutureOfferModal(tTeam, p, 'buy'); }}
-                            style={[s.row, { borderBottomColor: C.line }, isOtherTeam && { borderBottomWidth: 1, borderBottomColor: C.line }, alreadyAgreed && { opacity: 0.55 }]}
+                            onPress={() => { const tTeam = inspectedTeam; setInspectTeamId(null); openFutureOfferModal(tTeam, p); }}
+                            style={[s.row, isOtherTeam && { borderBottomWidth: 1, borderBottomColor: C.line }, alreadyAgreed && { opacity: 0.55 }]}
                           >
                             <Text style={[s.cellN, { color: C.accent, width: 52, fontSize: 12, fontWeight: '700' }]}>
                               {tPos(lang, p.pos)}{p.pos2 ? `/${tPos(lang, p.pos2)}` : ''}
                             </Text>
                             <View style={{ flex: 1, marginRight: 6 }}>
-                              <Text style={{ fontSize: 14, color: C.text, fontWeight: '600' }} numberOfLines={1}>{p.name}</Text>
-                              <Text style={{ fontSize: 11, color: C.dim }}>{p.age}y • {tFoot(lang, p.foot)} • {pNat.flag} {tCountryName(lang, pNat.countryKey)} • {fmt(p.val)}</Text>
+                              <Text style={[s.text, { fontSize: 14 }]} numberOfLines={1}>{p.name}</Text>
+                              <Text style={[s.dim, { fontSize: 11 }]}>{p.age}y • {tFoot(lang, p.foot)} • {pNat.flag} {tCountryName(lang, pNat.countryKey)} • {fmt(p.val)}</Text>
                             </View>
-                            <Text style={{ fontWeight: '800', color: C.text }}>{p.rating}</Text>
+                            <Text style={[s.text, { fontWeight: '800' }]}>{p.rating}</Text>
                           </Pressable>
                         );
                       }),
@@ -8409,26 +15032,57 @@ function advanceWorldLeaguesWeek(
           </Pressable>
         </Modal>
 
+        {/* SÖZLEŞME YENİLEME TEKLİFİ */}
+        <Modal visible={!!renewal} transparent animationType="fade" onRequestClose={() => {}}>
+          <View style={s.modalBg}>
+            {renewal && (
+              <View style={s.modalCard}>
+                <Text style={{ color: C.accent, fontWeight: '800', fontSize: 12 }}>{lang === 'tr' ? 'YÖNETİM KURULU' : 'THE BOARD'}</Text>
+                <Text style={[s.title, { fontSize: 18, marginTop: 4 }]}>📝 {lang === 'tr' ? 'Sözleşme Yenileme Teklifi' : 'Contract Extension Offer'}</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10 }}>
+                  <TeamShield teamName={me.name} size={44} leagueId={league.id} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={s.title}>{me.name}</Text>
+                    <Text style={s.dim}>S{g.season} • #{renewal.pos} • {lang === 'tr' ? 'Güven' : 'Trust'} %{renewal.trust}</Text>
+                  </View>
+                  <View style={{ alignItems: 'center' }}>
+                    <Text style={{ color: C.accent, fontSize: 26, fontWeight: '900' }}>{renewal.grade}</Text>
+                    <Text style={[s.dim, { fontSize: 10 }]}>{lang === 'tr' ? 'Sezon notu' : 'Grade'}</Text>
+                  </View>
+                </View>
+                <Text style={[s.text, { marginTop: 10 }]}>
+                  {renewal.grade === 'A'
+                    ? (lang === 'tr' ? 'Harika bir sezon geçirdin. Yönetim seninle uzun vadeli devam etmek istiyor.' : 'A fantastic season. The board wants to continue with you long-term.')
+                    : renewal.grade === 'B'
+                      ? (lang === 'tr' ? 'İyi bir sezondu. Yönetim sözleşmeni yenilemek istiyor.' : 'A good season. The board wants to extend your contract.')
+                      : (lang === 'tr' ? 'Hedefleri karşıladın. Yönetim seninle bir sezon daha devam etmeyi teklif ediyor.' : 'You met the targets. The board offers you one more season.')}
+                </Text>
+                <Text style={[s.dim, { marginTop: 4 }]}>{renewal.summary}</Text>
+                {renewal.promoted ? <Text style={{ color: C.good, fontWeight: '800', marginTop: 6 }}>{lang === 'tr' ? '🎉 Takımın bir üst lige yükseliyor!' : '🎉 Your club is promoted to the top division!'}</Text> : null}
+                <Btn color={C.good} label={lang === 'tr' ? `Devam: ${me.name} ile yeni sezon` : `Stay: new season with ${me.name}`} onPress={() => { setRenewal(null); newSeason({ renewed: true }); }} />
+                <Btn ghost label={lang === 'tr' ? 'Takımdan ayrıl (diğer teklifleri gör)' : 'Leave the club (see other offers)'} onPress={leaveClub} />
+              </View>
+            )}
+          </View>
+        </Modal>
+
         {/* RAKİP ANALİZİ MODALI */}
         <Modal visible={!!analysisTeam} transparent animationType="fade" onRequestClose={() => setAnalysisTeamId(null)}>
-          <Pressable style={[s.modalBg, { backgroundColor: C.modalBackdrop }]} onPress={() => setAnalysisTeamId(null)}>
+          <Pressable style={s.modalBg} onPress={() => setAnalysisTeamId(null)}>
             {analysisTeam && (
-              <Pressable style={[s.modalCard, { backgroundColor: C.card, borderColor: C.line, maxHeight: '88%' }]} onPress={() => {}}>
+              <Pressable style={[s.modalCard, { maxHeight: '88%' }]} onPress={() => {}}>
                 <ScrollView>
-                  <Text style={{ color: C.accent, fontWeight: '800', fontSize: 13 }}>{trText(lang, 'oppAnalysis').toUpperCase()}</Text>
+                  <Text style={[s.dim, { color: C.accent, fontWeight: '800' }]}>{trText(lang, 'oppAnalysis').toUpperCase()}</Text>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 4, marginBottom: 10 }}>
                     <TeamShield teamName={analysisTeam.name} size={42} leagueId={league.id} />
                     <View style={{ flex: 1 }}>
-                      <Text style={[s.title, { fontSize: 18, color: C.text }]} numberOfLines={1}>{analysisTeam.name}</Text>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3 }}>
-                        <StarBoxRating stars={ratingToStars(analysisTeam.rating)} size={12} color={C.accent} />
-                        <Text style={{ color: C.dim, fontSize: 13 }}>• {formOf(analysisTeam.id) || '-'}</Text>
-                      </View>
+                      <Text style={[s.title, { fontSize: 18 }]} numberOfLines={1}>{analysisTeam.name}</Text>
+                      <Text style={s.dim}>OVR {teamPower(analysisTeam).toFixed(1)} • {formOf(analysisTeam.id) || '-'}</Text>
                     </View>
                   </View>
-                  <View style={[s.card, { marginHorizontal: 0, marginBottom: 10, backgroundColor: C.bg, borderColor: C.line }]}>
-                    <Text style={{ fontWeight: '700', color: C.text, fontSize: 15 }}>{analysisTeam.formation} • {tStyle(lang, analysisTeam.style)}</Text>
-                    <Text style={{ marginTop: 2, color: C.dim, fontSize: 13 }}>{tStyleDesc(lang, analysisTeam.style)}</Text>
+                  <View style={[s.card, { marginHorizontal: 0, marginBottom: 10, backgroundColor: C.bg }]}>
+                    <Text style={[s.text, { fontWeight: '700' }]}>{analysisTeam.formation} • {tStyle(lang, analysisTeam.style)}</Text>
+                    <Text style={[s.dim, { marginTop: 2 }]}>{tStyleDesc(lang, analysisTeam.style)}</Text>
                   </View>
                   <Pitch team={analysisTeam} lang={lang} />
                   <Btn ghost label="X" onPress={() => setAnalysisTeamId(null)} />
@@ -8438,102 +15092,178 @@ function advanceWorldLeaguesWeek(
           </Pressable>
         </Modal>
 
-        {/* SATIN ALMA / KİRALAMA & MAAŞ PAZARLIK MODALI */}
+        {/* OYUNCU PROFİLİ & TRANSFER TEKLİFİ */}
         <Modal visible={!!offerModal} transparent animationType="fade" onRequestClose={() => setOfferModal(null)}>
-          <Pressable style={[s.modalBg, { backgroundColor: C.modalBackdrop }]} onPress={() => setOfferModal(null)}>
-            {offerModal && (
-              <Pressable style={[s.modalCard, { backgroundColor: C.card, borderColor: C.line, maxHeight: '90%' }]} onPress={() => {}}>
-                <ScrollView keyboardShouldPersistTaps="handled">
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={[s.title, { fontSize: 19, color: C.text }]}>{offerModal.player.name}</Text>
-                      <Text style={{ color: C.dim, fontSize: 13 }}>
-                        {offerModal.teamName} • {tPos(lang, offerModal.player.pos)}{offerModal.player.pos2 ? `/${tPos(lang, offerModal.player.pos2)}` : ''} • {offerModal.player.age}y • {tFoot(lang, offerModal.player.foot)}
-                      </Text>
-                    </View>
-                    <View style={[s.ratingBadge, { backgroundColor: C.bg, borderColor: C.accent }]}>
-                      <Text style={[s.ratingBadgeVal, { color: C.accent }]}>{offerModal.player.rating}</Text>
-                      {offerModal.player.pot ? <Text style={[s.ratingBadgeLbl, { color: C.dim }]}>POT {offerModal.player.pot}</Text> : null}
-                    </View>
-                  </View>
-
-                  <View style={[s.card, { marginHorizontal: 0, marginTop: 10, backgroundColor: C.bg, borderColor: C.line, gap: 4 }]}>
-                    <Text style={{ fontSize: 13, fontWeight: '700', color: C.accent }}>
-                      {trText(lang, 'acadPotLabel')}: {offerModal.player.pot ?? offerModal.player.rating} • {fmt(offerModal.player.val)} • {fmtWage(offerModal.player.wage || wageOf(offerModal.player.rating), lang)}/{wkU}
-                    </Text>
-                    <Text style={{ fontSize: 12, color: C.dim }}>
-                      {trText(lang, 'statApps')}: {offerModal.player.apps} • {trText(lang, 'statGoals')}: {offerModal.player.goals} • {trText(lang, 'statAssists')}: {offerModal.player.assists} • {offerModal.player.contract}Y
-                    </Text>
-                    <Text style={{ fontSize: 12, color: C.good }}>
-                      {lang === 'tr' ? 'Bütçe' : lang === 'ar_ma' ? 'الميزانية' : 'Budget'}: {fmt(me.budget)} • {trText(lang, 'boardTrustLabel')}: %{Math.round(g.trust)}
-                    </Text>
-                  </View>
-
-                  {offerModal.step === 'club_offer' ? (
-                    <>
-                      <View style={[s.chipWrap, { marginTop: 12 }]}>
-                        <Chip label={trText(lang, 'trSale')} on={offerModal.mode === 'buy'} onPress={() => switchOfferMode('buy')} />
-                        <Chip label={trText(lang, 'trLoan')} on={offerModal.mode === 'loan'} onPress={() => switchOfferMode('loan')} />
-                      </View>
-                      {offerModal.mode === 'loan' && (
-                        <View style={[s.chipWrap, { marginTop: 8 }]}>
-                          {[12, 16, 20].map((wks) => (
-                            <Chip
-                              key={wks}
-                              label={`${wks} ${wkU}`}
-                              on={offerModal.loanWeeks === wks}
-                              onPress={() => setOfferModal({ ...offerModal, loanWeeks: wks })}
-                            />
-                          ))}
-                        </View>
-                      )}
-                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14 }}>
-                        <Pressable onPress={() => { setOfferFeedback(''); setOfferAmount((v) => Math.max(0.2, +(v - 0.5).toFixed(1))); }} style={[s.miniGhost, { backgroundColor: C.card, borderColor: C.line, paddingHorizontal: 16, paddingVertical: 10 }]}>
-                          <Text style={{ fontWeight: '800', color: C.text, fontSize: 15 }}>-0.5</Text>
-                        </Pressable>
-                        <Text style={{ color: C.accent, fontSize: 22, fontWeight: '800' }}>{fmt(offerAmount)}</Text>
-                        <Pressable onPress={() => { setOfferFeedback(''); setOfferAmount((v) => +(v + 0.5).toFixed(1)); }} style={[s.miniGhost, { backgroundColor: C.card, borderColor: C.line, paddingHorizontal: 16, paddingVertical: 10 }]}>
-                          <Text style={{ fontWeight: '800', color: C.text, fontSize: 15 }}>+0.5</Text>
-                        </Pressable>
-                      </View>
-                    </>
-                  ) : (
-                    <>
-                      <Text style={{ marginTop: 10, color: C.good, fontWeight: '700', fontSize: 13 }}>
-                        {offerModal.teamName} ✓ ({fmt(offerModal.agreedFee)}) • {fmtWage(offerModal.demandedWage, lang)}/{wkU} • #{offerModal.wageRound}/2
-                      </Text>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14 }}>
-                        <Pressable
-                          onPress={() => {
-                            setOfferFeedback('');
-                            setOfferModal({ ...offerModal, proposedWage: Math.max(0.02, +(offerModal.proposedWage - 0.02).toFixed(2)) });
-                          }}
-                          style={[s.miniGhost, { backgroundColor: C.card, borderColor: C.line, paddingHorizontal: 16, paddingVertical: 10 }]}
-                        >
-                          <Text style={{ fontWeight: '800', color: C.text, fontSize: 15 }}>-0.02</Text>
-                        </Pressable>
-                        <Text style={{ color: '#FACC15', fontSize: 20, fontWeight: '800' }}>
-                          {fmtWage(offerModal.proposedWage, lang)}/{wkU}
+          <Pressable style={s.modalBg} onPress={() => setOfferModal(null)}>
+            {offerModal && (() => {
+              const pl = offerModal.player;
+              const Lx = (a: string, b: string) => (lang === 'tr' ? a : b);
+              const nat = resolvePlayerNation(pl, league.country);
+              const sellerTeam = findAnyTeam(offerModal.teamId);
+              const sellerStarter = !!sellerTeam && sellerTeam.xi.includes(pl.id);
+              const ask = Math.max(0.5, Math.round(pl.val * 1.05 * 10) / 10);
+              const clubChance = offerAmount >= ask ? 1 : offerAmount >= pl.val * 0.9 ? 0.65 : 0;
+              const playerChance = clamp(0.68 + (g.profile.rep - 50) * 0.004 + clamp((offerAmount - ask) * 0.08, -0.15, 0.25), 0.35, 0.95);
+              const total = clubChance * playerChance;
+              const totalColor = total >= 0.6 ? C.good : total >= 0.3 ? '#F59E0B' : C.warn;
+              const myXiSame = me.xi.map((id) => me.players.find((x) => x.id === id)).filter((x): x is Player => !!x && x.pos === pl.pos).sort((x, y) => y.rating - x.rating);
+              const weakest = myXiSame[myXiSame.length - 1];
+              const bestSame = [...me.players].filter((x) => x.pos === pl.pos).sort((x, y) => y.rating - x.rating)[0];
+              const diff = weakest ? pl.rating - weakest.rating : 0;
+              const verdict = !weakest
+                ? { txt: Lx('Mevcut diziliş bu mevkiyi kullanmıyor', 'Your formation does not use this position'), color: C.dim }
+                : diff > 0
+                  ? { txt: Lx(`İlk 11'e girer (+${diff} fark)`, `Would start (+${diff})`), color: C.good }
+                  : diff >= -2
+                    ? { txt: Lx('Rotasyon seçeneği olur', 'A rotation option'), color: '#F59E0B' }
+                    : { txt: Lx('Yedek kalır', 'Would be a backup'), color: C.warn };
+              const squadCount = me.players.length + g.futureTransfers.length;
+              const step = offerAmount < 10 ? 0.5 : offerAmount < 50 ? 1 : 5;
+              const wageNow = effectiveWage(pl);
+              const goalsAll = pl.goals + pl.euGoals + pl.cupGoals;
+              const assistsAll = pl.assists + pl.euAssists + pl.cupAssists;
+              const appsAll = pl.apps + pl.euApps + pl.cupApps;
+              const bar = (v: number, col: string) => (
+                <View style={{ height: 6, borderRadius: 3, backgroundColor: C.line, overflow: 'hidden', marginTop: 4 }}>
+                  <View style={{ width: `${Math.round(clamp(v, 0, 1) * 100)}%`, height: 6, backgroundColor: col }} />
+                </View>
+              );
+              const box = (label: string, val: string, color?: string) => (
+                <View style={s.statBox}><Text style={[s.statVal, color ? { color } : null]}>{val}</Text><Text style={s.dim}>{label}</Text></View>
+              );
+              return (
+                <Pressable style={[s.modalCard, { maxHeight: '92%' }]} onPress={() => {}}>
+                  <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+                      <TeamShield teamName={offerModal.teamName} size={34} leagueId={league.id} />
+                      <View style={{ flex: 1 }}>
+                        <Text style={[s.dim, { fontWeight: '700' }]} numberOfLines={1}>{offerModal.teamName}</Text>
+                        <Text style={[s.dim, { fontSize: 11 }]}>
+                          {sellerTeam ? (sellerStarter ? Lx('İlk 11 oyuncusu', 'First-team starter') : Lx('Yedek / rotasyon oyuncusu', 'Squad / rotation player')) : Lx('Serbest oyuncu', 'Free agent')}
                         </Text>
-                        <Pressable
-                          onPress={() => {
-                            setOfferFeedback('');
-                            setOfferModal({ ...offerModal, proposedWage: +(offerModal.proposedWage + 0.02).toFixed(2) });
-                          }}
-                          style={[s.miniGhost, { backgroundColor: C.card, borderColor: C.line, paddingHorizontal: 16, paddingVertical: 10 }]}
-                        >
-                          <Text style={{ fontWeight: '800', color: C.text, fontSize: 15 }}>+0.02</Text>
+                      </View>
+                    </View>
+
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                      <View style={{ flex: 1, paddingRight: 8 }}>
+                        <Text style={[s.dim, { color: C.accent, fontWeight: '800' }]}>
+                          {tPos(lang, pl.pos)} • {tPosName(lang, pl.pos)}{pl.pos2 ? ` | ${tPos(lang, pl.pos2)}` : ''}
+                        </Text>
+                        <Text style={[s.title, { fontSize: 21, marginTop: 2 }]}>{pl.name}</Text>
+                        <Text style={s.dim}>{pl.age}{Lx(' yaş', 'y')} • {nat.flag} {tCountryName(lang, nat.countryKey)}</Text>
+                        <Text style={[s.dim, { marginTop: 2 }]}>{pl.height || 180}cm • {pl.weight || 75}kg • {tFoot(lang, pl.foot)}</Text>
+                        <ArchetypeBadge player={pl} lang={lang} />
+                      </View>
+                      <View style={s.ratingBadge}>
+                        <Text style={s.ratingBadgeVal}>{pl.rating}</Text>
+                        <Text style={s.ratingBadgeLbl}>{pl.pot && pl.pot > pl.rating ? `${Lx('Pot.', 'Pot.')} ${pl.pot}` : Lx('Güç', 'OVR')}</Text>
+                      </View>
+                    </View>
+
+                    <View style={[s.statGrid, { marginTop: 10 }]}>
+                      {box(Lx('Maç', 'Apps'), String(appsAll))}
+                      {box(Lx('Gol', 'Goals'), String(goalsAll), C.accent)}
+                      {box(Lx('Asist', 'Assists'), String(assistsAll), C.good)}
+                      {box('Form', pl.form.toFixed(1), pl.form >= 6.5 ? C.good : pl.form <= 4 ? C.warn : undefined)}
+                    </View>
+                    {(pl.inj > 0 || pl.susp > 0 || pl.retiring) ? (
+                      <Text style={{ color: C.warn, fontWeight: '700', fontSize: 12, marginTop: 6 }}>
+                        {pl.inj > 0 ? `🩹 ${Lx('Sakat', 'Injured')} ${pl.inj}${wkU}  ` : ''}{pl.susp > 0 ? `⛔ ${Lx('Cezalı', 'Banned')} ${pl.susp}  ` : ''}{pl.retiring ? `🏁 ${Lx('Emeklilik yolunda', 'Retiring')}` : ''}
+                      </Text>
+                    ) : null}
+
+                    <View style={[s.card, { marginHorizontal: 0, marginTop: 10, backgroundColor: C.bg }]}>
+                      <Text style={[s.dim, { fontWeight: '800', color: C.accent }]}>{Lx('SÖZLEŞME & DEĞER', 'CONTRACT & VALUE')}</Text>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>
+                        <Text style={s.dim}>{Lx('Piyasa değeri', 'Market value')}</Text><Text style={s.text}>{fmt(pl.val)}</Text>
+                      </View>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 3 }}>
+                        <Text style={s.dim}>{Lx('Kulübün istediği', 'Asking price')}</Text><Text style={[s.text, { fontWeight: '800' }]}>{fmt(ask)}</Text>
+                      </View>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 3 }}>
+                        <Text style={s.dim}>{Lx('Haftalık maaş', 'Weekly wage')}</Text><Text style={s.text}>{fmtWage(wageNow, lang)}/{wkU}</Text>
+                      </View>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 3 }}>
+                        <Text style={s.dim}>{Lx('Sözleşme', 'Contract')}</Text><Text style={s.text}>{pl.contract} {Lx('yıl', 'yrs')}</Text>
+                      </View>
+                    </View>
+
+                    <View style={[s.card, { marginHorizontal: 0, marginTop: 8, backgroundColor: C.bg }]}>
+                      <Text style={[s.dim, { fontWeight: '800', color: C.accent }]}>{Lx('TAKIMINA ETKİSİ', 'IMPACT ON YOUR SQUAD')}</Text>
+                      <Text style={{ color: verdict.color, fontWeight: '800', marginTop: 6 }}>{verdict.txt}</Text>
+                      {bestSame ? (
+                        <Text style={[s.dim, { marginTop: 3 }]}>
+                          {Lx('Mevkideki en iyi oyuncun', 'Your best at this position')}: {bestSame.name} ({bestSame.rating})
+                        </Text>
+                      ) : (
+                        <Text style={[s.dim, { marginTop: 3 }]}>{Lx('Kadronda bu mevkide oyuncu yok', 'You have no player at this position')}</Text>
+                      )}
+                      <Text style={[s.dim, { marginTop: 3 }]}>
+                        {Lx('Kadro', 'Squad')} {squadCount}/35 → {squadCount + 1}/35 • {Lx('Bütçe', 'Budget')} {fmt(me.budget)} → {fmt(Math.max(0, me.budget - offerAmount))}
+                      </Text>
+                      <Text style={[s.dim, { marginTop: 3 }]}>
+                        {Lx('Haftalık maaş yükü', 'Weekly wage bill')} {fmtWage(myWageBill, lang)} → {fmtWage(myWageBill + wageNow, lang)}
+                      </Text>
+                      {offerAmount > me.budget ? (
+                        <Text style={{ color: C.warn, fontWeight: '700', marginTop: 4 }}>⚠️ {Lx('Teklif mevcut bütçeni aşıyor', 'Offer exceeds your current budget')}</Text>
+                      ) : null}
+                    </View>
+
+                    <View style={[s.card, { marginHorizontal: 0, marginTop: 8, backgroundColor: C.bg }]}>
+                      <Text style={[s.dim, { fontWeight: '800', color: C.accent }]}>{Lx('TRANSFER TEKLİFİN', 'YOUR OFFER')}</Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 }}>
+                        <Pressable onPress={() => { setOfferFeedback(''); setOfferAmount((v) => Math.max(0.5, +(v - step).toFixed(1))); }} style={[s.miniGhost, { paddingHorizontal: 16, paddingVertical: 10 }]}>
+                          <Text style={[s.text, { fontWeight: '800' }]}>-{step}</Text>
+                        </Pressable>
+                        <Text style={{ color: C.accent, fontSize: 24, fontWeight: '800' }}>{fmt(offerAmount)}</Text>
+                        <Pressable onPress={() => { setOfferFeedback(''); setOfferAmount((v) => +(v + step).toFixed(1)); }} style={[s.miniGhost, { paddingHorizontal: 16, paddingVertical: 10 }]}>
+                          <Text style={[s.text, { fontWeight: '800' }]}>+{step}</Text>
                         </Pressable>
                       </View>
-                    </>
-                  )}
+                      <View style={{ flexDirection: 'row', gap: 6, marginTop: 8 }}>
+                        {[
+                          { l: Lx('Rayiç', 'Value'), v: pl.val },
+                          { l: Lx('İstenen', 'Asking'), v: ask },
+                          { l: '+10%', v: ask * 1.1 },
+                          { l: '+25%', v: ask * 1.25 },
+                        ].map((c) => (
+                          <Pressable key={c.l} onPress={() => { setOfferFeedback(''); setOfferAmount(Math.max(0.5, Math.round(c.v * 10) / 10)); }} style={[s.miniGhost, { flex: 1, alignItems: 'center', paddingVertical: 7 }]}>
+                            <Text style={[s.text, { fontSize: 12, fontWeight: '700' }]}>{c.l}</Text>
+                          </Pressable>
+                        ))}
+                      </View>
 
-                  {!!offerFeedback && <Text style={{ color: C.warn, marginTop: 10, fontWeight: '700', fontSize: 13 }}>{offerFeedback}</Text>}
-                  <Btn label={offerModal.step === 'club_offer' ? trText(lang, 'trOfferBtn') : `${trText(lang, 'trOfferBtn')} ✓`} color={C.good} onPress={submitFutureOffer} />
-                  <Btn ghost label={trText(lang, 'cancelBtn')} onPress={() => setOfferModal(null)} />
-                </ScrollView>
-              </Pressable>
-            )}
+                      <View style={{ marginTop: 10 }}>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                          <Text style={s.dim}>{Lx('Kulüp kabul eder', 'Club accepts')}</Text>
+                          <Text style={[s.text, { fontWeight: '700' }]}>{clubChance === 1 ? Lx('Kesin', 'Certain') : clubChance === 0 ? Lx('Reddeder', 'Rejects') : `~%${Math.round(clubChance * 100)}`}</Text>
+                        </View>
+                        {bar(clubChance, clubChance >= 1 ? C.good : clubChance > 0 ? '#F59E0B' : C.warn)}
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 }}>
+                          <Text style={s.dim}>{Lx('Oyuncu ikna olur', 'Player agrees')}</Text>
+                          <Text style={[s.text, { fontWeight: '700' }]}>~%{Math.round(playerChance * 100)}</Text>
+                        </View>
+                        {bar(playerChance, playerChance >= 0.7 ? C.good : '#F59E0B')}
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 }}>
+                          <Text style={[s.text, { fontWeight: '800' }]}>{Lx('Toplam başarı şansı', 'Overall chance')}</Text>
+                          <Text style={{ color: totalColor, fontWeight: '800' }}>~%{Math.round(total * 100)}</Text>
+                        </View>
+                        {bar(total, totalColor)}
+                      </View>
+                      <Text style={[s.dim, { fontSize: 11, marginTop: 8 }]}>
+                        {tw.open
+                          ? Lx('Anlaşma sağlanırsa oyuncu bu transfer döneminde kadroya katılır.', 'If agreed, the player joins in this transfer window.')
+                          : Lx('Anlaşma sağlanırsa oyuncu bir sonraki transfer döneminde kadroya katılır.', 'If agreed, the player joins in the next transfer window.')}
+                      </Text>
+                    </View>
+
+                    {!!offerFeedback && <Text style={[s.dim, { color: C.warn, marginTop: 10, fontWeight: '700' }]}>{offerFeedback}</Text>}
+                    <Btn label={trText(lang, 'trOfferBtn')} color={C.good} onPress={submitFutureOffer} />
+                    <Btn ghost label={trText(lang, 'cancelBtn')} onPress={() => setOfferModal(null)} />
+                  </ScrollView>
+                </Pressable>
+              );
+            })()}
           </Pressable>
         </Modal>
 
@@ -8542,33 +15272,33 @@ function advanceWorldLeaguesWeek(
             <TeamShield teamName={me.name} size={46} leagueId={league.id} />
             <View style={{ flex: 1 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <Text style={[s.title, { color: C.text }]}>{me.name}</Text>
-                {activeSlot !== null && <Text style={[s.slotPill, { backgroundColor: C.line, color: C.accent }]}>S{activeSlot + 1}</Text>}
+                <Text style={s.title}>{me.name}</Text>
+                {activeSlot !== null && <Text style={s.slotPill}>S{activeSlot + 1}</Text>}
               </View>
-              <Text style={{ color: C.dim, fontSize: 13 }}>S{g.season} • {trText(lang, 'fixWeekShort')}{Math.min(g.week + 1, totalWeeks)}/{totalWeeks} • #{pos}</Text>
-              <Text style={{ color: C.dim, fontSize: 13 }}>{fmt(me.budget)} • -{fmt(myWageBill)}/{wkU}</Text>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3 }}>
-                <Text style={{ color: C.dim, fontSize: 13 }}>{trText(lang, 'boardTrustLabel')} %{Math.round(g.trust)} •</Text>
-                <StarBoxRating stars={mgrStars} size={12} color="#FACC15" />
+              <Text style={s.dim}>S{g.season} • {trText(lang, 'fixWeekShort')}{Math.min(g.week + 1, totalWeeks)}/{totalWeeks} • #{pos}</Text>
+              <Text style={s.dim}>{fmt(me.budget)} • -{fmt(myWageBill)}/{wkU}</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Text style={s.dim}>{trText(lang, 'boardTrustLabel')} %{Math.round(g.trust)} •</Text>
+                <StarRating value={mgrStars} size={12} />
               </View>
               {(() => {
                 const liveTargetSpec = computeTeamSeasonTarget(league, { name: me.name, rating: me.rating }, activeQuota);
                 return (
-                  <Text style={{ color: C.accent, fontSize: 11, marginTop: 2 }} numberOfLines={1}>
+                  <Text style={[s.dim, { color: C.accent, fontSize: 11, marginTop: 2 }]} numberOfLines={1}>
                     {tSeasonTargetLabel(lang, liveTargetSpec)} (#{liveTargetSpec.targetRank})
                   </Text>
                 );
               })()}
-              <View style={[s.bar, { backgroundColor: C.line }]}>
+              <View style={s.bar}>
                 <View style={[s.barFill, { width: `${g.trust}%`, backgroundColor: g.trust < 30 ? C.warn : C.accent }]} />
               </View>
             </View>
             <View style={{ alignItems: 'flex-end', gap: 6 }}>
-              <Pressable onPress={() => void goMainMenu()} style={[s.miniGhost, { backgroundColor: C.card, borderColor: C.line }]}>
-                <Text style={{ color: C.text, fontWeight: '600', fontSize: 13 }}>{trText(lang, 'mainMenu')}</Text>
+              <Pressable onPress={goMainMenu} style={s.miniGhost}>
+                <Text style={[s.dim, { color: C.text, fontWeight: '600' }]}>{trText(lang, 'mainMenu')}</Text>
               </Pressable>
-              <Pressable onPress={() => void manualSave()} style={{ paddingHorizontal: 4, paddingVertical: 2 }}>
-                <Text style={{ color: saveToast ? C.good : C.dim, fontSize: 12 }}>{saveToast || trText(lang, 'saveBtn')}</Text>
+              <Pressable onPress={manualSave} style={{ paddingHorizontal: 4, paddingVertical: 2 }}>
+                <Text style={[s.dim, { color: saveToast ? C.good : C.dim, fontSize: 12 }]}>{saveToast || trText(lang, 'saveBtn')}</Text>
               </Pressable>
             </View>
           </View>
@@ -8580,155 +15310,193 @@ function advanceWorldLeaguesWeek(
           </ScrollView>
 
           <View style={{ paddingHorizontal: 16 }}>
-            {/* 0. ANA SAYFA */}
-            {tab === 'anasayfa' && (
+            {tab === 'ana' && (
               <>
-                <View style={[s.card, { backgroundColor: C.card, borderColor: C.line, marginHorizontal: 0 }]}>
-                  {finished ? (
-                    <>
-                      <Text style={[s.title, { color: C.text }]}>S{g.season} • 🏆 {table[0]?.name || me.name}</Text>
-                      <Text style={{ marginTop: 4, color: C.dim, fontSize: 13 }}>#{pos} ({exp}) • {g.profile.w}W {g.profile.d}D {g.profile.l}L</Text>
-                      <Btn label={inRelZone ? `S${g.season}` : `${me.name} • S${g.season + 1}`} onPress={newSeason} />
-                    </>
-                  ) : inIntlBreak ? (
-                    <>
-                      <Text style={[s.title, { color: C.sec }]}>🌍 {trText(lang, 'intlBreakBanner')}</Text>
-                      <Text style={{ marginTop: 4, color: C.dim, fontSize: 13 }}>{trText(lang, 'intlBreakDesc')}</Text>
-                      <Btn label={trText(lang, 'intlBreakPlayBtn')} color={C.sec} onPress={playIntlBreak} />
-                    </>
-                  ) : inBreak ? (
-                    <>
-                      <Text style={[s.title, { color: C.good }]}>{tw.label}</Text>
-                      <Text style={{ marginTop: 4, color: C.dim, fontSize: 13 }}>{tw.detail}</Text>
-                      <Text style={{ marginTop: 4, color: C.accent, fontSize: 13 }}>
-                        {trText(lang, 'fixWeekShort')}{Math.min(g.week + 1, totalWeeks)}/{totalWeeks} • {fmt(me.budget)}
-                      </Text>
-                      {g.phase === 'summer' && (
-                        <View style={{ marginTop: 8 }}>
-                          <Text style={{ color: C.text, fontWeight: '700', fontSize: 13 }}>
-                            {trText(lang, 'campTitle')} • {g.profile.lastSeasonGrade ? `${g.profile.lastSeasonGrade} • ` : ''}{mgrStars.toFixed(1)}★
-                          </Text>
-                          <Text style={{ fontSize: 11, color: C.dim, marginTop: 2 }}>
-                            {g.season === 1
-                              ? trText(lang, 'campFirstSummerLocked')
-                              : g.profile.campUsedSeason === g.season
-                                ? trText(lang, 'campAlreadyUsed')
-                                : 'A: +1★ (%100) • B: +1★ (%75)/+0.5★ (%25) • C: +1★ (%25)/+0.5★ (%50)/0★ (%25) • D: +0.5★ (%25)/0★ (%75) • F: 0★ (%100)'}
-                          </Text>
-                          <Btn
-                            ghost={!canAttendCamp}
-                            label={trText(lang, 'campAttendBtn')}
-                            color={C.sec}
-                            disabled={!canAttendCamp}
-                            onPress={attendCoachingCamp}
-                          />
-                        </View>
-                      )}
-                      <Btn label={trText(lang, 'advanceBreakBtn')} color={C.good} onPress={advanceBreakWeek} />
-                    </>
-                  ) : pendingEuro && euroOpp && g.euro ? (
-                    <>
-                      <Text style={{ color: CUP_META[g.euro.cup].color, fontWeight: '700', fontSize: 13 }}>
-                        {tCupName(lang, g.euro.cup)} • {pendingEuro.stage}{pendingEuro.leg ? ` (${pendingEuro.leg})` : ''} • {trText(lang, 'fixWeekShort')}{g.week + 1}/{totalWeeks}
-                      </Text>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 }}>
-                        <TeamShield teamName={nameOf(pendingEuro.home)} size={32} />
-                        <Text style={[s.title, { flex: 1, fontSize: 16, color: C.text }]} numberOfLines={1}>{nameOf(pendingEuro.home)} - {nameOf(pendingEuro.away)}</Text>
-                        <TeamShield teamName={nameOf(pendingEuro.away)} size={32} />
-                      </View>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
-                        <StarBoxRating stars={ratingToStars(me.rating)} size={12} color={C.accent} />
-                        <Text style={{ color: C.dim, fontSize: 13 }}>vs</Text>
-                        <StarBoxRating stars={ratingToStars(euroOpp.rating)} size={12} color={CUP_META[g.euro.cup].color} />
-                        <Text style={{ color: C.dim, fontSize: 13 }}>• {euroOpp.formation} • {tStyle(lang, euroOpp.style)}</Text>
-                      </View>
-                      {renderMatchdayInfoPanel()}
-                      {problem && <Text style={{ color: C.warn, marginTop: 6, fontSize: 13 }}>{problem}</Text>}
-                      <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
-                        <View style={{ flex: 1 }}>
-                          <Pressable onPress={() => currentMatchOppId && setAnalysisTeamId(currentMatchOppId)} style={[s.miniGhost, { backgroundColor: C.card, borderColor: C.line, alignItems: 'center', paddingVertical: 12 }]}>
-                            <Text style={{ fontWeight: '700', fontSize: 14, color: C.text }}>{trText(lang, 'oppAnalysis')}</Text>
-                          </Pressable>
-                        </View>
-                        <View style={{ flex: 1.5 }}>
-                          <Pressable onPress={startEuroLive} style={[s.btn, { marginTop: 0, backgroundColor: CUP_META[g.euro.cup].color }]}>
-                            <Text style={[s.btnText, { color: '#0B1120' }]}>{trText(lang, 'playCup')}</Text>
-                          </Pressable>
-                        </View>
-                      </View>
-                    </>
-                  ) : pendingCup && cupOpp && g.cup ? (
-                    <>
-                      <Text style={{ color: DOM_COLOR, fontWeight: '700', fontSize: 13 }}>
-                        {tLeagueCupName(lang, league)} • {pendingCup.stage}{pendingCup.leg ? ` (${pendingCup.leg})` : ''} • {trText(lang, 'fixWeekShort')}{g.week + 1}/{totalWeeks}
-                      </Text>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 }}>
-                        <TeamShield teamName={nameOf(pendingCup.home)} size={32} leagueId={league.id} />
-                        <Text style={[s.title, { flex: 1, fontSize: 16, color: C.text }]} numberOfLines={1}>{nameOf(pendingCup.home)} - {nameOf(pendingCup.away)}</Text>
-                        <TeamShield teamName={nameOf(pendingCup.away)} size={32} leagueId={league.id} />
-                      </View>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
-                        <StarBoxRating stars={ratingToStars(me.rating)} size={12} color={C.accent} />
-                        <Text style={{ color: C.dim, fontSize: 13 }}>vs</Text>
-                        <StarBoxRating stars={ratingToStars(cupOpp.rating)} size={12} color={DOM_COLOR} />
-                        <Text style={{ color: C.dim, fontSize: 13 }}>• {cupOpp.formation} • {tStyle(lang, cupOpp.style)}</Text>
-                      </View>
-                      {renderMatchdayInfoPanel()}
-                      {problem && <Text style={{ color: C.warn, marginTop: 6, fontSize: 13 }}>{problem}</Text>}
-                      <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
-                        <View style={{ flex: 1 }}>
-                          <Pressable onPress={() => currentMatchOppId && setAnalysisTeamId(currentMatchOppId)} style={[s.miniGhost, { backgroundColor: C.card, borderColor: C.line, alignItems: 'center', paddingVertical: 12 }]}>
-                            <Text style={{ fontWeight: '700', fontSize: 14, color: C.text }}>{trText(lang, 'oppAnalysis')}</Text>
-                          </Pressable>
-                        </View>
-                        <View style={{ flex: 1.5 }}>
-                          <Pressable onPress={startCupLive} style={[s.btn, { marginTop: 0, backgroundColor: DOM_COLOR }]}>
-                            <Text style={[s.btnText, { color: '#0B1120' }]}>{trText(lang, 'playCup')}</Text>
-                          </Pressable>
-                        </View>
-                      </View>
-                    </>
-                  ) : (
-                    <>
-                      {next && opp && (
+                {activeOffers.length > 0 && (
+                  <View style={[s.card, { marginHorizontal: 0, marginBottom: 12, borderColor: C.accent, borderWidth: 1 }]}>
+                    <Text style={[s.title, { fontSize: 15, color: C.accent }]}>📩 {lang === 'tr' ? 'Transfer Teklifi' : 'Transfer Offer'} ({activeOffers.length})</Text>
+                    {activeOffers.slice(0, 3).map((o) => {
+                      const pl = me.players.find((x) => x.id === o.playerId);
+                      return (
+                        <Text key={o.id} style={[s.text, { marginTop: 6, fontSize: 13 }]}>
+                          {o.club}{lang === 'tr' ? `, ${pl?.name || ''} için ${fmt(o.amount)} ${o.intent === 'loan' ? 'kiralık' : 'satın alma'} teklifi yaptı.` : ` offers ${fmt(o.amount)} (${o.intent === 'loan' ? 'loan' : 'transfer'}) for ${pl?.name || ''}.`}
+                        </Text>
+                      );
+                    })}
+                    <Btn label={lang === 'tr' ? 'Transfer sekmesinde incele' : 'Review in Transfers'} onPress={() => { setTab('transfer'); setMsg(''); setHint(''); }} />
+                  </View>
+                )}
+                {inBreak && g.phase === 'summer' && (() => {
+                  const grade = g.profile.lastGrade;
+                  const done = g.profile.campSeason === g.season;
+                  const Lc = (a: string, b: string) => (lang === 'tr' ? a : b);
+                  const odds = grade ? CAMP_ODDS[grade] : null;
+                  const oddsText = !odds ? '' : grade === 'A' ? Lc('%100 +1 yıldız', '100% +1 star')
+                    : grade === 'B' ? Lc('%75 +1 yıldız • %25 +½ yıldız', '75% +1 star • 25% +½ star')
+                    : grade === 'C' ? Lc('%50 +½ yıldız • %50 yıldız yok', '50% +½ star • 50% none')
+                    : grade === 'D' ? Lc('%25 +½ yıldız • %75 yıldız yok', '25% +½ star • 75% none')
+                    : Lc('Yıldız kazanılamaz', 'No star can be gained');
+                  return (
+                    <View style={[s.card, { marginHorizontal: 0, marginBottom: 12 }]}>
+                      <Text style={[s.title, { fontSize: 15, color: '#F59E0B' }]}>🏕️ {Lc('Antrenörlük Kampı', 'Coaching Camp')}</Text>
+                      {g.season < 2 || !grade ? (
+                        <Text style={[s.dim, { marginTop: 6 }]}>{Lc('İlk yaz transfer sezonunda kampa katılamazsın. Gelecek yaz, geçen sezonun notuna göre yıldız kazanabilirsin.', 'You cannot join the camp in the first summer. Next summer you can earn stars based on your season grade.')}</Text>
+                      ) : done ? (
+                        <Text style={[s.text, { marginTop: 6 }]}>
+                          {Lc('Bu yaz kampa katıldın: ', 'You attended this summer: ')}{(g.profile.campGain || 0) > 0 ? Lc(`+${g.profile.campGain} yıldız kazandın!`, `+${g.profile.campGain} star gained!`) : Lc('yıldız kazanamadın.', 'no star gained.')}
+                        </Text>
+                      ) : (
                         <>
-                          <Text style={{ color: C.accent, fontWeight: '700', marginBottom: 6, fontSize: 13 }}>
-                            {tLeagueName(lang, league)} • {trText(lang, 'fixWeekShort')}{g.week + 1}/{totalWeeks} • #{pos}
-                          </Text>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                            <TeamShield teamName={nameOf(next.home)} size={32} leagueId={league.id} />
-                            <Text style={[s.title, { flex: 1, fontSize: 16, color: C.text }]} numberOfLines={1}>{nameOf(next.home)} - {nameOf(next.away)}</Text>
-                            <TeamShield teamName={nameOf(next.away)} size={32} leagueId={league.id} />
-                          </View>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
-                            <StarBoxRating stars={ratingToStars(me.rating)} size={12} color={C.accent} />
-                            <Text style={{ color: C.dim, fontSize: 13 }}>vs</Text>
-                            <StarBoxRating stars={ratingToStars(opp.rating)} size={12} color={C.sec} />
-                            <Text style={{ color: C.dim, fontSize: 13 }}>• {formOf(opp.id) || '-'} • {opp.formation} • {tStyle(lang, opp.style)}</Text>
-                          </View>
-                          {renderMatchdayInfoPanel()}
+                          <Text style={[s.text, { marginTop: 6 }]}>{Lc('Geçen sezon notun', 'Last season grade')}: <Text style={{ fontWeight: '900', fontSize: 18, color: C.accent }}>{grade}</Text></Text>
+                          <Text style={[s.dim, { marginTop: 2 }]}>{oddsText}</Text>
+                          <Btn label={Lc('Kampa Katıl', 'Join the Camp')} color="#F59E0B" onPress={attendCamp} />
                         </>
                       )}
-                      {problem && <Text style={{ color: C.warn, marginTop: 6, fontSize: 13 }}>{problem}</Text>}
-                      <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
-                        {currentMatchOppId && (
-                          <View style={{ flex: 1 }}>
-                            <Pressable onPress={() => setAnalysisTeamId(currentMatchOppId)} style={[s.miniGhost, { backgroundColor: C.card, borderColor: C.line, alignItems: 'center', paddingVertical: 12 }]}>
-                              <Text style={{ fontWeight: '700', fontSize: 14, color: C.text }}>{trText(lang, 'oppAnalysis')}</Text>
-                            </Pressable>
-                          </View>
-                        )}
-                        <View style={{ flex: 1.5 }}>
-                          <Pressable onPress={startLeagueLive} style={[s.btn, { marginTop: 0, backgroundColor: C.accent }]}>
-                            <Text style={[s.btnText, { color: '#0B1120' }]}>{trText(lang, 'playWeek')}</Text>
-                          </Pressable>
-                        </View>
-                      </View>
-                    </>
-                  )}
+                    </View>
+                  );
+                })()}
+            <View style={[s.card, { marginHorizontal: 0 }]}>
+              {finished ? (
+              <>
+                <Text style={s.title}>S{g.season} • 🏆 {table[0]?.name || me.name}</Text>
+                <Text style={[s.dim, { marginTop: 4 }]}>#{pos} ({exp})</Text>
+                <Btn label={inRelZone ? `S${g.season}` : `${me.name} • S${g.season + 1}`} onPress={() => newSeason()} />
+              </>
+            ) : inIntlBreak ? (
+              <>
+                <Text style={[s.title, { color: '#FACC15' }]}>🌍 {trText(lang, 'intlBreakBanner')}</Text>
+                <Text style={[s.dim, { marginTop: 4 }]}>{trText(lang, 'intlBreakDesc')}</Text>
+                <Btn label={trText(lang, 'intlBreakPlayBtn')} color="#FACC15" onPress={playIntlBreak} />
+              </>
+            ) : inBreak ? (
+              <>
+                <Text style={[s.title, { color: C.good }]}>{tw.label}</Text>
+                <Text style={[s.dim, { marginTop: 4 }]}>{tw.detail}</Text>
+                <Btn label={trText(lang, 'advanceBreakBtn')} color={C.good} onPress={advanceBreakWeek} />
+              </>
+            ) : pendingEuro && euroOpp && g.euro ? (
+              <>
+                <Text style={[s.dim, { color: CUP_META[g.euro.cup].color, fontWeight: '700' }]}>{tCupName(lang, g.euro.cup)} • {pendingEuro.stage}</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 }}>
+                  <TeamShield teamName={nameOf(pendingEuro.home)} size={28} />
+                  <Text style={[s.title, { flex: 1, fontSize: 16 }]} numberOfLines={1}>{nameOf(pendingEuro.home)} - {nameOf(pendingEuro.away)}</Text>
+                  <TeamShield teamName={nameOf(pendingEuro.away)} size={28} />
                 </View>
+                <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+                  <View style={{ flex: 1 }}>
+                    <Pressable onPress={() => currentMatchOppId && setAnalysisTeamId(currentMatchOppId)} style={[s.miniGhost, { alignItems: 'center', paddingVertical: 12 }]}>
+                      <Text style={[s.text, { fontWeight: '700', fontSize: 14 }]}>{trText(lang, 'oppAnalysis')}</Text>
+                    </Pressable>
+                  </View>
+                  <View style={{ flex: 1.5 }}>
+                    <Pressable onPress={startEuroLive} style={[s.btn, { marginTop: 0, backgroundColor: CUP_META[g.euro.cup].color }]}>
+                      <Text style={s.btnText}>{trText(lang, 'playCup')}</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              </>
+            ) : pendingCup && cupOpp && g.cup ? (
+              <>
+                <Text style={[s.dim, { color: DOM_COLOR, fontWeight: '700' }]}>{tLeagueCupName(lang, league)} • {pendingCup.stage}</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 }}>
+                  <TeamShield teamName={nameOf(pendingCup.home)} size={28} leagueId={league.id} />
+                  <Text style={[s.title, { flex: 1, fontSize: 16 }]} numberOfLines={1}>{nameOf(pendingCup.home)} - {nameOf(pendingCup.away)}</Text>
+                  <TeamShield teamName={nameOf(pendingCup.away)} size={28} leagueId={league.id} />
+                </View>
+                <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+                  <View style={{ flex: 1 }}>
+                    <Pressable onPress={() => currentMatchOppId && setAnalysisTeamId(currentMatchOppId)} style={[s.miniGhost, { alignItems: 'center', paddingVertical: 12 }]}>
+                      <Text style={[s.text, { fontWeight: '700', fontSize: 14 }]}>{trText(lang, 'oppAnalysis')}</Text>
+                    </Pressable>
+                  </View>
+                  <View style={{ flex: 1.5 }}>
+                    <Pressable onPress={startCupLive} style={[s.btn, { marginTop: 0, backgroundColor: DOM_COLOR }]}>
+                      <Text style={s.btnText}>{trText(lang, 'playCup')}</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              </>
+            ) : (
+              <>
+                {next && opp && (
+                  <>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                      <TeamShield teamName={nameOf(next.home)} size={28} leagueId={league.id} />
+                      <Text style={[s.title, { flex: 1, fontSize: 16 }]} numberOfLines={1}>{nameOf(next.home)} - {nameOf(next.away)}</Text>
+                      <TeamShield teamName={nameOf(next.away)} size={28} leagueId={league.id} />
+                    </View>
+                    <Text style={[s.dim, { marginTop: 6 }]}>
+                      OVR {teamPower(me).toFixed(1)} vs {teamPower(opp).toFixed(1)} • {formOf(opp.id) || '-'}
+                    </Text>
+                  </>
+                )}
+                {problem && <Text style={[s.dim, { color: C.warn, marginTop: 6 }]}>{problem}</Text>}
+                <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+                  {currentMatchOppId && (
+                    <View style={{ flex: 1 }}>
+                      <Pressable onPress={() => setAnalysisTeamId(currentMatchOppId)} style={[s.miniGhost, { alignItems: 'center', paddingVertical: 12 }]}>
+                        <Text style={[s.text, { fontWeight: '700', fontSize: 14 }]}>{trText(lang, 'oppAnalysis')}</Text>
+                      </Pressable>
+                    </View>
+                  )}
+                  <View style={{ flex: 1.5 }}>
+                    <Pressable onPress={startLeagueLive} style={[s.btn, { marginTop: 0 }]}>
+                      <Text style={s.btnText}>{trText(lang, 'playWeek')}</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              </>
+            )}
+            </View>
 
-                {renderMyClubOffersBanner()}
+            {(() => {
+              if (finished || inBreak || inIntlBreak) return null;
+              const up = pendingEuro && euroOpp
+                ? { kind: 'euro' as const, m: pendingEuro, o: euroOpp }
+                : pendingCup && cupOpp
+                  ? { kind: 'cup' as const, m: pendingCup, o: cupOpp }
+                  : next && opp
+                    ? { kind: 'league' as const, m: next, o: opp }
+                    : null;
+              if (!up) return null;
+              const iHome = up.m.home === me.id;
+              const md = buildMatchDayFor(up.kind, up.m, me, up.o, iHome, up.m.stage === 'Final' && up.kind !== 'league');
+              const pctNum = Math.round(md.attendancePct * 100);
+              const Lx = (a: string, b: string) => (lang === 'tr' ? a : b);
+              return (
+                <View style={[s.card, { marginHorizontal: 0, marginTop: 12 }]}>
+                  <Text style={[s.title, { fontSize: 16, color: C.accent }]}>📍 {Lx('Maç Günü', 'Match Day')}</Text>
+                  <Text style={[s.dim, { marginTop: 4 }]}>
+                    {md.venue} • {Lx('Kapasite', 'Capacity')} {md.capacity.toLocaleString()}
+                  </Text>
+
+                  <Text style={[s.text, { fontWeight: '800', marginTop: 10 }]}>👥 {Lx('Seyirci', 'Attendance')}: {md.attendance.toLocaleString()} (%{pctNum})</Text>
+                  <View style={s.bar}>
+                    <View style={[s.barFill, { width: `${pctNum}%`, backgroundColor: pctNum < 50 ? C.warn : C.good }]} />
+                  </View>
+                  {md.reasons.map((r, ix) => (
+                    <Text key={ix} style={{ fontSize: 12, marginTop: 2, color: r.delta >= 0 ? C.good : C.warn }}>
+                      {r.delta >= 0 ? '▲' : '▼'} {r.label} ({r.delta >= 0 ? '+' : ''}{Math.round(r.delta * 100)}%)
+                    </Text>
+                  ))}
+                  {!iHome && up.kind !== 'league' ? null : null}
+
+                  <Text style={[s.text, { fontWeight: '800', marginTop: 12 }]}>{md.weather.icon} {Lx('Hava', 'Weather')}: {md.weather.label}, {md.weather.temp}°C</Text>
+                  <Text style={[s.dim, { marginTop: 2 }]}>{md.weather.note}</Text>
+
+                  <Text style={[s.text, { fontWeight: '800', marginTop: 12 }]}>🧑‍⚖️ {Lx('Hakem', 'Referee')}: {md.referee.name}</Text>
+                  <Text style={[s.dim, { marginTop: 2 }]}>
+                    🟨 {md.referee.avgYellow}/{Lx('maç', 'game')} • 🟥 {md.referee.avgRed}/{Lx('maç', 'game')} • 🥅 {Lx('penaltı', 'pens')} {md.referee.avgPen}/{Lx('maç', 'game')}
+                  </Text>
+                  <Text style={[s.dim, { marginTop: 2 }]}>
+                    {Lx('Kart eğilimi', 'Card tendency')}: <Text style={{ color: md.referee.cardTend >= 1.15 ? C.warn : C.text, fontWeight: '700' }}>{md.referee.cardLabel}</Text>
+                    {' • '}{Lx('Penaltı eğilimi', 'Penalty tendency')}: <Text style={{ color: md.referee.penTend >= 1.15 ? C.warn : C.text, fontWeight: '700' }}>{md.referee.penLabel}</Text>
+                  </Text>
+
+                </View>
+              );
+            })()}
+
               </>
             )}
 
@@ -8754,17 +15522,17 @@ function advanceWorldLeaguesWeek(
                 )}
 
                 {leagueSection === 'gol' && scorers.map((p, idx) => (
-                  <View key={p.id} style={[s.row, { borderBottomColor: C.line }]}>
+                  <View key={p.id} style={s.row}>
                     <Text style={[s.cellN, { color: idx < 3 ? C.accent : C.dim, fontWeight: '700' }]}>{idx + 1}</Text>
-                    <Text style={[s.cellName, { color: C.text }]} numberOfLines={1}>{p.name} <Text style={{ color: C.dim }}>({p.team})</Text></Text>
+                    <Text style={[s.cellName, s.text]} numberOfLines={1}>{p.name} <Text style={s.dim}>({p.team})</Text></Text>
                     <Text style={[s.cell, { color: C.accent, fontWeight: '800' }]}>{p.goals}</Text>
                   </View>
                 ))}
 
                 {leagueSection === 'asist' && assisters.map((p, idx) => (
-                  <View key={p.id} style={[s.row, { borderBottomColor: C.line }]}>
+                  <View key={p.id} style={s.row}>
                     <Text style={[s.cellN, { color: idx < 3 ? C.good : C.dim, fontWeight: '700' }]}>{idx + 1}</Text>
-                    <Text style={[s.cellName, { color: C.text }]} numberOfLines={1}>{p.name} <Text style={{ color: C.dim }}>({p.team})</Text></Text>
+                    <Text style={[s.cellName, s.text]} numberOfLines={1}>{p.name} <Text style={s.dim}>({p.team})</Text></Text>
                     <Text style={[s.cell, { color: C.good, fontWeight: '800' }]}>{p.assists}</Text>
                   </View>
                 ))}
@@ -8782,32 +15550,32 @@ function advanceWorldLeaguesWeek(
                   </View>
                 </ScrollView>
                 {cupSection === 'kupa' && g.cup && (
-                  <View style={[s.card, { backgroundColor: C.card, marginHorizontal: 0, borderColor: DOM_COLOR }]}>
+                  <View style={[s.card, { marginHorizontal: 0, borderColor: DOM_COLOR }]}>
                     <Text style={[s.title, { color: DOM_COLOR }]}>{tLeagueCupName(lang, league)}</Text>
                     {g.cup.matches.map((m, i) => {
                       const played = m.hg !== undefined && m.ag !== undefined;
                       const pen = m.penH !== undefined && m.penA !== undefined ? ` (${m.penH}-${m.penA}P)` : '';
                       return (
-                        <View key={i} style={[s.row, { borderBottomColor: C.line }]}>
-                          <Text style={{ width: 92, fontSize: 12, color: C.dim }}>{m.stage}{m.leg ? ` (${m.leg})` : ''}</Text>
-                          <Text style={[s.cellName, { color: C.text }]} numberOfLines={1}>{nameOf(m.home)} - {nameOf(m.away)}</Text>
-                          <Text style={{ fontWeight: '700', color: C.text, fontSize: 13 }}>{played ? `${m.hg}-${m.ag}${pen}` : `${trText(lang, 'fixWeekShort')}${m.week + 1}`}</Text>
+                        <View key={i} style={s.row}>
+                          <Text style={[s.dim, { width: 92, fontSize: 12 }]}>{m.stage}{m.leg ? ` (${m.leg})` : ''}</Text>
+                          <Text style={[s.cellName, s.text]} numberOfLines={1}>{nameOf(m.home)} - {nameOf(m.away)}</Text>
+                          <Text style={[s.text, { fontWeight: '700' }]}>{played ? `${m.hg}-${m.ag}${pen}` : `${trText(lang, 'fixWeekShort')}${m.week + 1}`}</Text>
                         </View>
                       );
                     })}
                   </View>
                 )}
                 {cupSection === 'gol' && cupScorers.map((p, idx) => (
-                  <View key={p.id} style={[s.row, { borderBottomColor: C.line }]}>
-                    <Text style={[s.cellN, { color: C.dim }]}>{idx + 1}</Text>
-                    <Text style={[s.cellName, { color: C.text }]}>{p.name} ({p.team})</Text>
+                  <View key={p.id} style={s.row}>
+                    <Text style={[s.cellN, s.dim]}>{idx + 1}</Text>
+                    <Text style={[s.cellName, s.text]}>{p.name} ({p.team})</Text>
                     <Text style={[s.cell, { color: DOM_COLOR, fontWeight: '800' }]}>{p.cupGoals}</Text>
                   </View>
                 ))}
                 {cupSection === 'asist' && cupAssisters.map((p, idx) => (
-                  <View key={p.id} style={[s.row, { borderBottomColor: C.line }]}>
-                    <Text style={[s.cellN, { color: C.dim }]}>{idx + 1}</Text>
-                    <Text style={[s.cellName, { color: C.text }]}>{p.name} ({p.team})</Text>
+                  <View key={p.id} style={s.row}>
+                    <Text style={[s.cellN, s.dim]}>{idx + 1}</Text>
+                    <Text style={[s.cellName, s.text]}>{p.name} ({p.team})</Text>
                     <Text style={[s.cell, { color: C.good, fontWeight: '800' }]}>{p.cupAssists}</Text>
                   </View>
                 ))}
@@ -8827,23 +15595,24 @@ function advanceWorldLeaguesWeek(
                 {euroSection === 'kupa' && (
                   g.euro ? (
                     <>
-                      <View style={[s.card, { backgroundColor: C.card, marginHorizontal: 0, marginBottom: 12, borderColor: CUP_META[g.euro.cup].color }]}>
+                      <View style={[s.card, { marginHorizontal: 0, marginBottom: 12, borderColor: CUP_META[g.euro.cup].color }]}>
                         <Text style={[s.title, { color: CUP_META[g.euro.cup].color }]}>{tCupName(lang, g.euro.cup)}</Text>
                       </View>
                       <StandingsTable
                         rows={euroLeagueStandings}
                         highlightTeamId={me.id}
+                        onSelectTeam={(teamId) => setInspectTeamId(teamId)}
                         ptsColor={CUP_META[g.euro.cup].color}
                         getZoneColor={(rank) => (rank <= 8 ? CUP_META[g.euro!.cup].color : rank <= 24 ? C.sec : undefined)}
                       />
                     </>
-                  ) : <Text style={{ color: C.dim, fontSize: 13 }}>-</Text>
+                  ) : <Text style={s.dim}>-</Text>
                 )}
                 {euroSection === 'gol' && euroScorers.map((p, idx) => (
-                  <View key={p.id} style={[s.row, { borderBottomColor: C.line }]}><Text style={[s.cellN, { color: C.dim }]}>{idx + 1}</Text><Text style={[s.cellName, { color: C.text }]}>{p.name} ({p.team})</Text><Text style={[s.cell, { color: C.accent, fontWeight: '800' }]}>{p.euGoals}</Text></View>
+                  <View key={p.id} style={s.row}><Text style={[s.cellN, s.dim]}>{idx + 1}</Text><Text style={[s.cellName, s.text]}>{p.name} ({p.team})</Text><Text style={[s.cell, { color: C.accent, fontWeight: '800' }]}>{p.euGoals}</Text></View>
                 ))}
                 {euroSection === 'asist' && euroAssisters.map((p, idx) => (
-                  <View key={p.id} style={[s.row, { borderBottomColor: C.line }]}><Text style={[s.cellN, { color: C.dim }]}>{idx + 1}</Text><Text style={[s.cellName, { color: C.text }]}>{p.name} ({p.team})</Text><Text style={[s.cell, { color: C.good, fontWeight: '800' }]}>{p.euAssists}</Text></View>
+                  <View key={p.id} style={s.row}><Text style={[s.cellN, s.dim]}>{idx + 1}</Text><Text style={[s.cellName, s.text]}>{p.name} ({p.team})</Text><Text style={[s.cell, { color: C.good, fontWeight: '800' }]}>{p.euAssists}</Text></View>
                 ))}
               </>
             )}
@@ -8853,7 +15622,6 @@ function advanceWorldLeaguesWeek(
               const roleMeta = SET_PIECE_META.find((r) => r.key === activeSetPieceRole) || SET_PIECE_META[0];
               const selectedRoleIds = me.setPieces?.[activeSetPieceRole] || [];
               const squadSorted = [...me.players].filter((p) => p.loanStatus !== 'loaned_out').sort((a, b) => (me.xi.includes(b.id) ? 1 : 0) - (me.xi.includes(a.id) ? 1 : 0) || b.rating - a.rating);
-              const curAgg = me.defenseAggression || 'Orta';
               return (
                 <>
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
@@ -8863,7 +15631,7 @@ function advanceWorldLeaguesWeek(
                       <Chip label={trText(lang, 'secRoles')} on={planSection === 'takimrolu'} onPress={() => { setPlanSection('takimrolu'); setHint(''); }} />
                     </View>
                   </ScrollView>
-                  {!!hint && <Text style={{ color: C.warn, marginBottom: 10, fontSize: 13 }}>{hint}</Text>}
+                  {!!hint && <Text style={[s.dim, { color: C.warn, marginBottom: 10 }]}>{hint}</Text>}
 
                   {planSection === 'formasyon' && (
                     <>
@@ -8877,7 +15645,7 @@ function advanceWorldLeaguesWeek(
                         const filledHere = assignedXI.filter((sl) => sl.slotPos === ps && sl.player).length;
                         return (
                           <View key={ps} style={{ marginBottom: 8 }}>
-                            <Text style={[s.title, { fontSize: 15, marginVertical: 6, color: C.text }]}>
+                            <Text style={[s.title, { fontSize: 15, marginVertical: 6 }]}>
                               {tPosName(lang, ps)} ({tPos(lang, ps)}) <Text style={{ color: filledHere === slotsNeeded[ps] ? C.dim : C.warn }}>{filledHere}/{slotsNeeded[ps]}</Text>
                             </Text>
                             {list.map((p) => {
@@ -8885,12 +15653,12 @@ function advanceWorldLeaguesWeek(
                               const on = !!slot;
                               const tagColor = !on ? C.dim : slot.fit === 'main' ? C.accent : slot.fit === 'sec' ? C.sec : C.red;
                               return (
-                                <Pressable key={p.id} onPress={() => toggle(p)} style={[s.row, { borderBottomColor: C.line }, on && { backgroundColor: C.card }]}>
+                                <Pressable key={p.id} onPress={() => toggle(p)} style={[s.row, on && { backgroundColor: C.card }]}>
                                   <Text style={[s.cellN, { color: tagColor, width: 38, fontWeight: on ? '700' : '400', fontSize: 12 }]}>
                                     {!on ? '-' : slot.fit === 'main' ? '11' : tPos(lang, slot.slotPos)}
                                   </Text>
-                                  <Text style={[s.cellName, !isAvailable(p) ? { color: C.warn } : { color: C.text }]} numberOfLines={1}>
-                                    {p.name}{p.pos2 ? <Text style={{ color: C.dim }}> ({tPos(lang, p.pos2)})</Text> : null}
+                                  <Text style={[s.cellName, !isAvailable(p) ? { color: C.warn } : s.text]} numberOfLines={1}>
+                                    {p.name}{p.pos2 ? <Text style={s.dim}> ({tPos(lang, p.pos2)})</Text> : null}
                                   </Text>
                                   <Text style={[s.cell, { color: C.text, fontWeight: '700' }]}>
                                     {on ? Math.round(Math.max(20, eff(p) - fitPenalty(p, slot.slotPos))) : Math.round(eff(p))}
@@ -8909,47 +15677,42 @@ function advanceWorldLeaguesWeek(
                       <View style={s.chipWrap}>
                         {STYLE_NAMES.map((st) => <Chip key={st} label={tStyle(lang, st)} on={me.style === st} onPress={() => updateMe({ style: st })} />)}
                       </View>
-                      <View style={[s.card, { backgroundColor: C.card, borderColor: C.line, marginHorizontal: 0, marginTop: 12 }]}>
-                        <Text style={[s.title, { color: C.accent, fontSize: 16 }]}>{tStyle(lang, me.style)}</Text>
-                        <Text style={{ marginTop: 4, color: C.dim, fontSize: 13 }}>{tStyleDesc(lang, me.style)}</Text>
-                        <Text style={{ marginTop: 8, color: C.text, fontSize: 13 }}>
-                          ATK {STYLES[me.style].atk.toFixed(2)}x • DEF {STYLES[me.style].conc.toFixed(2)}x • {STYLES[me.style].drain.toFixed(2)}/m
-                        </Text>
-
-                        <Text style={[s.title, { color: C.warn, fontSize: 15, marginTop: 14, marginBottom: 8 }]}>
-                          {trText(lang, 'defAggressionLabel')}: {tDefenseAggression(lang, curAgg)}
-                        </Text>
-                        <View style={s.chipWrap}>
-                          {(['Yumuşak', 'Orta', 'Sert'] as DefenseAggression[]).map((agLvl) => (
-                            <Chip key={agLvl} label={tDefenseAggression(lang, agLvl)} on={curAgg === agLvl} onPress={() => updateMe({ defenseAggression: agLvl })} />
-                          ))}
+                      <View style={[s.card, { marginHorizontal: 0, marginTop: 12 }]}>
+                        <Text style={[s.title, { color: C.warn, fontSize: 16 }]}>{lang === 'tr' ? '🛡️ Savunma Sertliği' : '🛡️ Defensive Hardness'}</Text>
+                        <View style={[s.chipWrap, { marginTop: 8 }]}>
+                          {DEFENSE_LEVELS.map((d) => <Chip key={d} label={tDefHard(lang, d)} on={(me.defHard || 'Orta') === d} onPress={() => updateMe({ defHard: d })} />)}
                         </View>
-                        <Text style={{ marginTop: 8, fontSize: 12, color: C.dim }}>
-                          Kart Çarpanı: {DEFENSE_AGGRESSION_MOD[curAgg].cardMult.toFixed(2)}x • Penaltı Çarpanı: {DEFENSE_AGGRESSION_MOD[curAgg].penMult.toFixed(2)}x • Enerji: {DEFENSE_AGGRESSION_MOD[curAgg].drainMult.toFixed(2)}x
+                        <Text style={[s.dim, { marginTop: 6 }]}>{tDefHardDesc(lang, me.defHard || 'Orta')}</Text>
+                      </View>
+                      <View style={[s.card, { marginHorizontal: 0, marginTop: 12 }]}>
+                        <Text style={[s.title, { color: C.accent, fontSize: 16 }]}>{tStyle(lang, me.style)}</Text>
+                        <Text style={[s.dim, { marginTop: 4 }]}>{tStyleDesc(lang, me.style)}</Text>
+                        <Text style={[s.dim, { marginTop: 8, color: C.text }]}>
+                          ATK {STYLES[me.style].atk.toFixed(2)}x • DEF {STYLES[me.style].conc.toFixed(2)}x • {STYLES[me.style].drain.toFixed(2)}/m
                         </Text>
                       </View>
                     </>
                   )}
 
                   {planSection === 'takimrolu' && (
-                    <View style={[s.card, { backgroundColor: C.card, borderColor: C.line, marginHorizontal: 0 }]}>
+                    <View style={[s.card, { marginHorizontal: 0 }]}>
                       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                         <Text style={[s.title, { fontSize: 16, color: C.accent }]}>{trText(lang, 'secRoles')}</Text>
-                        <Pressable onPress={autoFillSetPieces} style={[s.miniGhost, { backgroundColor: C.card, borderColor: C.line }]}><Text style={{ color: C.accent, fontSize: 11, fontWeight: '700' }}>{trText(lang, 'autoBtn')}</Text></Pressable>
+                        <Pressable onPress={autoFillSetPieces} style={s.miniGhost}><Text style={{ color: C.accent, fontSize: 11, fontWeight: '700' }}>{trText(lang, 'autoBtn')}</Text></Pressable>
                       </View>
                       <View style={[s.chipWrap, { marginBottom: 10 }]}>
                         {SET_PIECE_META.map((rm) => (
                           <Chip key={rm.key} label={tSetPieceLabel(lang, rm.key)} on={activeSetPieceRole === rm.key} onPress={() => setActiveSetPieceRole(rm.key)} />
                         ))}
                       </View>
-                      <Text style={{ fontSize: 12, marginBottom: 8, color: C.dim }}>{tSetPieceHint(lang, roleMeta.key)}</Text>
+                      <Text style={[s.dim, { fontSize: 12, marginBottom: 8 }]}>{tSetPieceHint(lang, roleMeta.key)}</Text>
                       {squadSorted.map((pl) => {
                         const orderIdx = selectedRoleIds.indexOf(pl.id);
                         return (
-                          <Pressable key={pl.id} onPress={() => toggleSetPieceOrder(activeSetPieceRole, pl.id)} style={[s.row, { borderBottomColor: C.line }, orderIdx !== -1 && { backgroundColor: C.bg, borderWidth: 1, borderColor: C.accent }]}>
+                          <Pressable key={pl.id} onPress={() => toggleSetPieceOrder(activeSetPieceRole, pl.id)} style={[s.row, orderIdx !== -1 && { backgroundColor: C.bg, borderWidth: 1, borderColor: C.accent }]}>
                             <Text style={[s.cellN, { color: orderIdx !== -1 ? C.accent : C.dim, width: 34, fontWeight: '800' }]}>{orderIdx !== -1 ? `#${orderIdx + 1}` : '-'}</Text>
-                            <Text style={[s.cellName, { color: C.text }]} numberOfLines={1}>{pl.name} ({tPos(lang, pl.pos)} • {tFoot(lang, pl.foot)})</Text>
-                            <Text style={[s.cell, { fontWeight: '700', color: C.text }]}>{pl.rating}</Text>
+                            <Text style={[s.cellName, s.text]} numberOfLines={1}>{pl.name} ({tPos(lang, pl.pos)} • {tFoot(lang, pl.foot)})</Text>
+                            <Text style={[s.cell, s.text, { fontWeight: '700' }]}>{pl.rating}</Text>
                           </Pressable>
                         );
                       })}
@@ -8962,10 +15725,10 @@ function advanceWorldLeaguesWeek(
             {/* 5. TAKIM YÖNETİMİ */}
             {tab === 'kadro' && (
               <>
-                {!!msg && <Text style={{ color: C.accent, marginBottom: 8, fontWeight: '600', fontSize: 13 }}>{msg}</Text>}
-                <View style={[s.card, { backgroundColor: C.card, borderColor: C.line, marginHorizontal: 0, marginBottom: 10 }]}>
-                  <Text style={{ color: C.text, fontSize: 15 }}>{me.players.length}/35 • {fmt(myWageBill)}/{wkU}</Text>
-                  <Text style={{ marginTop: 4, color: C.dim, fontSize: 13 }}>
+                {!!msg && <Text style={[s.dim, { color: C.accent, marginBottom: 8, fontWeight: '600' }]}>{msg}</Text>}
+                <View style={[s.card, { marginHorizontal: 0, marginBottom: 10 }]}>
+                  <Text style={s.text}>{me.players.length}/35 • {fmt(myWageBill)}/{wkU}</Text>
+                  <Text style={[s.dim, { marginTop: 4 }]}>
                     {trText(lang, 'sqForSale')}: {saleListedCount} • {trText(lang, 'sqForLoan')}: {loanListedCount} • {trText(lang, 'sqLoanedOut')}: {loanedOutCount} • {trText(lang, 'sqLoanedIn')}: {loanedInCount}
                   </Text>
                 </View>
@@ -8974,20 +15737,18 @@ function advanceWorldLeaguesWeek(
                   const arch = getPlayerArchetype(p, lang);
                   const nat = resolvePlayerNation(p, league.country);
                   return (
-                    <Pressable key={p.id} onPress={() => setDetailId(p.id)} style={[s.prow, { borderBottomColor: C.line }]}>
+                    <Pressable key={p.id} onPress={() => setDetailId(p.id)} style={s.prow}>
                       <View style={{ flex: 1 }}>
-                        <Text style={{ color: C.text, fontSize: 15 }}>
+                        <Text style={s.text}>
                           <Text style={{ color: C.accent, fontWeight: '700' }}>{tPos(lang, p.pos)}{p.pos2 ? `/${tPos(lang, p.pos2)}` : ''}</Text> {p.name}{' '}
                           <Text style={{ fontWeight: '700' }}>{nat.flag} {tCountryName(lang, nat.countryKey)}</Text>
                           {p.pot && p.age <= 24 ? <Text style={{ color: C.good }}> ({trText(lang, 'acadPotLabel')} {p.pot})</Text> : null}
-                          {p.inj > 0 ? <Text style={{ color: C.warn, fontWeight: '700' }}> • {trText(lang, 'statInj')} {p.inj}{wkU}</Text> : null}
-                          {p.susp > 0 ? <Text style={{ color: C.red, fontWeight: '700' }}> • {trText(lang, 'statBan')} {p.susp}</Text> : null}
                         </Text>
-                        <Text style={{ color: C.dim, fontSize: 13 }}>
-                          {tPosName(lang, p.pos)} • {p.age}y • Form {p.form.toFixed(1)} • Kond %{getConditionPct(p)} • {tFoot(lang, p.foot)} • <Text style={{ color: ARCHETYPE_TONE_COLOR[arch.tone] }}>{arch.label}</Text> • %{Math.round(p.devProgress ?? 0)} (+{gainRate.toFixed(1)}/{wkU}) • {fmtWage(effectiveWage(p), lang)}/{wkU}
+                        <Text style={s.dim}>
+                          {tPosName(lang, p.pos)} • {p.age}y • {p.height || 180}cm/{p.weight || 75}kg • {tFoot(lang, p.foot)} • <Text style={{ color: ARCHETYPE_TONE_COLOR[arch.tone] }}>{arch.label}</Text> • %{Math.round(p.devProgress ?? 0)} (+{gainRate.toFixed(1)}/{wkU}) • {fmtWage(effectiveWage(p), lang)}/{wkU}
                         </Text>
                       </View>
-                      <Text style={{ fontWeight: '800', width: 34, textAlign: 'right', color: C.text, fontSize: 15 }}>{p.rating}</Text>
+                      <Text style={[s.text, { fontWeight: '800', width: 34, textAlign: 'right' }]}>{p.rating}</Text>
                     </Pressable>
                   );
                 })}
@@ -8997,35 +15758,36 @@ function advanceWorldLeaguesWeek(
             {/* 6. YÖNETİM SEKMESİ */}
             {tab === 'yonetim' && (
               <>
-                {!!msg && <Text style={{ color: C.accent, marginBottom: 8, fontWeight: '600', fontSize: 13 }}>{msg}</Text>}
-                <View style={[s.card, { backgroundColor: C.card, marginHorizontal: 0, marginBottom: 12, borderColor: g.trust < 35 ? C.warn : C.accent }]}>
+                {!!msg && <Text style={[s.dim, { color: C.accent, marginBottom: 8, fontWeight: '600' }]}>{msg}</Text>}
+                <View style={[s.card, { marginHorizontal: 0, marginBottom: 12, borderColor: g.trust < 35 ? C.warn : C.accent }]}>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <Text style={[s.title, { fontSize: 16, color: C.accent }]}>{trText(lang, 'boardTrustLabel')}: %{Math.round(g.trust)}</Text>
-                    <Text style={{ color: g.trust >= 50 ? C.good : g.trust >= 30 ? C.sec : C.warn, fontWeight: '700', fontSize: 13 }}>
+                    <Text style={[s.dim, { color: g.trust >= 50 ? C.good : g.trust >= 30 ? C.sec : C.warn, fontWeight: '700' }]}>
                       {Math.round(g.profile.rep)}/100
                     </Text>
                   </View>
-                  <View style={[s.bar, { backgroundColor: C.line }]}>
+                  <View style={s.bar}>
                     <View style={[s.barFill, { width: `${g.trust}%`, backgroundColor: g.trust < 30 ? C.warn : g.trust >= 60 ? C.good : C.accent }]} />
                   </View>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
-                    <Text style={{ fontSize: 12, color: C.dim }}>{tManagerTitle(lang, g.profile.rep)} •</Text>
-                    <StarBoxRating stars={mgrStars} size={12} color="#FACC15" />
-                    <Text style={{ fontSize: 12, color: C.dim }}>• {fmt(me.budget)}</Text>
-                  </View>
-                  {buildDetailedBoardExpectations(league, { name: me.name, rating: me.rating }, activeQuota, lang).map((expRow, idx) => (
-                    <Text key={idx} style={{ marginTop: idx === 0 ? 6 : 2, fontSize: 12, fontWeight: '700', color: C.good }}>
-                      • {expRow.label}: {expRow.detail}
-                    </Text>
-                  ))}
-                  <Text style={{ marginTop: 6, fontSize: 12, color: C.text }}>{trText(lang, 'boardRuleWindow')}</Text>
-                  <Text style={{ marginTop: 4, fontSize: 12, color: C.dim }}>{trText(lang, 'boardRuleCriteria')}</Text>
-                  <Text style={{ marginTop: 4, fontSize: 12, color: C.good }}>{trText(lang, 'boardRuleImpact')}</Text>
+                  <Text style={[s.dim, { marginTop: 8, fontSize: 12 }]}>
+                    {tManagerTitle(lang, g.profile.rep)} • {starStr(mgrStars)} • {fmt(me.budget)}
+                  </Text>
+                  {(() => {
+                    const boardTargetSpec = computeTeamSeasonTarget(league, { name: me.name, rating: me.rating }, activeQuota);
+                    return (
+                      <Text style={[s.text, { marginTop: 6, fontSize: 12, fontWeight: '700', color: C.good }]}>
+                        {tSeasonTargetLabel(lang, boardTargetSpec)} (#{boardTargetSpec.targetRank})
+                      </Text>
+                    );
+                  })()}
+                  <Text style={[s.dim, { marginTop: 6, fontSize: 12, color: C.text }]}>{trText(lang, 'boardRuleWindow')}</Text>
+                  <Text style={[s.dim, { marginTop: 4, fontSize: 12 }]}>{trText(lang, 'boardRuleCriteria')}</Text>
+                  <Text style={[s.dim, { marginTop: 4, fontSize: 12, color: C.good }]}>{trText(lang, 'boardRuleImpact')}</Text>
                 </View>
 
-                <View style={[s.card, { backgroundColor: C.card, borderColor: C.line, marginHorizontal: 0, marginBottom: 10 }]}>
-                  <Text style={[s.title, { color: C.text }]}>{trText(lang, 'boardAcadCard')} • {g.academy.level}/5</Text>
-                  <Text style={{ marginTop: 4, color: C.dim, fontSize: 13 }}>{trText(lang, 'boardAcadDesc')}</Text>
+                <View style={[s.card, { marginHorizontal: 0, marginBottom: 10 }]}>
+                  <Text style={s.title}>{trText(lang, 'boardAcadCard')} • {g.academy.level}/5</Text>
+                  <Text style={[s.dim, { marginTop: 4 }]}>{trText(lang, 'boardAcadDesc')}</Text>
                   <Btn
                     label={winReqUsedMap.academy ? trText(lang, 'boardUsed') : g.academy.level >= 5 ? trText(lang, 'boardMax') : `${trText(lang, 'boardAcadCard')} (${fmt(academyUpgradeCost)})`}
                     color={C.good} disabled={!!winReqUsedMap.academy || g.academy.level >= 5}
@@ -9033,9 +15795,9 @@ function advanceWorldLeaguesWeek(
                   />
                 </View>
 
-                <View style={[s.card, { backgroundColor: C.card, borderColor: C.line, marginHorizontal: 0, marginBottom: 10 }]}>
-                  <Text style={[s.title, { color: C.text }]}>{trText(lang, 'boardTrainCard')} • {trainingFacLvl}/5</Text>
-                  <Text style={{ marginTop: 4, color: C.dim, fontSize: 13 }}>{trText(lang, 'boardTrainDesc')}</Text>
+                <View style={[s.card, { marginHorizontal: 0, marginBottom: 10 }]}>
+                  <Text style={s.title}>{trText(lang, 'boardTrainCard')} • {trainingFacLvl}/5</Text>
+                  <Text style={[s.dim, { marginTop: 4 }]}>{trText(lang, 'boardTrainDesc')}</Text>
                   <Btn
                     label={winReqUsedMap.training ? trText(lang, 'boardUsed') : trainingFacLvl >= 5 ? trText(lang, 'boardMax') : `${trText(lang, 'boardTrainCard')} (${fmt(trainingUpgradeCost)})`}
                     color={C.accent} disabled={!!winReqUsedMap.training || trainingFacLvl >= 5}
@@ -9043,9 +15805,9 @@ function advanceWorldLeaguesWeek(
                   />
                 </View>
 
-                <View style={[s.card, { backgroundColor: C.card, borderColor: C.line, marginHorizontal: 0, marginBottom: 10 }]}>
-                  <Text style={[s.title, { color: C.text }]}>{trText(lang, 'boardStadCard')} • {stadiumFacLvl}/5</Text>
-                  <Text style={{ marginTop: 4, color: C.dim, fontSize: 13 }}>{trText(lang, 'boardStadDesc')}</Text>
+                <View style={[s.card, { marginHorizontal: 0, marginBottom: 10 }]}>
+                  <Text style={s.title}>{trText(lang, 'boardStadCard')} • {stadiumFacLvl}/5</Text>
+                  <Text style={[s.dim, { marginTop: 4 }]}>{trText(lang, 'boardStadDesc')}</Text>
                   <Btn
                     label={winReqUsedMap.stadium ? trText(lang, 'boardUsed') : stadiumFacLvl >= 5 ? trText(lang, 'boardMax') : `${trText(lang, 'boardStadCard')} (${fmt(stadiumUpgradeCost)})`}
                     color={C.sec} disabled={!!winReqUsedMap.stadium || stadiumFacLvl >= 5}
@@ -9053,9 +15815,9 @@ function advanceWorldLeaguesWeek(
                   />
                 </View>
 
-                <View style={[s.card, { backgroundColor: C.card, marginHorizontal: 0, marginBottom: 12, borderColor: C.good }]}>
+                <View style={[s.card, { marginHorizontal: 0, marginBottom: 12, borderColor: C.good }]}>
                   <Text style={[s.title, { color: C.good }]}>{trText(lang, 'boardBudgetCard')}</Text>
-                  <Text style={{ marginTop: 4, color: C.dim, fontSize: 13 }}>{trText(lang, 'boardBudgetDesc')}</Text>
+                  <Text style={[s.dim, { marginTop: 4 }]}>{trText(lang, 'boardBudgetDesc')}</Text>
                   <Btn
                     label={winReqUsedMap.budget ? trText(lang, 'boardUsed') : trText(lang, 'boardBudgetBtn')}
                     color={C.good} disabled={!!winReqUsedMap.budget}
@@ -9068,10 +15830,10 @@ function advanceWorldLeaguesWeek(
             {/* 7. TEKNİK EKİP & ANTRENMAN */}
             {tab === 'ekip' && (
               <>
-                {!!msg && <Text style={{ color: C.accent, marginBottom: 8, fontWeight: '600', fontSize: 13 }}>{msg}</Text>}
-                <View style={[s.card, { backgroundColor: C.card, marginHorizontal: 0, marginBottom: 14, borderColor: C.good }]}>
+                {!!msg && <Text style={[s.dim, { color: C.accent, marginBottom: 8, fontWeight: '600' }]}>{msg}</Text>}
+                <View style={[s.card, { marginHorizontal: 0, marginBottom: 14, borderColor: C.good }]}>
                   <Text style={[s.title, { fontSize: 16, color: C.good }]}>{trText(lang, 'staffProgramTitle')}</Text>
-                  <Text style={{ marginTop: 4, marginBottom: 10, color: C.dim, fontSize: 13 }}>{trText(lang, 'staffProgramSub')}</Text>
+                  <Text style={[s.dim, { marginTop: 4, marginBottom: 10 }]}>{trText(lang, 'staffProgramSub')}</Text>
                   <ScrollView horizontal showsHorizontalScrollIndicator={false}>
                     <View style={s.chipWrap}>
                       {TRAINING_PROGRAMS.map((tp) => (
@@ -9088,9 +15850,9 @@ function advanceWorldLeaguesWeek(
                     const activeTr = getTrainingMeta(me.trainingFocus);
                     return (
                       <View style={{ marginTop: 10, padding: 10, backgroundColor: C.bg, borderRadius: 8 }}>
-                        <Text style={{ fontWeight: '700', color: C.accent, fontSize: 15 }}>{tTraining(lang, activeTr.focus)}</Text>
-                        <Text style={{ marginTop: 3, color: C.dim, fontSize: 13 }}>{tTrainingDesc(lang, activeTr.focus)}</Text>
-                        <Text style={{ marginTop: 4, fontSize: 11, color: C.dim }}>
+                        <Text style={[s.text, { fontWeight: '700', color: C.accent }]}>{tTraining(lang, activeTr.focus)}</Text>
+                        <Text style={[s.dim, { marginTop: 3 }]}>{tTrainingDesc(lang, activeTr.focus)}</Text>
+                        <Text style={[s.dim, { marginTop: 4, fontSize: 11 }]}>
                           {trText(lang, 'acadDevLabel')} {activeTr.devMult.toFixed(2)}x • +{activeTr.formDelta.toFixed(2)} • {trText(lang, 'statInj')} {activeTr.injRisk.toFixed(2)}x
                         </Text>
                       </View>
@@ -9098,43 +15860,41 @@ function advanceWorldLeaguesWeek(
                   })()}
                 </View>
 
-                <View style={[s.card, { backgroundColor: C.card, borderColor: C.line, marginHorizontal: 0, marginBottom: 14 }]}>
+                <View style={[s.card, { marginHorizontal: 0, marginBottom: 14 }]}>
                   <Text style={[s.title, { fontSize: 16, color: C.accent, marginBottom: 8 }]}>
                     {trText(lang, 'staffSquadTitle')} ({fmtWage(totalStaffWeeklyWage(me.staff), lang)}/{wkU})
                   </Text>
                   {COACH_ROLES.map((cr) => {
                     const assigned = me.staff?.[cr.role];
                     return (
-                      <View key={cr.role} style={[s.card, { marginHorizontal: 0, marginBottom: 8, backgroundColor: C.bg, borderColor: C.line }]}>
-                        <Text style={{ color: C.accent, fontWeight: '800', fontSize: 12 }}>{tCoachRole(lang, cr.role)}</Text>
+                      <View key={cr.role} style={[s.card, { marginHorizontal: 0, marginBottom: 8, backgroundColor: C.bg }]}>
+                        <Text style={[s.dim, { color: C.accent, fontWeight: '800', fontSize: 12 }]}>{tCoachRole(lang, cr.role)}</Text>
                         {assigned ? (
-                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 }}>
-                            <View style={{ flex: 1, gap: 3 }}>
-                              <Text style={{ fontWeight: '700', color: C.text, fontSize: 15 }}>{assigned.name}</Text>
-                              <StarBoxRating stars={assigned.stars} size={11} color={C.accent} showValue={false} />
-                              <Text style={{ color: C.dim, fontSize: 13 }}>{assigned.age}y • {fmtWage(assigned.wage, lang)}/{wkU}</Text>
+                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
+                            <View style={{ flex: 1 }}>
+                              <Text style={[s.text, { fontWeight: '700' }]}>{assigned.name} <Text style={{ color: C.accent }}>{starStr(assigned.stars)}</Text></Text>
+                              <Text style={s.dim}>{assigned.age}y • {fmtWage(assigned.wage, lang)}/{wkU}</Text>
                             </View>
-                            <Pressable onPress={() => dismissCoach(cr.role)} style={[s.miniGhost, { backgroundColor: C.card, borderColor: C.warn }]}>
+                            <Pressable onPress={() => dismissCoach(cr.role)} style={[s.miniGhost, { borderColor: C.warn }]}>
                               <Text style={{ color: C.warn, fontWeight: '700', fontSize: 12 }}>X</Text>
                             </Pressable>
                           </View>
-                        ) : <Text style={{ marginTop: 4, color: C.dim, fontSize: 13 }}>-</Text>}
-                        <Text style={{ fontSize: 11, marginTop: 4, color: C.dim }}>{tCoachBonus(lang, cr.role)}</Text>
+                        ) : <Text style={[s.dim, { marginTop: 4 }]}>-</Text>}
+                        <Text style={[s.dim, { fontSize: 11, marginTop: 4 }]}>{tCoachBonus(lang, cr.role)}</Text>
                       </View>
                     );
                   })}
                 </View>
 
-                <Text style={[s.title, { fontSize: 16, marginBottom: 8, color: C.text }]}>{trText(lang, 'staffMarketTitle')}</Text>
+                <Text style={[s.title, { fontSize: 16, marginBottom: 8 }]}>{trText(lang, 'staffMarketTitle')}</Text>
                 {g.coachMarket.map((c) => (
-                  <View key={c.id} style={[s.prow, { borderBottomColor: C.line }]}>
-                    <View style={{ flex: 1, gap: 3 }}>
-                      <Text style={{ color: C.text, fontSize: 15 }}>{c.name}</Text>
-                      <StarBoxRating stars={c.stars} size={11} color={C.accent} showValue={false} />
-                      <Text style={{ color: C.dim, fontSize: 13 }}>{tCoachRole(lang, c.role)} • {fmt(c.fee)} • {fmtWage(c.wage, lang)}/{wkU}</Text>
+                  <View key={c.id} style={s.prow}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={s.text}>{c.name} <Text style={{ color: C.accent }}>{starStr(c.stars)}</Text></Text>
+                      <Text style={s.dim}>{tCoachRole(lang, c.role)} • {fmt(c.fee)} • {fmtWage(c.wage, lang)}/{wkU}</Text>
                     </View>
-                    <Pressable onPress={() => hireCoach(c)} style={[s.mini, { backgroundColor: C.accent }, me.budget < c.fee && { opacity: 0.4 }]}>
-                      <Text style={[s.miniText, { color: '#0B1120' }]}>{c.fee.toFixed(1)}</Text>
+                    <Pressable onPress={() => hireCoach(c)} style={[s.mini, me.budget < c.fee && { opacity: 0.4 }]}>
+                      <Text style={s.miniText}>{c.fee.toFixed(1)}</Text>
                     </Pressable>
                   </View>
                 ))}
@@ -9144,13 +15904,13 @@ function advanceWorldLeaguesWeek(
             {/* 8. ALTYAPI SEKMESİ */}
             {tab === 'altyapi' && (
               <>
-                <View style={[s.card, { backgroundColor: C.card, borderColor: C.line, marginHorizontal: 0, marginBottom: 12 }]}>
-                  <Text style={[s.title, { color: C.text }]}>{trText(lang, 'acadTitle')} {g.academy.level}/5</Text>
-                  <Text style={{ marginTop: 4, color: C.dim, fontSize: 13 }}>
+                <View style={[s.card, { marginHorizontal: 0, marginBottom: 12 }]}>
+                  <Text style={s.title}>{trText(lang, 'acadTitle')} {g.academy.level}/5</Text>
+                  <Text style={[s.dim, { marginTop: 4 }]}>
                     {trText(lang, 'acadCapRule', { used: g.academy.youth.length + pendingAge20List.length, cap: ACADEMY_CAPACITY })}
                   </Text>
-                  <Text style={{ marginTop: 3, fontSize: 11, color: C.dim }}>{trText(lang, 'acadTierRule')}</Text>
-                  <Text style={{ marginTop: 3, fontSize: 11, color: C.accent }}>{trText(lang, 'acadTrainRule')}</Text>
+                  <Text style={[s.dim, { marginTop: 3, fontSize: 11 }]}>{trText(lang, 'acadTierRule')}</Text>
+                  <Text style={[s.dim, { marginTop: 3, fontSize: 11, color: C.accent }]}>{trText(lang, 'acadTrainRule')}</Text>
                   <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
                     {g.academy.level < 5 && (
                       <View style={{ flex: 1 }}>
@@ -9169,20 +15929,20 @@ function advanceWorldLeaguesWeek(
                       {trText(lang, 'acadAge20Title')} ({pendingAge20List.length})
                     </Text>
                     {pendingAge20List.map((p20) => (
-                      <View key={p20.id} style={[s.card, { backgroundColor: C.card, marginHorizontal: 0, marginBottom: 10, borderColor: C.warn }]}>
-                        <Text style={[s.title, { fontSize: 16, color: C.text }]}>
+                      <View key={p20.id} style={[s.card, { marginHorizontal: 0, marginBottom: 10, borderColor: C.warn }]}>
+                        <Text style={[s.title, { fontSize: 16 }]}>
                           <Text style={{ color: C.accent }}>{tPos(lang, p20.pos)}</Text> {p20.name}{' '}
-                          <Text style={{ color: C.dim, fontSize: 13 }}>({p20.age}/20 • OVR {p20.rating} • {trText(lang, 'acadPotLabel')} {p20.pot ?? p20.rating})</Text>
+                          <Text style={s.dim}>({p20.age}/20 • OVR {p20.rating} • {trText(lang, 'acadPotLabel')} {p20.pot ?? p20.rating})</Text>
                         </Text>
-                        <Text style={{ marginTop: 3, color: C.dim, fontSize: 13 }}>
+                        <Text style={[s.dim, { marginTop: 3 }]}>
                           {tPosName(lang, p20.pos)} • {p20.height || 180}cm/{p20.weight || 75}kg • {tFoot(lang, p20.foot)} • {trText(lang, 'acadValueWage', { val: fmt(p20.val), wage: fmtWage(p20.wage, lang), wk: wkU })}
                         </Text>
-                        <Text style={{ marginTop: 4, color: C.dim, fontSize: 13 }}>{trText(lang, 'acadAge20Sub')}</Text>
+                        <Text style={[s.dim, { marginTop: 4 }]}>{trText(lang, 'acadAge20Sub')}</Text>
                         <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
                           <Pressable onPress={() => promoteAge20ToFirstTeam(p20)} style={[s.mini, { flex: 1.3, alignItems: 'center', paddingVertical: 8, backgroundColor: C.good }]}>
-                            <Text style={[s.miniText, { color: '#0B1120' }]}>{trText(lang, 'acadAge20Promote')}</Text>
+                            <Text style={s.miniText}>{trText(lang, 'acadAge20Promote')}</Text>
                           </Pressable>
-                          <Pressable onPress={() => releaseAge20ToFree(p20)} style={[s.miniGhost, { backgroundColor: C.card, flex: 1, alignItems: 'center', paddingVertical: 8, borderColor: C.warn }]}>
+                          <Pressable onPress={() => releaseAge20ToFree(p20)} style={[s.miniGhost, { flex: 1, alignItems: 'center', paddingVertical: 8, borderColor: C.warn }]}>
                             <Text style={{ color: C.warn, fontWeight: '700', fontSize: 13 }}>{trText(lang, 'acadAge20Release')}</Text>
                           </Pressable>
                         </View>
@@ -9195,32 +15955,32 @@ function advanceWorldLeaguesWeek(
                   const trained = g.academy.trainedWeek === g.week;
                   const arch = getPlayerArchetype(y, lang);
                   return (
-                    <View key={y.id} style={[s.card, { backgroundColor: C.card, borderColor: C.line, marginHorizontal: 0, marginBottom: 10 }]}>
+                    <View key={y.id} style={[s.card, { marginHorizontal: 0, marginBottom: 10 }]}>
                       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                         <View style={{ flex: 1 }}>
-                          <Text style={{ color: C.text, fontSize: 15 }}>
+                          <Text style={s.text}>
                             <Text style={{ color: C.accent, fontWeight: '700' }}>{tPos(lang, y.pos)}{y.pos2 ? `/${tPos(lang, y.pos2)}` : ''}</Text> {y.name}
                           </Text>
-                          <Text style={{ color: C.dim, fontSize: 13 }}>
+                          <Text style={s.dim}>
                             {tPosName(lang, y.pos)} • {y.age}/20 • {y.height || 180}cm/{y.weight || 75}kg • {tFoot(lang, y.foot)} • <Text style={{ color: ARCHETYPE_TONE_COLOR[arch.tone] }}>{arch.label}</Text>
                           </Text>
-                          <Text style={{ color: C.dim, fontSize: 13 }}>
+                          <Text style={s.dim}>
                             OVR {y.rating} • {trText(lang, 'acadDevLabel')} %{Math.round(y.devProgress ?? 0)} • <Text style={{ color: C.good, fontWeight: '700' }}>{trText(lang, 'acadPotLabel')} {y.pot}</Text>
                           </Text>
-                          <Text style={{ fontSize: 11, marginTop: 2, color: C.dim }}>
+                          <Text style={[s.dim, { fontSize: 11, marginTop: 2 }]}>
                             {trText(lang, 'acadValueWage', { val: fmt(y.val), wage: fmtWage(y.wage, lang), wk: wkU })}
                           </Text>
                         </View>
                         <Pressable onPress={() => releaseYouth(y)} style={{ padding: 4 }}>
-                          <Text style={{ color: C.warn, fontSize: 13 }}>{trText(lang, 'acadReleaseBtn')}</Text>
+                          <Text style={[s.dim, { color: C.warn }]}>{trText(lang, 'acadReleaseBtn')}</Text>
                         </Pressable>
                       </View>
                       <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
-                        <Pressable onPress={() => trainYouth(y)} style={[s.miniGhost, { backgroundColor: C.card, borderColor: C.line, flex: 1, alignItems: 'center', paddingVertical: 8 }, trained && { opacity: 0.4 }]}>
-                          <Text style={{ color: C.text, fontSize: 15 }}>{trained ? trText(lang, 'acadTrainedDone') : trText(lang, 'acadTrainBtn')}</Text>
+                        <Pressable onPress={() => trainYouth(y)} style={[s.miniGhost, { flex: 1, alignItems: 'center', paddingVertical: 8 }, trained && { opacity: 0.4 }]}>
+                          <Text style={s.text}>{trained ? trText(lang, 'acadTrainedDone') : trText(lang, 'acadTrainBtn')}</Text>
                         </Pressable>
                         <Pressable onPress={() => promoteYouth(y)} style={[s.mini, { flex: 1, alignItems: 'center', paddingVertical: 8, backgroundColor: C.good }]}>
-                          <Text style={[s.miniText, { color: '#0B1120' }]}>{trText(lang, 'acadPromoteBtn')}</Text>
+                          <Text style={s.miniText}>{trText(lang, 'acadPromoteBtn')}</Text>
                         </Pressable>
                       </View>
                     </View>
@@ -9232,23 +15992,15 @@ function advanceWorldLeaguesWeek(
             {/* 9. TRANSFER MERKEZİ */}
             {tab === 'transfer' && (
               <>
-                <View style={[s.card, { backgroundColor: C.card, marginHorizontal: 0, marginBottom: 10, borderColor: tw.open ? C.good : C.warn }]}>
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <Text style={{ fontWeight: '800', color: tw.open ? C.good : C.warn, fontSize: 15 }}>{tw.label}</Text>
-                    <Text style={{ color: C.accent, fontWeight: '800', fontSize: 13 }}>{fmt(me.budget)}</Text>
-                  </View>
-                  <Text style={{ marginTop: 3, color: C.dim, fontSize: 13 }}>{tw.detail}</Text>
-                  {g.futureTransfers.length > 0 && (
-                    <Text style={{ marginTop: 4, color: C.sec, fontWeight: '700', fontSize: 11 }}>
-                      {g.futureTransfers.map((ft) => `${ft.player.name} (${fmt(ft.fee)} • S${ft.agreedSeason})`).join(' • ')}
-                    </Text>
-                  )}
+                <View style={[s.card, { marginHorizontal: 0, marginBottom: 10, borderColor: tw.open ? C.good : C.warn }]}>
+                  <Text style={[s.text, { fontWeight: '800', color: tw.open ? C.good : C.warn }]}>{tw.label}</Text>
+                  <Text style={[s.dim, { marginTop: 3 }]}>{tw.detail}</Text>
                 </View>
-                {!!msg && <Text style={{ color: C.accent, marginBottom: 10, fontSize: 13 }}>{msg}</Text>}
+                {!!msg && <Text style={[s.dim, { color: C.accent, marginBottom: 10 }]}>{msg}</Text>}
 
-                <View ref={searchBoxRef} style={[s.card, { backgroundColor: C.card, borderColor: C.line, marginHorizontal: 0, marginBottom: 12 }]}>
-                  <View style={[s.searchBox, { backgroundColor: C.bg, borderColor: C.line }]}>
-                    <TextInput value={searchQuery} onChangeText={(txt) => { setSearchQuery(txt); setAllVisibleLimit(120); }} onFocus={focusSearchInput} placeholder="..." placeholderTextColor={C.dim} style={[s.searchInput, { color: C.text }]} autoCapitalize="none" autoCorrect={false} />
+                <View ref={searchBoxRef} style={[s.card, { marginHorizontal: 0, marginBottom: 12 }]}>
+                  <View style={s.searchBox}>
+                    <TextInput value={searchQuery} onChangeText={(txt) => { setSearchQuery(txt); setAllVisibleLimit(120); }} onFocus={focusSearchInput} placeholder="..." placeholderTextColor={C.dim} style={s.searchInput} autoCapitalize="none" autoCorrect={false} />
                     {hasActiveScoutFilter && <Pressable onPress={resetScoutFilters}><Text style={{ color: C.warn, fontWeight: '700' }}>X</Text></Pressable>}
                   </View>
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }}>
@@ -9258,50 +16010,61 @@ function advanceWorldLeaguesWeek(
                       ))}
                     </View>
                   </ScrollView>
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }}>
-                    <View style={s.chipWrap}>
-                      {(['ALL', 'U21', 'PRIME', 'VET'] as AgeFilter[]).map((ag) => (
-                        <Chip key={ag} label={ag === 'ALL' ? 'Age: ALL' : ag} on={ageGroupFilter === ag} onPress={() => setAgeGroupFilter(ag)} />
-                      ))}
-                      {[0, 75, 80, 85].map((mr) => (
-                        <Chip key={`r-${mr}`} label={mr === 0 ? 'OVR: ALL' : `${mr}+`} on={minRatingFilter === mr} onPress={() => setMinRatingFilter(mr)} />
-                      ))}
-                    </View>
-                  </ScrollView>
                   <ScrollView horizontal showsHorizontalScrollIndicator={false}>
                     <View style={s.chipWrap}>
                       {(['ALL', 'Sağ', 'Sol', 'Çift'] as (Foot | 'ALL')[]).map((ft) => (
                         <Chip key={ft} label={ft === 'ALL' ? trText(lang, 'trFootAll') : tFoot(lang, ft)} on={footFilter === ft} onPress={() => setFootFilter(ft)} />
-                      ))}
-                      {(['rating', 'pot', 'age', 'val'] as SortMode[]).map((sm) => (
-                        <Chip
-                          key={sm}
-                          label={sm === 'rating' ? 'OVR ↓' : sm === 'pot' ? `${trText(lang, 'acadPotLabel')} ↓` : sm === 'age' ? 'Age ↑' : 'Val ↑'}
-                          on={sortBy === sm}
-                          onPress={() => setSortBy(sm)}
-                        />
                       ))}
                     </View>
                   </ScrollView>
                 </View>
 
                 {globalTeams.map((tm) => (
-                  <Pressable key={tm.id} onPress={() => setInspectTeamId(tm.id)} style={[s.card, { backgroundColor: C.card, borderColor: C.line, marginHorizontal: 0, marginBottom: 8, flexDirection: 'row', alignItems: 'center', gap: 10 }]}>
-                    <TeamShield teamName={tm.name} size={36} />
-                    <Text style={[s.title, { flex: 1, color: C.text }]} numberOfLines={1}>{tm.name}</Text>
-                    <StarBoxRating stars={ratingToStars(tm.rating)} size={11} color={C.accent} />
+                  <Pressable key={tm.id} onPress={() => setInspectTeamId(tm.id)} style={[s.card, { marginHorizontal: 0, marginBottom: 8, flexDirection: 'row', alignItems: 'center', gap: 10 }]}>
+                    <TeamShield teamName={tm.name} size={46} />
+                    <Text style={[s.title, { flex: 1 }]} numberOfLines={1}>{tm.name}</Text>
+                    <Text style={{ color: C.accent, fontWeight: '700' }}>OVR {teamPower(tm).toFixed(0)}</Text>
                   </Pressable>
                 ))}
 
+                {activeOffers.length > 0 ? (
+                  <Text style={[s.title, { marginBottom: 6, color: C.accent }]}>📩 Gelen Teklifler ({activeOffers.length})</Text>
+                ) : null}
                 {activeOffers.map((o) => {
                   const p = me.players.find((x) => x.id === o.playerId)!;
+                  const isLoan = o.intent === 'loan';
+                  const diffPct = p.val > 0 ? Math.round((o.amount / p.val - 1) * 100) : 0;
+                  const weeksLeft = Math.max(0, o.expiresWeek - g.week);
                   return (
-                    <View key={o.id} style={[s.card, { backgroundColor: C.card, marginHorizontal: 0, marginBottom: 10, borderColor: C.accent }]}>
-                      <Text style={[s.title, { color: C.text }]}>{o.club} → {p.name} ({fmt(o.amount)} • {o.intent === 'loan' ? trText(lang, 'trLoan') : trText(lang, 'trSale')})</Text>
+                    <View key={o.id} style={[s.card, { marginHorizontal: 0, marginBottom: 10, borderColor: o.finalWarning ? C.warn : C.accent }]}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                        <TeamShield teamName={o.club} size={52} />
+                        <View style={{ flex: 1 }}>
+                          <Text style={s.title} numberOfLines={1}>{o.club}</Text>
+                          <Text style={[s.dim, { fontSize: 12 }]}>{isLoan ? '🔁 Kiralık teklifi' : '💰 Satın alma teklifi'} • {weeksLeft} hafta geçerli</Text>
+                        </View>
+                        <View style={{ alignItems: 'flex-end' }}>
+                          <Text style={{ color: C.good, fontWeight: '800', fontSize: 16 }}>{fmt(o.amount)}</Text>
+                          {!isLoan ? <Text style={{ color: diffPct >= 0 ? C.good : C.warn, fontSize: 11, fontWeight: '700' }}>{diffPct >= 0 ? '+' : ''}{diffPct}% değere göre</Text> : null}
+                        </View>
+                      </View>
+                      <View style={{ height: 1, backgroundColor: C.line, marginVertical: 8 }} />
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                        <View style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, backgroundColor: C.bg }}>
+                          <Text style={{ color: C.accent, fontWeight: '800' }}>{p.rating}</Text>
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <Text style={s.text} numberOfLines={1}>{p.name}</Text>
+                          <Text style={[s.dim, { fontSize: 11 }]}>{p.pos} • {p.age} yaş • Değer {fmt(p.val)} • Maaş {fmt(p.wage)} • Sözleşme {p.contract} yıl</Text>
+                        </View>
+                      </View>
+                      <Text style={[s.dim, { fontSize: 11, marginTop: 6 }]}>
+                        {isLoan && o.buyOptionFee ? `Satın alma opsiyonu: ${fmt(o.buyOptionFee)} • ` : ''}Pazarlık turu: {o.round}/2{o.finalWarning ? ' • ⚠️ Son teklif' : ''} • Maç: {p.apps} • Gol: {p.goals} • Asist: {p.assists}
+                      </Text>
                       <View style={{ flexDirection: 'row', gap: 6, marginTop: 8 }}>
-                        <Pressable onPress={() => acceptOffer(o)} style={[s.mini, { flex: 1, alignItems: 'center', backgroundColor: C.good }]}><Text style={[s.miniText, { color: '#0B1120' }]}>✓</Text></Pressable>
-                        <Pressable onPress={() => negotiateOffer(o)} style={[s.mini, { backgroundColor: C.accent, flex: 1, alignItems: 'center' }]}><Text style={[s.miniText, { color: '#0B1120' }]}>+15%</Text></Pressable>
-                        <Pressable onPress={() => rejectOffer(o)} style={[s.miniGhost, { backgroundColor: C.card, flex: 1, alignItems: 'center', borderColor: C.warn }]}><Text style={{ color: C.warn, fontWeight: '700' }}>X</Text></Pressable>
+                        <Pressable onPress={() => acceptOffer(o)} style={[s.mini, { flex: 1, alignItems: 'center', backgroundColor: C.good }]}><Text style={s.miniText}>✓ Kabul</Text></Pressable>
+                        <Pressable onPress={() => negotiateOffer(o)} style={[s.mini, { flex: 1, alignItems: 'center' }]}><Text style={s.miniText}>+15%</Text></Pressable>
+                        <Pressable onPress={() => rejectOffer(o)} style={[s.miniGhost, { flex: 1, alignItems: 'center', borderColor: C.warn }]}><Text style={{ color: C.warn }}>✕ Reddet</Text></Pressable>
                       </View>
                     </View>
                   );
@@ -9320,64 +16083,48 @@ function advanceWorldLeaguesWeek(
                 {marketMode === 'all' && filteredAllPlayers.slice(0, hasActiveScoutFilter ? filteredAllPlayers.length : allVisibleLimit).map((entry) => {
                   const { player: p, teamName, isMine, isFreeAgent } = entry;
                   const sourceTeam = entry.teamId ? allWorldTeamsForSearch.find((t) => t.id === entry.teamId) : undefined;
-                  const pNat = resolvePlayerNation(p, league.country);
                   return (
-                    <Pressable key={`${entry.teamId || 'fa'}-${p.id}`} onPress={() => { if (isMine) setDetailId(p.id); else if (sourceTeam) openFutureOfferModal(sourceTeam, p, 'buy'); }} style={[s.prow, { borderBottomColor: C.line }]}>
+                    <Pressable key={`${entry.teamId || 'fa'}-${p.id}`} onPress={() => { if (isMine) setDetailId(p.id); else if (sourceTeam) openFutureOfferModal(sourceTeam, p); }} style={s.prow}>
                       <View style={{ flex: 1 }}>
-                        <Text style={{ color: C.text, fontSize: 15 }}>
-                          <Text style={{ color: C.accent, fontWeight: '700' }}>{tPos(lang, p.pos)}{p.pos2 ? `/${tPos(lang, p.pos2)}` : ''}</Text> {p.name}{' '}
-                          <Text style={{ fontWeight: '800' }}>({p.rating})</Text>
-                          {p.pot ? <Text style={{ color: C.good }}> • {trText(lang, 'acadPotLabel')} {p.pot}</Text> : null}
-                        </Text>
-                        <Text style={{ color: C.dim, fontSize: 13 }}>
-                          {teamName} • {p.age}y • {pNat.flag} {tFoot(lang, p.foot)} • {fmt(p.val)} • {fmtWage(p.wage || wageOf(p.rating), lang)}/{wkU}
-                        </Text>
+                        <Text style={s.text}><Text style={{ color: C.accent, fontWeight: '700' }}>{tPos(lang, p.pos)}</Text> {p.name} ({p.rating})</Text>
+                        <Text style={s.dim}>{teamName} • {p.age}y • {tFoot(lang, p.foot)} • {fmt(p.val)}</Text>
                       </View>
-                      {isFreeAgent && <Pressable onPress={() => signFreeAgent(p)} style={[s.mini, { backgroundColor: C.good }]}><Text style={[s.miniText, { color: '#0B1120' }]}>+</Text></Pressable>}
+                      {isFreeAgent && <Pressable onPress={() => signFreeAgent(p)} style={[s.mini, { backgroundColor: C.good }]}><Text style={s.miniText}>+</Text></Pressable>}
                     </Pressable>
                   );
                 })}
 
                 {marketMode === 'sale' && filteredSaleList.map((item) => (
-                  <View key={item.player.id} style={[s.prow, { borderBottomColor: C.line }]}>
+                  <View key={item.player.id} style={s.prow}>
                     <View style={{ flex: 1 }}>
-                      <Text style={{ color: C.text, fontSize: 15 }}>
-                        <Text style={{ color: C.accent, fontWeight: '700' }}>{tPos(lang, item.player.pos)}</Text> {item.player.name} ({item.player.rating})
-                        {item.player.pot ? <Text style={{ color: C.good }}> • {trText(lang, 'acadPotLabel')} {item.player.pot}</Text> : null}
-                      </Text>
-                      <Text style={{ color: C.dim, fontSize: 13 }}>{item.clubName} • {item.player.age}y • {tFoot(lang, item.player.foot)} • {fmtWage(item.player.wage || wageOf(item.player.rating), lang)}/{wkU}</Text>
+                      <Text style={s.text}><Text style={{ color: C.accent, fontWeight: '700' }}>{tPos(lang, item.player.pos)}</Text> {item.player.name} ({item.player.rating})</Text>
+                      <Text style={s.dim}>{item.clubName} • {item.player.age}y • {tFoot(lang, item.player.foot)}</Text>
                     </View>
-                    <Pressable onPress={() => buyListedPlayer(item)} style={[s.mini, { backgroundColor: C.accent }, (!tw.open || me.budget < item.fee) && { opacity: 0.35 }]}>
-                      <Text style={[s.miniText, { color: '#0B1120' }]}>{item.fee.toFixed(1)}</Text>
+                    <Pressable onPress={() => buyListedPlayer(item)} style={[s.mini, (!tw.open || me.budget < item.fee) && { opacity: 0.35 }]}>
+                      <Text style={s.miniText}>{item.fee.toFixed(1)}</Text>
                     </Pressable>
                   </View>
                 ))}
 
                 {marketMode === 'loan' && filteredLoanList.map((item) => (
-                  <View key={item.player.id} style={[s.prow, { borderBottomColor: C.line }]}>
+                  <View key={item.player.id} style={s.prow}>
                     <View style={{ flex: 1 }}>
-                      <Text style={{ color: C.text, fontSize: 15 }}>
-                        <Text style={{ color: C.accent, fontWeight: '700' }}>{tPos(lang, item.player.pos)}</Text> {item.player.name} ({item.player.rating})
-                        {item.buyOptionFee ? <Text style={{ color: C.good }}> • {trText(lang, 'sqBuyOption')} {fmt(item.buyOptionFee)}</Text> : null}
-                      </Text>
-                      <Text style={{ color: C.dim, fontSize: 13 }}>{item.clubName} • {item.loanWeeks ?? 16}{wkU} • {fmtWage(item.player.wage || wageOf(item.player.rating), lang)}/{wkU}</Text>
+                      <Text style={s.text}><Text style={{ color: C.accent, fontWeight: '700' }}>{tPos(lang, item.player.pos)}</Text> {item.player.name} ({item.player.rating})</Text>
+                      <Text style={s.dim}>{item.clubName} • {item.loanWeeks ?? 16}{wkU}</Text>
                     </View>
                     <Pressable onPress={() => loanListedPlayer(item)} style={[s.mini, { backgroundColor: C.sec }, (!tw.open || me.budget < item.fee) && { opacity: 0.35 }]}>
-                      <Text style={[s.miniText, { color: '#0B1120' }]}>{item.fee.toFixed(1)}</Text>
+                      <Text style={s.miniText}>{item.fee.toFixed(1)}</Text>
                     </Pressable>
                   </View>
                 ))}
 
                 {marketMode === 'free' && filteredFreeAgents.map((p) => (
-                  <View key={p.id} style={[s.prow, { borderBottomColor: C.line }]}>
+                  <View key={p.id} style={s.prow}>
                     <View style={{ flex: 1 }}>
-                      <Text style={{ color: C.text, fontSize: 15 }}>
-                        <Text style={{ color: C.accent, fontWeight: '700' }}>{tPos(lang, p.pos)}</Text> {p.name} ({p.rating})
-                        {p.pot ? <Text style={{ color: C.good }}> • {trText(lang, 'acadPotLabel')} {p.pot}</Text> : null}
-                      </Text>
-                      <Text style={{ color: C.dim, fontSize: 13 }}>{p.age}y • {tFoot(lang, p.foot)} • {fmt(p.val)} • {fmtWage(p.wage, lang)}/{wkU}</Text>
+                      <Text style={s.text}><Text style={{ color: C.accent, fontWeight: '700' }}>{tPos(lang, p.pos)}</Text> {p.name} ({p.rating})</Text>
+                      <Text style={s.dim}>{p.age}y • {tFoot(lang, p.foot)} • {fmtWage(p.wage, lang)}/{wkU}</Text>
                     </View>
-                    <Pressable onPress={() => signFreeAgent(p)} style={[s.mini, { backgroundColor: C.good }]}><Text style={[s.miniText, { color: '#0B1120' }]}>+</Text></Pressable>
+                    <Pressable onPress={() => signFreeAgent(p)} style={[s.mini, { backgroundColor: C.good }]}><Text style={s.miniText}>+</Text></Pressable>
                   </View>
                 ))}
               </>
@@ -9409,8 +16156,6 @@ function advanceWorldLeaguesWeek(
                   style={[
                     s.card,
                     {
-                      backgroundColor: C.card,
-                      borderColor: C.line,
                       marginHorizontal: 0,
                       marginBottom: 8,
                       paddingVertical: 10,
@@ -9418,45 +16163,48 @@ function advanceWorldLeaguesWeek(
                       borderLeftWidth: 4,
                       borderLeftColor: item.compColor,
                     },
-                    isCurrent && { borderColor: C.good, backgroundColor: C.highlightRow },
+                    isCurrent && { borderColor: C.good, backgroundColor: C.currentBg },
                   ]}
                 >
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                     <Text style={{ color: item.compColor, fontSize: 11, fontWeight: '800' }} numberOfLines={1}>
                       {item.compLabel}
                     </Text>
-                    <Text style={{ fontSize: 11, fontWeight: '700', color: C.dim }}>
+                    <Text style={[s.dim, { fontSize: 11, fontWeight: '700' }]}>
                       {trText(lang, 'fixWeekShort')}{m.week + 1} • {isHome ? trText(lang, 'fixHome') : trText(lang, 'fixAway')}
                     </Text>
                   </View>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                     <Pressable onPress={() => setInspectTeamId(m.home)} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <TeamShield teamName={homeName} size={26} leagueId={league.id} />
+                      <TeamShield teamName={homeName} size={38} leagueId={league.id} />
                       <Text
-                        style={{ flex: 1, fontSize: 13, fontWeight: isHome ? '800' : '500', color: C.text }}
+                        style={[s.text, { flex: 1, fontSize: 13, fontWeight: isHome ? '800' : '500' }]}
                         numberOfLines={1}
                       >
                         {homeName}
                       </Text>
                     </Pressable>
                     <Pressable
-                      onPress={() => setInspectedFixtureMatch({ compLabel: item.compLabel, compColor: item.compColor, week: item.week, match: m })}
-                      style={{ minWidth: 52, alignItems: 'center', paddingHorizontal: 6, paddingVertical: 3, borderRadius: 6, backgroundColor: C.bg, borderWidth: 1, borderColor: C.line }}
+                      disabled={!played}
+                      onPress={() => { const k = `${m.week}-${m.home}-${m.away}-${item.compLabel}`; setOpenFixKeys(o => ({ ...o, [k]: !o[k] })); }}
+                      style={{ minWidth: 52, alignItems: 'center', paddingHorizontal: 6, paddingVertical: 3, borderRadius: 6, backgroundColor: C.bg, borderWidth: played ? 1 : 0, borderColor: C.line }}
                     >
                       <Text style={{ color: scoreColor, fontWeight: '800', fontSize: 13 }}>
                         {played ? `${m.hg}-${m.ag}${pen}` : 'vs'}
                       </Text>
+                      {played ? <Text style={{ color: C.dim, fontSize: 8 }}>{openFixKeys[`${m.week}-${m.home}-${m.away}-${item.compLabel}`] ? '▲' : '▼'}</Text> : null}
                     </Pressable>
                     <Pressable onPress={() => setInspectTeamId(m.away)} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 6 }}>
                       <Text
-                        style={{ flex: 1, fontSize: 13, textAlign: 'right', fontWeight: !isHome ? '800' : '500', color: C.text }}
+                        style={[s.text, { flex: 1, fontSize: 13, textAlign: 'right', fontWeight: !isHome ? '800' : '500' }]}
                         numberOfLines={1}
                       >
                         {awayName}
                       </Text>
-                      <TeamShield teamName={awayName} size={26} leagueId={league.id} />
+                      <TeamShield teamName={awayName} size={38} leagueId={league.id} />
                     </Pressable>
                   </View>
+                  {played && openFixKeys[`${m.week}-${m.home}-${m.away}-${item.compLabel}`] ? <FixtureEvents events={m.events} /> : null}
                 </View>
               );
             })}
@@ -9476,68 +16224,65 @@ function advanceWorldLeaguesWeek(
             {/* 12. KARİYER */}
             {tab === 'kariyer' && (
               <>
-                <View style={[s.card, { backgroundColor: C.card, borderColor: C.line, marginHorizontal: 0, marginBottom: 14 }]}>
-                  <Text style={{ color: C.accent, fontWeight: '800', fontSize: 12 }}>
+                <View style={[s.card, { marginHorizontal: 0, marginBottom: 14 }]}>
+                  <Text style={[s.dim, { color: C.accent, fontWeight: '800' }]}>
                     {tManagerTitle(lang, g.profile.rep).toUpperCase()}
                   </Text>
                   {(careerIdentity.firstName || careerIdentity.lastName) ? (
-                    <Text style={[s.title, { fontSize: 16, marginTop: 4, color: C.text }]}>
+                    <Text style={[s.title, { fontSize: 16, marginTop: 4 }]}>
                       {COUNTRY_FLAGS[careerIdentity.nationality] || '🏳️'} {careerIdentity.firstName} {careerIdentity.lastName} • {careerIdentity.age} • {tCountryName(lang, careerIdentity.nationality)}
                     </Text>
                   ) : null}
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 }}>
-                    <Text style={{ color: C.dim, fontSize: 13, fontWeight: '700' }}>{trText(lang, 'careerStarLevel')}:</Text>
-                    <StarBoxRating stars={mgrStars} size={14} color="#FACC15" />
-                  </View>
-                  <Text style={{ marginTop: 6, color: C.dim, fontSize: 13 }}>
-                    {Math.round(g.profile.rep)}/100 • %{winRate} • {g.profile.gf}:{g.profile.ga}{g.profile.lastSeasonGrade ? ` • ${g.profile.lastSeasonGrade}` : ''}
+                  <Text style={{ color: '#FACC15', fontSize: 16, fontWeight: '800', marginTop: 4 }}>
+                    {trText(lang, 'careerStarLevel')}: {starStr(mgrStars)} ({mgrStars.toFixed(1)}/5.0)
+                  </Text>
+                  <Text style={[s.dim, { marginTop: 4 }]}>
+                    {Math.round(g.profile.rep)}/100 • %{winRate} • {g.profile.gf}:{g.profile.ga}
                   </Text>
                   <View style={s.statGrid}>
-                    <View style={[s.statBox, { backgroundColor: C.bg, borderColor: C.line }]}><Text style={[s.statVal, { color: C.text }]}>{g.profile.played}</Text><Text style={{ color: C.dim, fontSize: 13 }}>{trText(lang, 'statApps')}</Text></View>
-                    <View style={[s.statBox, { backgroundColor: C.bg, borderColor: C.line }]}><Text style={[s.statVal, { color: C.good }]}>{g.profile.w}</Text><Text style={{ color: C.dim, fontSize: 13 }}>W</Text></View>
-                    <View style={[s.statBox, { backgroundColor: C.bg, borderColor: C.line }]}><Text style={[s.statVal, { color: C.accent }]}>{g.profile.d}</Text><Text style={{ color: C.dim, fontSize: 13 }}>D</Text></View>
-                    <View style={[s.statBox, { backgroundColor: C.bg, borderColor: C.line }]}><Text style={[s.statVal, { color: C.warn }]}>{g.profile.l}</Text><Text style={{ color: C.dim, fontSize: 13 }}>L</Text></View>
+                    <View style={s.statBox}><Text style={s.statVal}>{g.profile.played}</Text><Text style={s.dim}>{trText(lang, 'statApps')}</Text></View>
+                    <View style={s.statBox}><Text style={[s.statVal, { color: C.good }]}>{g.profile.w}</Text><Text style={s.dim}>W</Text></View>
+                    <View style={s.statBox}><Text style={[s.statVal, { color: C.accent }]}>{g.profile.d}</Text><Text style={s.dim}>D</Text></View>
+                    <View style={s.statBox}><Text style={[s.statVal, { color: C.warn }]}>{g.profile.l}</Text><Text style={s.dim}>L</Text></View>
                   </View>
                 </View>
 
-                <Text style={[s.title, { fontSize: 16, marginBottom: 8, color: C.text }]}>
+                <Text style={[s.title, { fontSize: 16, marginBottom: 8 }]}>
                   🏆 {trText(lang, 'careerMuseum')} ({g.profile.trophies.length})
                 </Text>
                 {g.profile.trophies.length === 0 ? (
-                  <View style={[s.card, { backgroundColor: C.card, borderColor: C.line, marginHorizontal: 0, marginBottom: 14 }]}>
-                    <Text style={{ color: C.dim, fontSize: 13 }}>{trText(lang, 'careerMuseumEmpty')}</Text>
+                  <View style={[s.card, { marginHorizontal: 0, marginBottom: 14 }]}>
+                    <Text style={s.dim}>{trText(lang, 'careerMuseumEmpty')}</Text>
                   </View>
                 ) : (
                   g.profile.trophies.map((tr, i) => (
-                    <View key={i} style={[s.card, { backgroundColor: C.card, borderColor: C.line, marginHorizontal: 0, marginBottom: 8, borderLeftWidth: 4, borderLeftColor: trophyColor(tr.kind) }]}>
-                      <Text style={{ fontWeight: '800', color: trophyColor(tr.kind), fontSize: 15 }}>🏆 {tr.title}</Text>
-                      <Text style={{ color: C.dim, fontSize: 13 }}>S{tr.season} • {tr.club}</Text>
+                    <View key={i} style={[s.card, { marginHorizontal: 0, marginBottom: 8, borderLeftWidth: 4, borderLeftColor: trophyColor(tr.kind) }]}>
+                      <Text style={[s.text, { fontWeight: '800', color: trophyColor(tr.kind) }]}>🏆 {tr.title}</Text>
+                      <Text style={s.dim}>S{tr.season} • {tr.club}</Text>
                     </View>
                   ))
                 )}
 
-                <Text style={[s.title, { fontSize: 16, marginTop: 6, marginBottom: 8, color: C.text }]}>
+                <Text style={[s.title, { fontSize: 16, marginTop: 6, marginBottom: 8 }]}>
                   💼 {trText(lang, 'careerOffers')} ({g.jobOffers.length})
                 </Text>
                 {g.jobOffers.length === 0 ? (
-                  <View style={[s.card, { backgroundColor: C.card, borderColor: C.line, marginHorizontal: 0, marginBottom: 12 }]}>
-                    <Text style={{ color: C.dim, fontSize: 13 }}>{trText(lang, 'careerOffersEmpty')}</Text>
+                  <View style={[s.card, { marginHorizontal: 0, marginBottom: 12 }]}>
+                    <Text style={s.dim}>{trText(lang, 'careerOffersEmpty')}</Text>
                   </View>
                 ) : (
                   g.jobOffers.map((job) => (
-                    <View key={job.id} style={[s.card, { backgroundColor: C.card, marginHorizontal: 0, marginBottom: 10, borderColor: C.good }]}>
+                    <View key={job.id} style={[s.card, { marginHorizontal: 0, marginBottom: 10, borderColor: C.good }]}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                         <TeamShield teamName={job.teamName} size={40} leagueId={job.leagueId} />
-                        <View style={{ flex: 1, gap: 3 }}>
-                          <Text style={{ color: C.good, fontWeight: '700', fontSize: 13 }}>{job.leagueName} • {job.country}</Text>
-                          <Text style={[s.title, { color: C.text }]}>{job.teamName}</Text>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-                            <StarBoxRating stars={ratingToStars(job.rating)} size={11} color={C.accent} />
-                            <Text style={{ color: C.dim, fontSize: 13 }}>• {fmt(job.budget)} •</Text>
-                            <StarBoxRating stars={job.minStars} size={11} color="#FACC15" showValue={false} />
-                          </View>
-                          <Text style={{ color: C.dim, fontSize: 13 }}>{job.cupNote}</Text>
-                          {!!job.reasonTag && <Text style={{ color: C.accent, fontSize: 11, marginTop: 2 }}>{job.reasonTag}</Text>}
+                        <View style={{ flex: 1 }}>
+                          <Text style={[s.dim, { color: C.good, fontWeight: '700' }]}>{job.leagueName} • {job.country}</Text>
+                          <Text style={s.title}>{job.teamName}</Text>
+                          <Text style={s.dim}>
+                            {fmt(job.budget)} • {job.cupNote}
+                          </Text>
+                          <StarRating value={teamStarRating(job.rating)} size={12} />
+                          {!!job.reasonTag && <Text style={[s.dim, { color: C.accent, fontSize: 11, marginTop: 2 }]}>{job.reasonTag}</Text>}
                         </View>
                       </View>
                       <Btn label={`${trText(lang, 'careerAcceptJob')} • ${job.teamName}`} color={C.good} onPress={() => acceptJobOffer(job)} />
@@ -9550,8 +16295,8 @@ function advanceWorldLeaguesWeek(
             {/* 13. HABER */}
             {tab === 'haber' && (
               <>
-                {g.history.map((h, i) => <Text key={`h-${i}`} style={{ marginBottom: 4, color: C.text, fontSize: 15 }}>{h}</Text>)}
-                {g.news.map((n, i) => <Text key={`n-${i}`} style={{ marginBottom: 6, color: C.dim, fontSize: 13 }}>{n}</Text>)}
+                {g.history.map((h, i) => <Text key={`h-${i}`} style={[s.text, { marginBottom: 4 }]}>{h}</Text>)}
+                {g.news.map((n, i) => <Text key={`n-${i}`} style={[s.dim, { marginBottom: 6 }]}>{n}</Text>)}
               </>
             )}
           </View>
@@ -9564,57 +16309,120 @@ function advanceWorldLeaguesWeek(
 export default function App() {
   return (
     <SafeAreaProvider>
-      <StatusBar barStyle={C.statusBarStyle} />
+      <StatusBar barStyle={CURRENT_THEME === 'light' ? 'dark-content' : 'light-content'} />
       <Home />
     </SafeAreaProvider>
   );
 }
 
-const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: DARK_PALETTE.bg },
-  h1: { color: DARK_PALETTE.text, fontSize: 22, fontWeight: '700', padding: 16 },
-  hero: { backgroundColor: DARK_PALETTE.card, borderRadius: 16, padding: 18, marginHorizontal: 16, marginTop: 16, borderWidth: 1, borderColor: DARK_PALETTE.line },
-  heroTitle: { color: DARK_PALETTE.text, fontSize: 22, fontWeight: '800', marginBottom: 6 },
-  slotPill: { backgroundColor: DARK_PALETTE.line, color: DARK_PALETTE.accent, fontSize: 11, fontWeight: '800', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, overflow: 'hidden' },
+const makeStyles = () => StyleSheet.create({
+  root: { flex: 1, backgroundColor: C.bg },
+  h1: { color: C.text, fontSize: 22, fontWeight: '700', padding: 16 },
+  hero: { backgroundColor: C.card, borderRadius: 16, padding: 18, marginHorizontal: 16, marginTop: 16, borderWidth: 1, borderColor: C.line },
+  heroTitle: { color: C.text, fontSize: 22, fontWeight: '800', marginBottom: 6 },
+  slotPill: { backgroundColor: C.line, color: C.accent, fontSize: 11, fontWeight: '800', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, overflow: 'hidden' },
   header: { flexDirection: 'row', alignItems: 'flex-start', padding: 16, gap: 12 },
-  card: { backgroundColor: DARK_PALETTE.card, borderRadius: 12, padding: 14, marginHorizontal: 16, borderWidth: 1, borderColor: DARK_PALETTE.line },
-  title: { color: DARK_PALETTE.text, fontSize: 18, fontWeight: '700' },
-  text: { color: DARK_PALETTE.text, fontSize: 15 },
-  dim: { color: DARK_PALETTE.dim, fontSize: 13 },
-  btn: { backgroundColor: DARK_PALETTE.accent, borderRadius: 10, paddingVertical: 12, alignItems: 'center', marginTop: 10 },
-  btnGhost: { backgroundColor: 'transparent', borderWidth: 1, borderColor: DARK_PALETTE.line },
+  card: { backgroundColor: C.card, borderRadius: 12, padding: 14, marginHorizontal: 16, borderWidth: 1, borderColor: C.line },
+  title: { color: C.text, fontSize: 18, fontWeight: '700' },
+  text: { color: C.text, fontSize: 15 },
+  dim: { color: C.dim, fontSize: 13 },
+  btn: { backgroundColor: C.accent, borderRadius: 10, paddingVertical: 12, alignItems: 'center', marginTop: 10 },
+  btnGhost: { backgroundColor: 'transparent', borderWidth: 1, borderColor: C.line },
   btnText: { color: '#0B1120', fontWeight: '700', fontSize: 15 },
-  bar: { height: 6, backgroundColor: DARK_PALETTE.line, borderRadius: 3, marginTop: 8, overflow: 'hidden' },
+  bar: { height: 6, backgroundColor: C.line, borderRadius: 3, marginTop: 8, overflow: 'hidden' },
   barFill: { height: 6, borderRadius: 3 },
   statGrid: { flexDirection: 'row', justifyContent: 'space-between', gap: 8, marginTop: 6 },
-  statBox: { flex: 1, backgroundColor: DARK_PALETTE.bg, borderRadius: 10, paddingVertical: 10, alignItems: 'center', borderWidth: 1, borderColor: DARK_PALETTE.line },
-  statVal: { color: DARK_PALETTE.text, fontSize: 18, fontWeight: '800' },
-  ratingBadge: { backgroundColor: DARK_PALETTE.bg, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, alignItems: 'center', borderWidth: 1, borderColor: DARK_PALETTE.accent },
-  ratingBadgeVal: { color: DARK_PALETTE.accent, fontSize: 22, fontWeight: '800' },
-  ratingBadgeLbl: { color: DARK_PALETTE.dim, fontSize: 10, fontWeight: '700', marginTop: 1 },
-  tabWrap: { paddingHorizontal: 16, gap: 8, paddingBottom: 12 },
+  statBox: { flex: 1, backgroundColor: C.bg, borderRadius: 10, paddingVertical: 10, alignItems: 'center', borderWidth: 1, borderColor: C.line },
+  statVal: { color: C.text, fontSize: 18, fontWeight: '800' },
+  tabWrap: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, marginTop: 16, marginBottom: 12 },
   chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, backgroundColor: DARK_PALETTE.card, borderWidth: 1, borderColor: DARK_PALETTE.line },
-  chipOn: { backgroundColor: DARK_PALETTE.accent, borderColor: DARK_PALETTE.accent },
-  chipText: { color: DARK_PALETTE.text, fontSize: 13, fontWeight: '600' },
-  chipTextOn: { color: '#0B1120' },
-  searchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: DARK_PALETTE.bg, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 6, borderWidth: 1, borderColor: DARK_PALETTE.line, marginBottom: 10 },
-  searchInput: { flex: 1, color: DARK_PALETTE.text, fontSize: 14, paddingVertical: 4 },
-  searchInputBox: { backgroundColor: DARK_PALETTE.bg, color: DARK_PALETTE.text, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, borderWidth: 1, borderColor: DARK_PALETTE.line, fontSize: 14 },
-  row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: DARK_PALETTE.line },
-  cellN: { width: 26, fontSize: 13 },
-  cellName: { flex: 1, fontSize: 15, marginRight: 6 },
-  cell: { width: 34, textAlign: 'right', color: DARK_PALETTE.dim, fontSize: 13 },
-  prow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: DARK_PALETTE.line, gap: 8 },
-  mini: { backgroundColor: DARK_PALETTE.accent, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6 },
+  chip: { borderWidth: 1, borderColor: C.line, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 7 },
+  chipOn: { backgroundColor: C.accent, borderColor: C.accent },
+  chipText: { color: C.text, fontSize: 13 },
+  chipTextOn: { color: '#0B1120', fontWeight: '700' },
+  searchBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: C.bg, borderWidth: 1, borderColor: C.line, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 6, marginBottom: 10 },
+  searchInput: { flex: 1, color: C.text, fontSize: 14, paddingVertical: 4 },
+  searchInputBox: { backgroundColor: C.bg, color: C.text, borderWidth: 1, borderColor: C.line, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14 },
+  row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, paddingHorizontal: 6, borderRadius: 8 },
+  prow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, paddingHorizontal: 6, gap: 8, borderBottomWidth: 1, borderBottomColor: C.line },
+  mini: { backgroundColor: C.accent, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6 },
+  miniGhost: { borderWidth: 1, borderColor: C.line, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6 },
   miniText: { color: '#0B1120', fontWeight: '700', fontSize: 13 },
-  miniGhost: { borderWidth: 1, borderColor: DARK_PALETTE.line, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6 },
-  pitch: { backgroundColor: '#14532D', borderRadius: 14, padding: 14, gap: 14, borderWidth: 2, borderColor: '#22C55E', marginBottom: 10 },
-  pitchRow: { flexDirection: 'row', justifyContent: 'space-around' },
-  dot: { alignItems: 'center', width: 64 },
-  dotRating: { fontSize: 10, fontWeight: '800', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 999, marginBottom: 2, overflow: 'hidden' },
-  dotPos: { color: '#BBF7D0', fontSize: 11, fontWeight: '700' },
-  dotName: { color: '#fff', fontSize: 12, fontWeight: '600' },
-  modalBg: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'center', padding: 16 },
-  modalCard: { backgroundColor: DARK_PALETTE.card, borderRadius: 16, padding: 18, borderWidth: 1, borderColor: DARK_PALETTE.line },
+  cellN: { width: 28, fontSize: 14 },
+  cellName: { flex: 1, fontSize: 14 },
+  cell: { width: 36, textAlign: 'right', fontSize: 14 },
+  pitch: { backgroundColor: C.pitch, borderRadius: 12, borderWidth: 1, borderColor: C.line, paddingVertical: 12, paddingHorizontal: 6, gap: 10, marginBottom: 4 },
+  pitchRow: { flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center' },
+  dot: { alignItems: 'center', maxWidth: 66 },
+  dotRating: { backgroundColor: C.accent, color: '#0B1120', fontWeight: '800', fontSize: 12, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 10, overflow: 'hidden' },
+  dotPos: { color: C.dim, fontSize: 9, fontWeight: '700', marginTop: 2 },
+  dotName: { color: C.text, fontSize: 11, fontWeight: '600' },
+  legendWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 10, paddingHorizontal: 4 },
+  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  legendDot: { width: 10, height: 10, borderRadius: 5 },
+  modalBg: { flex: 1, backgroundColor: 'rgba(0,0,0,0.72)', justifyContent: 'center', padding: 18 },
+  modalCard: { backgroundColor: C.card, borderRadius: 16, padding: 18, borderWidth: 1, borderColor: C.line },
+  ratingBadge: { backgroundColor: C.accent, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 6, alignItems: 'center' },
+  ratingBadgeVal: { color: '#0B1120', fontSize: 22, fontWeight: '800' },
+  ratingBadgeLbl: { color: '#0B1120', fontSize: 10, fontWeight: '700' },
 });
+const s = makeStyles();
+
+function FixtureEventIcon({ e }: { e: MatchEvent }) {
+  const card = (bg: string, extra?: object) => (
+    <View style={[{ width: 9, height: 13, borderRadius: 2, backgroundColor: bg }, extra]} />
+  );
+  if (e.kind === 'goal' && e.detail === 'own_goal') {
+    return <View style={{ width: 13, height: 13, borderRadius: 7, backgroundColor: '#DC2626', borderWidth: 1, borderColor: '#FCA5A5' }} />;
+  }
+  if (e.kind === 'goal') {
+    return (
+      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        <Text style={{ fontSize: 12 }}>⚽</Text>
+        {e.detail === 'penalty' ? (
+          <View style={{ marginLeft: 2, paddingHorizontal: 3, borderRadius: 3, backgroundColor: '#FACC15' }}>
+            <Text style={{ fontSize: 8, fontWeight: '900', color: '#111827' }}>P</Text>
+          </View>
+        ) : null}
+      </View>
+    );
+  }
+  if (e.kind === 'yellow') return card('#FACC15');
+  if (e.detail === 'second_yellow') {
+    return (
+      <View style={{ width: 15, height: 13 }}>
+        <View style={{ position: 'absolute', left: 0, top: 0 }}>{card('#FACC15')}</View>
+        <View style={{ position: 'absolute', left: 6, top: 0 }}>{card('#DC2626', { borderWidth: 1, borderColor: '#0000' })}</View>
+      </View>
+    );
+  }
+  return card('#DC2626');
+}
+
+function FixtureEvents({ events }: { events?: MatchEvent[] }) {
+  const list = (events || []).filter((e) => e.kind === 'goal' || e.kind === 'yellow' || e.kind === 'red').sort((a, b) => a.minute - b.minute);
+  if (!list.length) return null;
+  return (
+    <View style={{ marginTop: 8, paddingTop: 6, borderTopWidth: 1, borderTopColor: C.line }}>
+      {list.map((e, i) => {
+        const isOg = e.kind === 'goal' && e.detail === 'own_goal';
+        const label = `${e.player}${isOg ? ' (K.K)' : ''}`;
+        const content = (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flex: 1, justifyContent: e.team === 'home' ? 'flex-end' : 'flex-start' }}>
+            {e.team === 'home' ? <Text style={[s.dim, { fontSize: 11, textAlign: 'right', flexShrink: 1 }]} numberOfLines={1}>{label}</Text> : null}
+            <FixtureEventIcon e={e} />
+            {e.team === 'away' ? <Text style={[s.dim, { fontSize: 11, flexShrink: 1 }]} numberOfLines={1}>{label}</Text> : null}
+          </View>
+        );
+        return (
+          <View key={i} style={{ flexDirection: 'row', alignItems: 'center', marginVertical: 2 }}>
+            {e.team === 'home' ? content : <View style={{ flex: 1 }} />}
+            <Text style={{ width: 34, textAlign: 'center', color: C.accent, fontSize: 10, fontWeight: '800' }}>{e.minute}'</Text>
+            {e.team === 'away' ? content : <View style={{ flex: 1 }} />}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+  
