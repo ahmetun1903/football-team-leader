@@ -425,6 +425,7 @@ type Team = {
   trainingFacilityLevel?: number;
   stadiumLevel?: number;
   defHard?: DefenseHardness;
+  pressLevel?: PressLevel;
 };
 
 type MatchEvent = {
@@ -677,7 +678,8 @@ const QUOTA_TIERS_23: QuotaEntry[] = [
   { ucl: 0, uel: 1, uecl: 2 }, { ucl: 0, uel: 1, uecl: 2 }, { ucl: 1, uel: 1, uecl: 1 },
   { ucl: 0, uel: 2, uecl: 0 }, { ucl: 0, uel: 1, uecl: 1 }, { ucl: 0, uel: 1, uecl: 1 },
   { ucl: 0, uel: 1, uecl: 1 }, { ucl: 0, uel: 0, uecl: 2 },
-];// ---------- 20 DİL DESTEĞİ ----------
+];
+// ---------- 20 DİL DESTEĞİ ----------
 const LANGUAGES: LangMeta[] = [
   { code: 'tr', flag: '🇹🇷', native: 'Türkçe', region: 'Türkiye' },
   { code: 'en', flag: '🇬🇧', native: 'English', region: 'UK • Global' },
@@ -1618,28 +1620,28 @@ function tArchetype(lang: LangCode, key: ArchetypeKey): string {
 
 const STYLE_DESC_BY_LANG: Record<LangCode, Record<Style, string>> = {
   tr: {
-    'Hücum': 'Daha çok gol atarsın, daha çok yersin',
-    'Dengeli': 'Standart oyun',
-    'Savunma': 'Az gol atarsın, az yersin',
-    'Gegenpres': 'Sürekli ön alan baskısı: yüksek gol ve tempo, hızlı yorgunluk',
-    'Tiki Taka': 'Kısa pas ve top kontrolü: rakipte top tutarak savunmayı korur',
-    'Uzun Top': 'Direkt dikey uzun paslar ve hava topları; uzun/fizikli forvetlere uygun',
-    'Kanat Oyunu': 'Kenar bindirmeleri ve ortalar; kanat ve bek oyuncularını öne çıkarır',
-    'Kontra Atak': 'Kompakt savunma ve ani çıkışlar; düşük enerji tüketimi',
-    'Komple Hücum': 'Tüm hatlarla ileri çıkış: çok yüksek gol şansı ama savunma açık verir',
-    'Komple Savunma': 'Derin savunma bloğu: gol yemeyi en aza indirir, gol üretimi düşüktür',
+    'Hücum': 'Önde kalabalık ve cesur bir hücum anlayışı. Oyuncular sık sık ceza sahasına koşu atar, gol üretimi belirgin şekilde artar. Ancak ileri çıkışlar nedeniyle savunma arkası boşluklar oluşabilir ve kondisyon tüketimi standart oyuna göre daha yüksektir.',
+    'Dengeli': 'Hücum ve savunma arasında kontrollü denge kurar. Takım bloklar arası mesafeyi korur, gereksiz risk almaz ve maçın gidişatına göre tempoyu ayarlar. Her kadro yapısına uyum sağlayan güvenli temel sistemdir.',
+    'Savunma': 'Disiplinli ve kompakt savunma düzeni önceliklidir. Rakibe şut ve geçiş alanı bırakılmaz, yenilen gol sayısı ciddi oranda azalır. Hücumda daha sabırlı oynanır ve oyuncular maç boyunca enerjisini korur.',
+    'Gegenpres': 'Top kaybedildiği anda ön alanda boğucu ve agresif baskı uygular. Rakibi hataya zorlayıp tehlikeli bölgelerde top kaparak çok yüksek gol fırsatı üretir. Yüksek tempo nedeniyle oyuncular hızlı yorulur; güçlü kondisyon ve geniş yedek kulübesi gerektirir.',
+    'Tiki Taka': 'Kısa, hızlı yerden paslar ve üçgenlerle topa hükmeder. Topu ayakta tutarak rakibin hücum ritmini kırar ve savunmayı doğal olarak korur. Pas kalitesi yüksek teknik orta saha ve çevik oyuncularla en yüksek verimi verir.',
+    'Uzun Top': 'Orta sahayı hızla geçip savunma arkasına veya kule forvetlere direkt uzun toplar gönderir. Hava topları ve ikinci top kazanımlarında büyük üstünlük sağlar. Uzun boylu, fizikli santrafor ve güçlü orta saha oyuncularıyla çok etkilidir.',
+    'Kanat Oyunu': 'Oyunu sahanın kenarlarına yayarak bek bindirmeleri ve çizgi ortalarıyla pozisyon arar. Kanat forvetlerin bire bir etkinliklerini ve ceza sahasına kesilen ortaları öne çıkarır. Hızlı kanatlar ve hava topuna hakim forvetlerle idealdir.',
+    'Kontra Atak': 'Rakibi kendi yarı sahasında karşılayıp topu kaptığı anda yıldırım hızıyla geçiş hücumuna çıkar. Savunma güvenliği yüksektir ve oyuncuların kondisyon tüketimi düşüktür. Özellikle güçlü rakiplere karşı deplasmanda çok etkilidir.',
+    'Komple Hücum': 'Bekler ve orta sahalar dahil tüm hatlarla rakip kaleye yüklenir. Maçın en yüksek gol ve baskı potansiyelini sunar ancak savunmada ciddi açıklar verir ve enerjiyi çok hızlı tüketir. Geriye düşülen kritik dakikalarda veya mutlak galibiyet gereken maçlarda tercih edilir.',
+    'Komple Savunma': 'Ceza sahası önünde çok derin ve katı bir savunma duvarı örer. Gol yeme ihtimalini en aza indirir ve kondisyonu maksimum düzeyde korur, ancak hücum üretimi oldukça sınırlıdır. Skoru korumak veya çok güçlü rakiplerden puan koparmak için idealdir.',
   },
   en: {
-    'Hücum': 'Score more goals, concede more.',
-    'Dengeli': 'Standard balanced approach.',
-    'Savunma': 'Concede fewer goals, score fewer.',
-    'Gegenpres': 'Relentless high press: high tempo and chances, faster fatigue.',
-    'Tiki Taka': 'Short passing possession that protects the back line.',
-    'Uzun Top': 'Direct long balls and aerial duels; suits tall strikers.',
-    'Kanat Oyunu': 'Overlapping runs and crosses; boosts wingers and full-backs.',
-    'Kontra Atak': 'Compact block and rapid counters; low stamina drain.',
-    'Komple Hücum': 'All lines attack: huge goal threat, vulnerable behind.',
-    'Komple Savunma': 'Deep defensive block minimizing goals conceded.',
+    'Hücum': 'Bold, numbers-forward attacking football. Players make frequent runs into the box to boost goal output, though space can open behind the defense and stamina drains faster.',
+    'Dengeli': 'Controlled balance between attack and defense. Keeps compact lines without taking unnecessary risks—a reliable foundation for any squad.',
+    'Savunma': 'Disciplined, compact defending comes first. Limits opponent shots and transitions while conserving player stamina, at the cost of fewer attacking numbers.',
+    'Gegenpres': 'Relentless counter-pressing immediately after losing possession. Forces errors high up the pitch for big chances, but drains stamina rapidly and demands strong fitness.',
+    'Tiki Taka': 'Short passing triangles and patient possession control. Protects the defense by starving the opponent of the ball; thrives with technical, agile midfielders.',
+    'Uzun Top': 'Bypasses midfield with direct vertical long balls and aerial duels. Excels with tall target-man strikers and physical second-ball winners.',
+    'Kanat Oyunu': 'Stretches the pitch with overlapping full-backs and crosses into the box. Maximizes wingers and aerial finishers.',
+    'Kontra Atak': 'Absorbs pressure in a compact block and explodes into rapid transitions. Low stamina drain and lethal away against stronger sides.',
+    'Komple Hücum': 'Throws every line forward for maximum goal threat. Leaves the back line exposed and drains energy quickly—best when chasing a decisive goal.',
+    'Komple Savunma': 'Deep, ultra-compact defensive block that minimizes goals conceded and preserves energy, with minimal attacking output. Ideal for protecting a lead.',
   },
   es: {
     'Hücum': 'Marca más goles, pero encaja más.',
@@ -2517,6 +2519,18 @@ const tTrainingDesc = (lang: LangCode, f: TrainingFocus) =>
   TRAINING_DESC_ALL[lang]?.[f] || TRAINING_DESC_ALL.en[f];
 const tFoot = (lang: LangCode, f?: Foot) => FOOT_LABELS[lang]?.[f || 'Sağ'] || FOOT_LABELS.en[f || 'Sağ'];
 const tPress = (lang: LangCode, pr: PressLevel) => PRESS_LABELS[lang]?.[pr] || PRESS_LABELS.en[pr];
+const tPressDesc = (lang: LangCode, pr: PressLevel): string =>
+  lang === 'tr'
+    ? pr === 'Düşük'
+      ? 'Takım kendi yarı sahasında bekler, kondisyonu korur ve savunma arkasında boşluk bırakmaz.'
+      : pr === 'Dengeli'
+        ? 'Orta blokta dengeli pres: hem top kazanma hem de enerji kontrolü sağlar.'
+        : 'Ön alanda yoğun ve agresif baskı: rakibi hataya zorlayıp pozisyon üretir ama oyuncuları daha hızlı yorar.'
+    : pr === 'Düşük'
+      ? 'Low block: conserves stamina and keeps space tight behind the back line.'
+      : pr === 'Dengeli'
+        ? 'Balanced mid-block pressing that mixes ball recovery with steady stamina.'
+        : 'Intense high press: forces mistakes and creates chances, but drains stamina faster.';
 
 function tNews(
   lang: LangCode,
@@ -3618,11 +3632,11 @@ const REAL_PALETTE_POOL: CrestTheme[] = [
 ];
 
 const COUNTRY_FLAGS: Record<string, string> = {
-  'İngiltere': '🏴󐁧󐁢󐁥󐁮󐁧󐁿', 'İspanya': '🇪🇸', 'Almanya': '🇩🇪', 'İtalya': '🇮🇹', 'Fransa': '🇫🇷',
+  'İngiltere': '🏴󠁧󠁢󠁥󠁮󠁧󠁿', 'İspanya': '🇪🇸', 'Almanya': '🇩🇪', 'İtalya': '🇮🇹', 'Fransa': '🇫🇷',
   'Portekiz': '🇵🇹', 'Hollanda': '🇳🇱', 'Belçika': '🇧🇪', 'Türkiye': '🇹🇷', 'İsviçre': '🇨🇭',
   'Hırvatistan': '🇭🇷', 'Norveç': '🇳🇴', 'Danimarka': '🇩🇰', 'Avusturya': '🇦🇹', 'İsveç': '🇸🇪',
   'Rusya': '🇷🇺', 'Ukrayna': '🇺🇦', 'Polonya': '🇵🇱', 'Yunanistan': '🇬🇷', 'Sırbistan': '🇷🇸',
-  'Çekya': '🇨🇿', 'Romanya': '🇷🇴', 'İskoçya': '🏴󐁧󐁢󐁳󐁣󐁴󐁿', 'Galler': '🏴󐁧󐁢󐁷󐁬󐁳󐁿', 'İrlanda': '🇮🇪',
+  'Çekya': '🇨🇿', 'Romanya': '🇷🇴', 'İskoçya': '🏴󠁧󠁢󠁳󠁣󠁴󠁿', 'Galler': '🏴󠁧󠁢󠁷󠁬󠁳󠁿', 'İrlanda': '🇮🇪',
   'Kuzey İrlanda': '🇬🇧', 'Macaristan': '🇭🇺', 'Slovakya': '🇸🇰', 'Slovenya': '🇸🇮', 'Arnavutluk': '🇦🇱',
   'Gürcistan': '🇬🇪', 'Finlandiya': '🇫🇮', 'İzlanda': '🇮🇸', 'Bosna-Hersek': '🇧🇦', 'Bosna Hersek': '🇧🇦',
   'Bulgaristan': '🇧🇬', 'Kuzey Makedonya': '🇲🇰', 'Makedonya': '🇲🇰', 'Karadağ': '🇲🇪', 'Kosova': '🇽🇰',
@@ -6377,7 +6391,8 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
       </View>
     </View>
   );
-    }// ---------- GELİŞİM VE TEKNİK EKİP ETKİSİ ----------
+}
+        // ---------- GELİŞİM VE TEKNİK EKİP ETKİSİ ----------
 function getTrainingMeta(focus?: TrainingFocus) {
   return TRAINING_PROGRAMS.find((t) => t.focus === (focus || 'Dengeli')) || TRAINING_PROGRAMS[0];
 }
@@ -8009,7 +8024,7 @@ function advanceWorldLeaguesWeek(
 const NATIONS_POOL: NationTeam[] = [
   { id: 'nat-esp', countryKey: 'İspanya', flag: '🇪🇸', rating: 89, confed: 'UEFA' },
   { id: 'nat-fra', countryKey: 'Fransa', flag: '🇫🇷', rating: 88, confed: 'UEFA' },
-  { id: 'nat-eng', countryKey: 'İngiltere', flag: '🏴󐁧󐁢󐁥󐁮󐁧󐁿', rating: 87, confed: 'UEFA' },
+  { id: 'nat-eng', countryKey: 'İngiltere', flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', rating: 87, confed: 'UEFA' },
   { id: 'nat-ger', countryKey: 'Almanya', flag: '🇩🇪', rating: 86, confed: 'UEFA' },
   { id: 'nat-por', countryKey: 'Portekiz', flag: '🇵🇹', rating: 86, confed: 'UEFA' },
   { id: 'nat-ned', countryKey: 'Hollanda', flag: '🇳🇱', rating: 85, confed: 'UEFA' },
@@ -8027,11 +8042,11 @@ const NATIONS_POOL: NationTeam[] = [
   { id: 'nat-srb', countryKey: 'Sırbistan', flag: '🇷🇸', rating: 79, confed: 'UEFA' },
   { id: 'nat-cze', countryKey: 'Çekya', flag: '🇨🇿', rating: 78, confed: 'UEFA' },
   { id: 'nat-hun', countryKey: 'Macaristan', flag: '🇭🇺', rating: 78, confed: 'UEFA' },
-  { id: 'nat-sco', countryKey: 'İskoçya', flag: '🏴󐁧󐁢󐁳󐁣󐁴󐁿', rating: 78, confed: 'UEFA' },
+  { id: 'nat-sco', countryKey: 'İskoçya', flag: '🏴󠁧󠁢󠁳󠁣󠁴󠁿', rating: 78, confed: 'UEFA' },
   { id: 'nat-gre', countryKey: 'Yunanistan', flag: '🇬🇷', rating: 78, confed: 'UEFA' },
   { id: 'nat-rou', countryKey: 'Romanya', flag: '🇷🇴', rating: 77, confed: 'UEFA' },
   { id: 'nat-svk', countryKey: 'Slovakya', flag: '🇸🇰', rating: 77, confed: 'UEFA' },
-  { id: 'nat-wal', countryKey: 'Galler', flag: '🏴󐁧󐁢󐁷󐁬󐁳󐁿', rating: 77, confed: 'UEFA' },
+  { id: 'nat-wal', countryKey: 'Galler', flag: '🏴󠁧󠁢󠁷󠁬󠁳󠁿', rating: 77, confed: 'UEFA' },
   { id: 'nat-svn', countryKey: 'Slovenya', flag: '🇸🇮', rating: 76, confed: 'UEFA' },
   { id: 'nat-geo', countryKey: 'Gürcistan', flag: '🇬🇪', rating: 76, confed: 'UEFA' },
   { id: 'nat-alb', countryKey: 'Arnavutluk', flag: '🇦🇱', rating: 75, confed: 'UEFA' },
@@ -11033,35 +11048,158 @@ function pickAssisterWithOrderedCorner(
   return cands[cands.length - 1];
 }
 
-function buildGoalCommentary(teamName: string, scorer: Player, goalKind: GoalKind, assist: Player | null): string {
-  const clubPrefix = teamName ? `${teamName} — ` : '';
-  if (goalKind === 'penalty') return `${clubPrefix}GOL! ${scorer.name} (Pen)!`;
+function buildGoalCommentary(teamName: string, scorer: Player, goalKind: GoalKind, assist: Player | null, lang: LangCode = 'tr'): string {
+  const tr = lang === 'tr';
+  const clubPrefix = teamName ? `[${teamName}] ` : '';
+  if (goalKind === 'penalty') {
+    return tr
+      ? pick([
+          `⚽ GOOOL! ${clubPrefix}${scorer.name} penaltıda kaleciyi ters köşeye yatırdı ve topu ağlara gönderdi!`,
+          `⚽ GOOOL! ${clubPrefix}${scorer.name} beyaz noktadan soğukkanlı bir vuruşla fileleri sarstı!`,
+          `⚽ GOOOL! ${clubPrefix}${scorer.name} penaltıyı üst köşeye çaktı, kaleci çaresiz!`,
+        ])
+      : pick([
+          `⚽ GOAL! ${clubPrefix}${scorer.name} sends the keeper the wrong way from the spot!`,
+          `⚽ GOAL! ${clubPrefix}${scorer.name} buries the penalty coolly into the corner!`,
+        ]);
+  }
   if (goalKind === 'set_piece') {
     return assist
-      ? `${clubPrefix}GOL! ${scorer.name} ← ${assist.name} (Set-piece)`
-      : `${clubPrefix}GOL! ${scorer.name} (Free-kick)`;
+      ? (tr
+          ? pick([
+              `⚽ GOOOL! ${clubPrefix}${assist.name} duran toptan harika kesti, ${scorer.name} arka direkte topu ağlarla buluşturdu!`,
+              `⚽ GOOOL! ${clubPrefix}Duran top organizasyonu! ${assist.name}'in ortasında ${scorer.name} mükemmel bitirdi!`,
+            ])
+          : `⚽ GOAL! ${clubPrefix}Brilliant set-piece delivery from ${assist.name} and ${scorer.name} finishes it off!`)
+      : (tr
+          ? pick([
+              `⚽ GOOOL! ${clubPrefix}${scorer.name} serbest vuruştan barajın üstünden doksana astı! Olağanüstü bir gol!`,
+              `⚽ GOOOL! ${clubPrefix}${scorer.name} frikikten harika vurdu, top ağlarda!`,
+            ])
+          : `⚽ GOAL! ${clubPrefix}${scorer.name} curls a sensational free-kick straight into the top corner!`);
   }
   if (goalKind === 'header') {
     return assist
-      ? `${clubPrefix}GOL! ${scorer.name} ← ${assist.name} (Header)`
-      : `${clubPrefix}GOL! ${scorer.name} (Header)`;
+      ? (tr
+          ? pick([
+              `⚽ GOOOL! ${clubPrefix}${assist.name} kanattan adrese teslim ortaladı, ${scorer.name} yükselip kafayla ağları sarstı!`,
+              `⚽ GOOOL! ${clubPrefix}${assist.name}'in ortasına müthiş yükselen ${scorer.name} kafayla topu köşeye bıraktı!`,
+            ])
+          : `⚽ GOAL! ${clubPrefix}Pinpoint cross from ${assist.name} and ${scorer.name} powers home a header!`)
+      : (tr
+          ? `⚽ GOOOL! ${clubPrefix}${scorer.name} ceza sahasında herkesin üstünden yükselip kafayla golü attı!`
+          : `⚽ GOAL! ${clubPrefix}${scorer.name} rises highest in the box to nod it home!`);
   }
   if (goalKind === 'cut_inside') {
     return assist
-      ? `${clubPrefix}GOL! ${scorer.name} ← ${assist.name}`
-      : `${clubPrefix}GOL! ${scorer.name}`;
+      ? (tr
+          ? pick([
+              `⚽ GOOOL! ${clubPrefix}${assist.name} topu kanada açtı, ${scorer.name} içeri kat edip uzak köşeye plaseledi!`,
+              `⚽ GOOOL! ${clubPrefix}${scorer.name}, ${assist.name}'in pasıyla içe kıvrıldı ve nefis bir şutla ağları buldu!`,
+            ])
+          : `⚽ GOAL! ${clubPrefix}${scorer.name} cuts inside off ${assist.name}'s pass and curls it into the far corner!`)
+      : (tr
+          ? `⚽ GOOOL! ${clubPrefix}${scorer.name} kanattan içeri kat etti, rakibini eksiltti ve harika bir vuruşla golü buldu!`
+          : `⚽ GOAL! ${clubPrefix}${scorer.name} cuts inside from the flank and whips a beauty into the net!`);
   }
-  return assist ? `${clubPrefix}GOL! ${scorer.name} ← ${assist.name}` : `${clubPrefix}GOL! ${scorer.name}`;
+  return assist
+    ? (tr
+        ? pick([
+            `⚽ GOOOL! ${clubPrefix}${assist.name} savunmanın arkasına harika bir ara pası attı, ${scorer.name} karşı karşıya affetmedi!`,
+            `⚽ GOOOL! ${clubPrefix}${assist.name} ceza sahasına çevirdi, ${scorer.name} tek vuruşla topu ağlara yolladı!`,
+            `⚽ GOOOL! ${clubPrefix}Muhteşem organizasyon! ${assist.name} al da at dedi, ${scorer.name} topu filelerle buluşturdu!`,
+          ])
+        : pick([
+            `⚽ GOAL! ${clubPrefix}${assist.name} threads a sublime through ball and ${scorer.name} slots it home!`,
+            `⚽ GOAL! ${clubPrefix}${assist.name} squares it across the box and ${scorer.name} fires it into the net!`,
+          ]))
+    : (tr
+        ? pick([
+            `⚽ GOOOL! ${clubPrefix}${scorer.name} ceza sahası dışından sert vurdu, top direğin dibinden ağlara gitti!`,
+            `⚽ GOOOL! ${clubPrefix}${scorer.name} savunmayı çalımlayıp kalecinin yanından topu filelere gönderdi!`,
+          ])
+        : `⚽ GOAL! ${clubPrefix}${scorer.name} strikes fiercely into the back of the net!`);
 }
 
-function buildAttackCommentary(teamName: string, actorName: string, _style: Style): string {
-  const prefix = teamName ? `${teamName}: ` : '';
-  return `${prefix}${actorName} → ⚽`;
+function buildAttackCommentary(teamName: string, actorName: string, style: Style, lang: LangCode = 'tr'): string {
+  const tr = lang === 'tr';
+  const club = teamName || (tr ? 'Takım' : 'The side');
+  if (!tr) {
+    if (style === 'Kanat Oyunu') return `🎙️ ${club} stretches play wide — ${actorName} sprints down the touchline and whips a dangerous cross into the box!`;
+    if (style === 'Tiki Taka') return `🎙️ Crisp one-touch triangles from ${club}; ${actorName} weaves between the lines looking for an opening.`;
+    if (style === 'Kontra Atak') return `🎙️ Lightning counter-attack by ${club}! ${actorName} surges into open space at full pace!`;
+    if (style === 'Uzun Top') return `🎙️ ${club} goes direct — a booming long ball finds ${actorName} battling the defenders in the air.`;
+    if (style === 'Gegenpres') return `🎙️ Intense high press from ${club}! ${actorName} wins the ball high up and drives straight at goal!`;
+    return pick([
+      `🎙️ ${club} builds momentum; ${actorName} glides past a marker and probes the penalty area.`,
+      `🎙️ Dangerous spell for ${club}! ${actorName} picks up the ball in pocket space and threads a pass forward.`,
+    ]);
+  }
+  if (style === 'Kanat Oyunu') {
+    return pick([
+      `🎙️ ${club} oyunu kanada açtı! ${actorName} çizgiye kadar inip ceza sahasına tehlikeli bir orta kesti!`,
+      `🎙️ ${club} kenardan bindiriyor; ${actorName} rakibini süratiyle geçip arka direğe doğru ortaladı.`,
+    ]);
+  }
+  if (style === 'Tiki Taka') {
+    return pick([
+      `🎙️ ${club} kısa ve seri paslarla rakip yarı sahaya yerleşti; ${actorName} dar alanda şık paslarla boşluk arıyor.`,
+      `🎙️ ${club} orta sahada üçgenler kuruyor; ${actorName} savunma bloğunu açacak ara pasını denedi.`,
+    ]);
+  }
+  if (style === 'Kontra Atak') {
+    return pick([
+      `🎙️ ${club} yıldırım gibi kontraya çıktı! ${actorName} topu kaptığı gibi rakip savunmanın üstüne hızla gidiyor!`,
+      `🎙️ Hızlı geçiş hücumu! ${club} cephesinde ${actorName} boş alana sarkıp savunmayı dengesiz yakaladı.`,
+    ]);
+  }
+  if (style === 'Uzun Top') {
+    return pick([
+      `🎙️ ${club} savunmadan uzun bir dikey top gönderdi; ${actorName} hava topunu indirip takımını hücuma taşıdı.`,
+      `🎙️ ${club} orta sahayı tek uzun pasla geçti, ${actorName} savunma arkasına koşusunu yaptı.`,
+    ]);
+  }
+  if (style === 'Gegenpres') {
+    return pick([
+      `🎙️ ${club} ön alanda boğucu bir baskı kurdu! ${actorName} topu tehlikeli bölgede kapıp kaleye yöneldi!`,
+      `🎙️ Rakibi hataya zorlayan ${club} anında hücuma geçti; ${actorName} ceza sahası yayında topla buluştu.`,
+    ]);
+  }
+  return pick([
+    `🎙️ ${club} etkili geliyor! ${actorName} çalımla rakibinden sıyrıldı ve ceza sahasına sokuldu.`,
+    `🎙️ ${club} baskıyı artırdı; ${actorName} topu önüne alıp savunma arasına tehlikeli bir pas bıraktı.`,
+    `🎙️ ${club} hızlı paslaşmalarla rakip kaleye yüklendi, ${actorName} şut açısı arıyor.`,
+  ]);
 }
 
-function buildMissCommentary(teamName: string, shooterName: string, isBigChance: boolean): string {
-  const suffix = teamName ? ` (${teamName})` : '';
-  return isBigChance ? `⚡ ${shooterName}${suffix}` : `✖ ${shooterName}${suffix}`;
+function buildMissCommentary(teamName: string, shooterName: string, isBigChance: boolean, lang: LangCode = 'tr'): string {
+  const tr = lang === 'tr';
+  const club = teamName ? ` (${teamName})` : '';
+  if (!tr) {
+    return isBigChance
+      ? pick([
+          `⚡ BIG CHANCE! ${shooterName}${club} fires from close range, but the goalkeeper pulls off a stunning fingertip save!`,
+          `⚡ SO CLOSE! ${shooterName}${club} rattles the crossbar with a thunderous strike!`,
+          `⚡ HUGE OPPORTUNITY! ${shooterName}${club} goes one-on-one and drags the shot inches wide of the post!`,
+        ])
+      : pick([
+          `🧤 ${shooterName}${club} tries his luck from distance, comfortably gathered by the keeper.`,
+          `✖ ${shooterName}${club} gets a shot away under pressure, but it sails over the bar.`,
+        ]);
+  }
+  if (isBigChance) {
+    return pick([
+      `⚡ NET POZİSYON KAÇTI! ${shooterName}${club} kaleciyle karşı karşıya vurdu, kaleci parmaklarının ucuyla kornere çeldi!`,
+      `⚡ DİREKTEN DÖNDÜ! ${shooterName}${club} ceza sahası içinden müthiş vurdu, top üst direkten oyun alanına döndü!`,
+      `⚡ İNANILMAZ FIRSAT! ${shooterName}${club} altıpas önünde şutunu çekti, top direğin santimetreler yanından auta çıktı!`,
+      `⚡ SON ANDA MÜDAHALE! ${shooterName}${club} golle burun buruna geldi ama savunma çizgi önünden çıkardı!`,
+    ]);
+  }
+  return pick([
+    `🧤 ${shooterName}${club} ceza sahası dışından şansını denedi, kaleci uzanıp topu kontrol etti.`,
+    `✖ ${shooterName}${club} baskı altında vurdu, top kalenin üzerinden auta gitti.`,
+    `✖ ${shooterName}${club} açısını bulup sert şut çekti ancak top yan ağlarda kaldı.`,
+  ]);
 }
 
 function formatGoalEvent(
@@ -12011,7 +12149,7 @@ function Live({ session, lang = 'tr', onComplete }: { session: LiveSession; lang
 
   const [myStyle, setMyStyle] = useState<Style>(myTeam.style);
   const [myForm, setMyForm] = useState<string>(myTeam.formation);
-  const [myPress, setMyPress] = useState<PressLevel>('Dengeli');
+  const [myPress, setMyPress] = useState<PressLevel>(myTeam.pressLevel || 'Dengeli');
   const [myDef, setMyDef] = useState<DefenseHardness>(myTeam.defHard || 'Orta');
   const md = session.matchDay;
   const [showTactics, setShowTactics] = useState<boolean>(false);
@@ -12052,26 +12190,74 @@ function Live({ session, lang = 'tr', onComplete }: { session: LiveSession; lang
     const enrichedEvents = next.events.map((ev, idx) => {
       if (idx < prev.events.length) return ev;
       const sideTeamName = ev.team === 'home' ? homeName : awayName;
-      if (ev.kind === 'goal') {
+      if (ev.kind === 'goal' && ev.detail !== 'own_goal') {
         const assistPl = ev.assistId ? [...next.myXI, ...next.oppXI].find((p) => p.id === ev.assistId) || null : null;
         const scorerPl = [...next.myXI, ...next.oppXI].find((p) => p.id === ev.pid) || ({
           id: ev.pid, name: ev.player, pos: 'ST' as Pos, rating: 75, age: 24, height: 182, weight: 76, foot: 'Sağ' as Foot,
           form: 7, morale: 80, inj: 0, val: 10, goals: 0, assists: 0, apps: 0, euGoals: 0, euAssists: 0, euApps: 0,
           cupGoals: 0, cupAssists: 0, cupApps: 0, cGoals: 0, cAssists: 0, cApps: 0, wage: 0.1, contract: 2, yellows: 0, reds: 0, susp: 0,
         } as Player);
-        return { ...ev, commentary: buildGoalCommentary(sideTeamName, scorerPl, (ev.detail as GoalKind) || 'normal', assistPl) };
+        return { ...ev, commentary: buildGoalCommentary(sideTeamName, scorerPl, (ev.detail as GoalKind) || 'normal', assistPl, lang) };
       }
       if (ev.kind === 'attack') {
         const stSide = ev.team === (iAmHome ? 'home' : 'away') ? myStyle : oppTeam.style;
-        return { ...ev, commentary: buildAttackCommentary(sideTeamName, ev.player, stSide) };
+        return { ...ev, commentary: buildAttackCommentary(sideTeamName, ev.player, stSide, lang) };
       }
       if (ev.kind === 'miss') {
         const isBig = (ev.team === 'home' ? next.stats.bigChanceHome : next.stats.bigChanceAway) >
           (ev.team === 'home' ? prev.stats.bigChanceHome : prev.stats.bigChanceAway);
-        return { ...ev, commentary: buildMissCommentary(sideTeamName, ev.player, isBig) };
+        return { ...ev, commentary: buildMissCommentary(sideTeamName, ev.player, isBig, lang) };
+      }
+      if (ev.kind === 'yellow') {
+        return {
+          ...ev,
+          commentary: lang === 'tr'
+            ? `🟨 SARI KART! ${ev.player} (${sideTeamName}) sert müdahalesi sonrası hakemden sarı kart gördü.`
+            : `🟨 YELLOW CARD! ${ev.player} (${sideTeamName}) is booked for a late challenge.`,
+        };
+      }
+      if (ev.kind === 'red') {
+        return {
+          ...ev,
+          commentary: lang === 'tr'
+            ? (ev.detail === 'second_yellow'
+                ? `🟨🟥 KIRMIZI KART! ${ev.player} (${sideTeamName}) ikinci sarı karttan oyun dışı kaldı!`
+                : `🟥 DİREKT KIRMIZI KART! ${ev.player} (${sideTeamName}) takımını eksik bıraktı!`)
+            : `🟥 RED CARD! ${ev.player} (${sideTeamName}) is sent off!`,
+        };
+      }
+      if (ev.kind === 'sub') {
+        return {
+          ...ev,
+          commentary: lang === 'tr'
+            ? `⇄ DEĞİŞİKLİK (${sideTeamName}): ${ev.player} oyuna dahil oldu.`
+            : `⇄ SUBSTITUTION (${sideTeamName}): ${ev.player}.`,
+        };
       }
       return ev;
     });
+    if (next.min === 1 && prev.min === 0) {
+      enrichedEvents.unshift({
+        minute: 1, team: 'home', player: '', pid: '', kind: 'note',
+        commentary: lang === 'tr'
+          ? `🎙️ İlk düdük çaldı! ${homeName} - ${awayName} karşılaşması başladı!`
+          : `🎙️ Kick-off! ${homeName} vs ${awayName} is underway!`,
+      });
+    } else if (next.min === 45 && prev.min < 45) {
+      enrichedEvents.push({
+        minute: 45, team: 'home', player: '', pid: '', kind: 'note',
+        commentary: lang === 'tr'
+          ? `🎙️ İlk yarı sona erdi! Devre arası skoru: ${homeName} ${next.hg} - ${next.ag} ${awayName}.`
+          : `🎙️ Half-time! ${homeName} ${next.hg} - ${next.ag} ${awayName}.`,
+      });
+    } else if (next.min === 90 && prev.min < 90) {
+      enrichedEvents.push({
+        minute: 90, team: 'home', player: '', pid: '', kind: 'note',
+        commentary: lang === 'tr'
+          ? `🎙️ Son düdük geldi! Maç sonucu: ${homeName} ${next.hg} - ${next.ag} ${awayName}.`
+          : `🎙️ Full-time! Final score: ${homeName} ${next.hg} - ${next.ag} ${awayName}.`,
+      });
+    }
     return { ...next, events: enrichedEvents };
   };
 
@@ -12381,7 +12567,8 @@ function Live({ session, lang = 'tr', onComplete }: { session: LiveSession; lang
       </View>
     </SafeAreaView>
   );
-                }type Tab =
+    }
+      type Tab =
   | 'ana'
   | 'lig'
   | 'avrupa'
@@ -12438,6 +12625,7 @@ function Home() {
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [debouncedSearch, setDebouncedSearch] = useState<string>('');
   const [planDetailId, setPlanDetailId] = useState<string | null>(null);
+  const [coachModal, setCoachModal] = useState<StaffCoach | null>(null);
 
   useEffect(() => {
     const id = setTimeout(() => setDebouncedSearch(searchQuery), 220);
@@ -15377,12 +15565,12 @@ function Home() {
     ['avrupa', trText(lang, 'tabEuro')],
     ['ulusal', trText(lang, 'tabCup')],
     ['dizilis', trText(lang, 'tabPlan')],
+    ['fikstur', trText(lang, 'tabFixture')],
     ['kadro', squadAlertCount ? `${trText(lang, 'tabSquad')} (${squadAlertCount})` : trText(lang, 'tabSquad')],
     ['yonetim', trText(lang, 'tabBoard')],
     ['ekip', trText(lang, 'tabStaff')],
     ['altyapi', academyAlertCount ? `${trText(lang, 'tabAcademy')} (${academyAlertCount})` : trText(lang, 'tabAcademy')],
     ['transfer', activeOffers.length ? `${trText(lang, 'tabTransfer')} (${activeOffers.length})` : trText(lang, 'tabTransfer')],
-    ['fikstur', trText(lang, 'tabFixture')],
     ['veribankasi', trText(lang, 'tabDataBank')],
     ['kariyer', g.jobOffers.length ? `${trText(lang, 'tabCareer')} (${g.jobOffers.length})` : trText(lang, 'tabCareer')],
     ['haber', trText(lang, 'tabNews')],
@@ -15565,11 +15753,83 @@ function Home() {
                       <Btn
                         color={inXI ? C.warn : C.good}
                         label={inXI ? (isTr ? "İlk 11'den Çıkar" : 'Remove from XI') : (isTr ? "İlk 11'e Al" : 'Add to XI')}
-                        onPress={() => { toggle(pp); setPlanDetailId(null); }}
+                        onPress={() => {
+                          if (inXI) {
+                            toggle(pp);
+                          } else {
+                            const curXiPlayers = lineup(me);
+                            if (curXiPlayers.length < 11) {
+                              toggle(pp);
+                            } else {
+                              const samePos = curXiPlayers.filter((x) => x.pos === pp.pos).sort((a, b) => eff(a) - eff(b));
+                              const fallbackPool = pp.pos === 'KL'
+                                ? curXiPlayers.filter((x) => x.pos === 'KL')
+                                : curXiPlayers.filter((x) => x.pos !== 'KL');
+                              const toReplace = samePos[0] || [...fallbackPool].sort((a, b) => eff(a) - eff(b))[0] || curXiPlayers[0];
+                              if (toReplace) {
+                                const nextXi = curXiPlayers.filter((x) => x.id !== toReplace.id).map((x) => x.id);
+                                nextXi.push(pp.id);
+                                updateMe({ xi: nextXi });
+                                setHint('');
+                              }
+                            }
+                          }
+                          setPlanDetailId(null);
+                        }}
                       />
                     )}
                     <Btn ghost label={isTr ? 'Kapat' : 'Close'} onPress={() => setPlanDetailId(null)} />
                   </ScrollView>
+                </View>
+              );
+            })()}
+          </View>
+        </Modal>
+
+        {/* ANTRENÖR DETAY & İŞE AL MODALI */}
+        <Modal visible={!!coachModal} transparent animationType="fade" onRequestClose={() => setCoachModal(null)}>
+          <View style={s.modalBg}>
+            <Pressable style={StyleSheet.absoluteFill} onPress={() => setCoachModal(null)} />
+            {coachModal && (() => {
+              const isTr = lang === 'tr';
+              const curInRole = me.staff?.[coachModal.role];
+              const canAfford = me.budget >= coachModal.fee;
+              return (
+                <View style={[s.modalCard, { maxHeight: '85%' }]}>
+                  <Text style={[s.dim, { color: C.accent, fontWeight: '800' }]}>{tCoachRole(lang, coachModal.role).toUpperCase()}</Text>
+                  <Text style={[s.title, { fontSize: 20, marginTop: 4 }]}>{coachModal.name}</Text>
+                  <Text style={{ color: C.accent, fontSize: 16, fontWeight: '800', marginTop: 4 }}>{starStr(coachModal.stars)} ({coachModal.stars}/5)</Text>
+                  <Text style={[s.dim, { marginTop: 4 }]}>{coachModal.age} {isTr ? 'yaş' : 'y/o'}</Text>
+
+                  <View style={[s.card, { marginHorizontal: 0, marginTop: 12, backgroundColor: C.bg }]}>
+                    <Text style={[s.text, { fontSize: 13 }]}>{tCoachBonus(lang, coachModal.role)}</Text>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 10 }}>
+                      <Text style={s.dim}>{isTr ? 'İmza / Tazminat Ücreti' : 'Signing Fee'}</Text>
+                      <Text style={[s.text, { fontWeight: '800' }]}>{fmt(coachModal.fee)}</Text>
+                    </View>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 }}>
+                      <Text style={s.dim}>{isTr ? 'Haftalık Maaş' : 'Weekly Wage'}</Text>
+                      <Text style={[s.text, { fontWeight: '700' }]}>{fmtWage(coachModal.wage, lang)}/{wkU}</Text>
+                    </View>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 }}>
+                      <Text style={s.dim}>{isTr ? 'Mevcut Antrenör' : 'Current Coach'}</Text>
+                      <Text style={s.dim}>{curInRole ? `${curInRole.name} (${curInRole.stars}★)` : (isTr ? 'Yok' : 'None')}</Text>
+                    </View>
+                  </View>
+
+                  {!canAfford && (
+                    <Text style={{ color: C.warn, fontWeight: '700', fontSize: 12, marginTop: 8 }}>
+                      ⚠️ {isTr ? 'Kulüp bütçesi yetersiz.' : 'Insufficient club budget.'}
+                    </Text>
+                  )}
+
+                  <Btn
+                    color={C.good}
+                    disabled={!canAfford}
+                    label={`${isTr ? 'İşe Al' : 'Hire'} (${fmt(coachModal.fee)})`}
+                    onPress={() => { hireCoach(coachModal); setCoachModal(null); }}
+                  />
+                  <Btn ghost label={trText(lang, 'cancelBtn')} onPress={() => setCoachModal(null)} />
                 </View>
               );
             })()}
@@ -15733,7 +15993,7 @@ function Home() {
               );
               return (
                 <View style={[s.modalCard, { maxHeight: '92%' }]}>
-                  <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={true}>
+                  <ScrollView style={{ flexShrink: 1 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={true}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 }}>
                       <TeamShield teamName={offerModal.teamName} size={34} leagueId={league.id} />
                       <View style={{ flex: 1 }}>
@@ -15857,10 +16117,12 @@ function Home() {
                       </Text>
                     </View>
 
-                    {!!offerFeedback && <Text style={[s.dim, { color: C.warn, marginTop: 10, fontWeight: '700' }]}>{offerFeedback}</Text>}
+                  </ScrollView>
+                  <View style={{ paddingTop: 6, borderTopWidth: 1, borderTopColor: C.line, marginTop: 6 }}>
+                    {!!offerFeedback && <Text style={[s.dim, { color: C.warn, marginBottom: 4, fontWeight: '700' }]}>{offerFeedback}</Text>}
                     <Btn label={trText(lang, 'trOfferBtn')} color={C.good} onPress={submitFutureOffer} />
                     <Btn ghost label={trText(lang, 'cancelBtn')} onPress={() => setOfferModal(null)} />
-                  </ScrollView>
+                  </View>
                 </View>
               );
             })()}
@@ -16458,11 +16720,17 @@ function Home() {
                         <Text style={[s.dim, { marginTop: 6 }]}>{tDefHardDesc(lang, me.defHard || 'Orta')}</Text>
                       </View>
                       <View style={[s.card, { marginHorizontal: 0, marginTop: 12 }]}>
+                        <Text style={[s.title, { color: C.sec, fontSize: 16 }]}>{lang === 'tr' ? '⚡ Pres Yoğunluğu' : '⚡ Pressing Intensity'}</Text>
+                        <View style={[s.chipWrap, { marginTop: 8 }]}>
+                          {(['Düşük', 'Dengeli', 'Yüksek'] as PressLevel[]).map((pr) => (
+                            <Chip key={pr} label={tPress(lang, pr)} on={(me.pressLevel || 'Dengeli') === pr} onPress={() => updateMe({ pressLevel: pr })} />
+                          ))}
+                        </View>
+                        <Text style={[s.dim, { marginTop: 6 }]}>{tPressDesc(lang, me.pressLevel || 'Dengeli')}</Text>
+                      </View>
+                      <View style={[s.card, { marginHorizontal: 0, marginTop: 12 }]}>
                         <Text style={[s.title, { color: C.accent, fontSize: 16 }]}>{tStyle(lang, me.style)}</Text>
-                        <Text style={[s.dim, { marginTop: 4 }]}>{tStyleDesc(lang, me.style)}</Text>
-                        <Text style={[s.dim, { marginTop: 8, color: C.text }]}>
-                          ATK {STYLES[me.style].atk.toFixed(2)}x • DEF {STYLES[me.style].conc.toFixed(2)}x • {STYLES[me.style].drain.toFixed(2)}/m
-                        </Text>
+                        <Text style={[s.dim, { marginTop: 6, lineHeight: 20 }]}>{tStyleDesc(lang, me.style)}</Text>
                       </View>
                     </>
                   )}
@@ -16514,7 +16782,7 @@ function Home() {
                       <View style={{ flex: 1 }}>
                         <Text style={s.text}>
                           <Text style={{ color: C.accent, fontWeight: '700' }}>{tPos(lang, p.pos)}{p.pos2 ? `/${tPos(lang, p.pos2)}` : ''}</Text> {p.name}{' '}
-                          <Text style={{ fontWeight: '700' }}>{(nat.flag || '')} {tCountryName(lang, nat.countryKey)}</Text>
+                          <Text style={{ fontWeight: '400' }}>{(nat.flag || '')}</Text> <Text style={{ fontWeight: '700' }}>{tCountryName(lang, nat.countryKey)}</Text>
                           {p.pot && p.age <= 24 ? <Text style={{ color: C.good }}> ({trText(lang, 'acadPotLabel')} {p.pot})</Text> : null}
                         </Text>
                         <Text style={s.dim}>
@@ -16625,9 +16893,6 @@ function Home() {
                       <View style={{ marginTop: 10, padding: 10, backgroundColor: C.bg, borderRadius: 8 }}>
                         <Text style={[s.text, { fontWeight: '700', color: C.accent }]}>{tTraining(lang, activeTr.focus)}</Text>
                         <Text style={[s.dim, { marginTop: 3 }]}>{tTrainingDesc(lang, activeTr.focus)}</Text>
-                        <Text style={[s.dim, { marginTop: 4, fontSize: 11 }]}>
-                          {trText(lang, 'acadDevLabel')} {activeTr.devMult.toFixed(2)}x • +{activeTr.formDelta.toFixed(2)} • {trText(lang, 'statInj')} {activeTr.injRisk.toFixed(2)}x
-                        </Text>
                       </View>
                     );
                   })()}
@@ -16661,15 +16926,13 @@ function Home() {
 
                 <Text style={[s.title, { fontSize: 16, marginBottom: 8 }]}>{trText(lang, 'staffMarketTitle')}</Text>
                 {g.coachMarket.map((c) => (
-                  <View key={c.id} style={s.prow}>
+                  <Pressable key={c.id} onPress={() => setCoachModal(c)} style={s.prow}>
                     <View style={{ flex: 1 }}>
                       <Text style={s.text}>{c.name} <Text style={{ color: C.accent }}>{starStr(c.stars)}</Text></Text>
                       <Text style={s.dim}>{tCoachRole(lang, c.role)} • {fmt(c.fee)} • {fmtWage(c.wage, lang)}/{wkU}</Text>
                     </View>
-                    <Pressable onPress={() => hireCoach(c)} style={[s.mini, me.budget < c.fee && { opacity: 0.4 }]}>
-                      <Text style={s.miniText}>{c.fee.toFixed(1)}</Text>
-                    </Pressable>
-                  </View>
+                    <Text style={[s.dim, { color: C.accent, fontWeight: '700', fontSize: 13 }]}>{lang === 'tr' ? 'İncele ›' : 'View ›'}</Text>
+                  </Pressable>
                 ))}
               </>
             )}
