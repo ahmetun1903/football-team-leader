@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import {
   View,
   Text,
@@ -377,14 +377,14 @@ type StaffCoach = {
 type Player = {
   id: string; name: string; pos: Pos; pos2?: Pos | null; rating: number; age: number;
   height: number; weight: number; foot: Foot; nationKey?: string;
-  form: number; morale: number; inj: number; val: number;
+  form: number; morale: number; inj: number; injReason?: string; val: number;
   goals: number; assists: number; apps: number;
   euGoals: number; euAssists: number; euApps: number;
   cupGoals: number; cupAssists: number; cupApps: number;
   cGoals: number; cAssists: number; cApps: number;
   intlApps?: number; intlGoals?: number; intlAssists?: number; intlMins?: number;
   wage: number; contract: number;
-  yellows: number; reds: number; susp: number;
+  yellows: number; reds: number; susp: number; suspReason?: string;
   pot?: number;
   devProgress?: number;
   retiring?: boolean;
@@ -3623,15 +3623,32 @@ const COUNTRY_FLAGS: Record<string, string> = {
   'Hırvatistan': '🇭🇷', 'Norveç': '🇳🇴', 'Danimarka': '🇩🇰', 'Avusturya': '🇦🇹', 'İsveç': '🇸🇪',
   'Rusya': '🇷🇺', 'Ukrayna': '🇺🇦', 'Polonya': '🇵🇱', 'Yunanistan': '🇬🇷', 'Sırbistan': '🇷🇸',
   'Çekya': '🇨🇿', 'Romanya': '🇷🇴', 'İskoçya': '🏴󐁧󐁢󐁳󐁣󐁴󐁿', 'Galler': '🏴󐁧󐁢󐁷󐁬󐁳󐁿', 'İrlanda': '🇮🇪',
-  'Macaristan': '🇭🇺', 'Slovakya': '🇸🇰', 'Slovenya': '🇸🇮', 'Arnavutluk': '🇦🇱', 'Gürcistan': '🇬🇪',
-  'Finlandiya': '🇫🇮', 'İzlanda': '🇮🇸', 'Bosna-Hersek': '🇧🇦', 'Bulgaristan': '🇧🇬', 'Kuzey Makedonya': '🇲🇰',
-  'Karadağ': '🇲🇪', 'Filistin': '🇵🇸', 'Arjantin': '🇦🇷', 'Brezilya': '🇧🇷', 'Uruguay': '🇺🇾',
-  'Kolombiya': '🇨🇴', 'Ekvador': '🇪🇨', 'Şili': '🇨🇱', 'Paraguay': '🇵🇾', 'Peru': '🇵🇪', 'Venezuela': '🇻🇪',
-  'ABD': '🇺🇸', 'Meksika': '🇲🇽', 'Kanada': '🇨🇦', 'Kosta Rika': '🇨🇷', 'Panama': '🇵🇦', 'Jamaika': '🇯🇲',
-  'Fas': '🇲🇦', 'Senegal': '🇸🇳', 'Mısır': '🇪🇬', 'Nijerya': '🇳🇬', 'Fildişi Sahili': '🇨🇮',
-  'Cezayir': '🇩🇿', 'Tunus': '🇹🇳', 'Kamerun': '🇨🇲', 'Gana': '🇬🇭', 'Güney Afrika': '🇿🇦', 'Mali': '🇲🇱',
+  'Kuzey İrlanda': '🇬🇧', 'Macaristan': '🇭🇺', 'Slovakya': '🇸🇰', 'Slovenya': '🇸🇮', 'Arnavutluk': '🇦🇱',
+  'Gürcistan': '🇬🇪', 'Finlandiya': '🇫🇮', 'İzlanda': '🇮🇸', 'Bosna-Hersek': '🇧🇦', 'Bosna Hersek': '🇧🇦',
+  'Bulgaristan': '🇧🇬', 'Kuzey Makedonya': '🇲🇰', 'Makedonya': '🇲🇰', 'Karadağ': '🇲🇪', 'Kosova': '🇽🇰',
+  'Azerbaycan': '🇦🇿', 'Ermenistan': '🇦🇲', 'Belarus': '🇧🇾', 'Estonya': '🇪🇪', 'Letonya': '🇱🇻',
+  'Litvanya': '🇱🇹', 'Moldova': '🇲🇩', 'Kıbrıs': '🇨🇾', 'Lüksemburg': '🇱🇺', 'Malta': '🇲🇹',
+  'Andorra': '🇦🇩', 'Faroe Adaları': '🇫🇴', 'Cebelitarık': '🇬🇮', 'Lihtenştayn': '🇱🇮', 'San Marino': '🇸🇲',
+  'Kazakistan': '🇰🇿', 'Filistin': '🇵🇸', 'Arjantin': '🇦🇷', 'Brezilya': '🇧🇷', 'Uruguay': '🇺🇾',
+  'Kolombiya': '🇨🇴', 'Ekvador': '🇪🇨', 'Şili': '🇨🇱', 'Paraguay': '🇵🇾', 'Peru': '🇵🇪',
+  'Venezuela': '🇻🇪', 'Bolivya': '🇧🇴', 'ABD': '🇺🇸', 'Meksika': '🇲🇽', 'Kanada': '🇨🇦',
+  'Kosta Rika': '🇨🇷', 'Panama': '🇵🇦', 'Jamaika': '🇯🇲', 'Honduras': '🇭🇳', 'El Salvador': '🇸🇻',
+  'Guatemala': '🇬🇹', 'Küba': '🇨🇺', 'Haiti': '🇭🇹', 'Trinidad ve Tobago': '🇹🇹', 'Curaçao': '🇨🇼',
+  'Surinam': '🇸🇷', 'Dominik Cumhuriyeti': '🇩🇴', 'Fas': '🇲🇦', 'Senegal': '🇸🇳', 'Mısır': '🇪🇬',
+  'Nijerya': '🇳🇬', 'Fildişi Sahili': '🇨🇮', 'Cezayir': '🇩🇿', 'Tunus': '🇹🇳', 'Kamerun': '🇨🇲',
+  'Gana': '🇬🇭', 'Güney Afrika': '🇿🇦', 'Mali': '🇲🇱', 'Burkina Faso': '🇧🇫', 'Gabon': '🇬🇦',
+  'Gine': '🇬🇳', 'Gine-Bissau': '🇬🇼', 'Yeşil Burun Adaları': '🇨🇻', 'Demokratik Kongo': '🇨🇩',
+  'Kongo DC': '🇨🇩', 'Kongo': '🇨🇬', 'Angola': '🇦🇴', 'Mozambik': '🇲🇿', 'Zambiya': '🇿🇲',
+  'Zimbabve': '🇿🇼', 'Tanzanya': '🇹🇿', 'Kenya': '🇰🇪', 'Uganda': '🇺🇬', 'Libya': '🇱🇾',
+  'Benin': '🇧🇯', 'Togo': '🇹🇬', 'Gambiya': '🇬🇲', 'Sierra Leone': '🇸🇱', 'Liberya': '🇱🇷',
+  'Moritanya': '🇲🇷', 'Komorlar': '🇰🇲', 'Madagaskar': '🇲🇬', 'Ekvator Ginesi': '🇬🇶',
+  'Orta Afrika Cumhuriyeti': '🇨🇫', 'Namibya': '🇳🇦', 'Ruanda': '🇷🇼', 'Burundi': '🇧🇮',
   'Japonya': '🇯🇵', 'Güney Kore': '🇰🇷', 'Avustralya': '🇦🇺', 'İran': '🇮🇷', 'Suudi Arabistan': '🇸🇦',
-  'Katar': '🇶🇦', 'Özbekistan': '🇺🇿', 'Irak': '🇮🇶', 'Yeni Zelanda': '🇳🇿',
+  'Katar': '🇶🇦', 'Özbekistan': '🇺🇿', 'Irak': '🇮🇶', 'Yeni Zelanda': '🇳🇿', 'Çin': '🇨🇳',
+  'Hindistan': '🇮🇳', 'Ürdün': '🇯🇴', 'Suriye': '🇸🇾', 'Lübnan': '🇱🇧', 'BAE': '🇦🇪',
+  'Umman': '🇴🇲', 'Bahreyn': '🇧🇭', 'Kuveyt': '🇰🇼', 'Endonezya': '🇮🇩', 'Tayland': '🇹🇭',
+  'Vietnam': '🇻🇳', 'Malezya': '🇲🇾', 'Filipinler': '🇵🇭', 'Kuzey Kore': '🇰🇵', 'Kırgızistan': '🇰🇬',
+  'Tacikistan': '🇹🇯', 'Türkmenistan': '🇹🇲',
 };
 
 function CountryFlag({ country }: { country: string }) {
@@ -8214,6 +8231,9 @@ function resolvePlayerNation(player: Player, clubCountry: string): NationTeam {
   if (player.nationKey) {
     const matched = NATIONS_POOL.find((n) => n.countryKey === player.nationKey);
     if (matched) return matched;
+    if (COUNTRY_FLAGS[player.nationKey]) {
+      return { id: `nat-${hashStr(player.nationKey)}`, countryKey: player.nationKey, flag: COUNTRY_FLAGS[player.nationKey], rating: 72, confed: 'UEFA' };
+    }
   }
   const sameCountry = NATIONS_POOL.find((n) => n.countryKey === clubCountry);
   if (sameCountry && hashStr(player.id) % 10 < 5) return sameCountry;
@@ -11183,6 +11203,18 @@ function collectCards(events: MatchEvent[]) {
   return { yellowMap, redMap };
 }
 
+const INJURY_REASONS_TR = [
+  'Adale Zorlanması', 'Hamstring Sakatlığı', 'Diz Burkulması',
+  'Ayak Bileği Burkulması', 'Kas Yırtılması', 'Kasık Zorlanması', 'Baldır Sakatlığı',
+];
+const INJURY_REASONS_EN = [
+  'Muscle Strain', 'Hamstring Injury', 'Knee Sprain',
+  'Ankle Sprain', 'Muscle Tear', 'Groin Strain', 'Calf Injury',
+];
+function pickInjuryReason(lang: LangCode = 'tr'): string {
+  return pick(lang === 'tr' ? INJURY_REASONS_TR : INJURY_REASONS_EN);
+}
+
 function applyCardOutcome(
   p: Player,
   yellowMap: Map<string, number>,
@@ -11190,25 +11222,33 @@ function applyCardOutcome(
   isMyTeam: boolean,
   news: string[],
   lang: LangCode = 'tr'
-): { yellows: number; reds: number; susp: number } {
-  if (p.susp > 0) return { yellows: p.yellows, reds: p.reds, susp: p.susp - 1 };
+): { yellows: number; reds: number; susp: number; suspReason?: string } {
+  if (p.susp > 0) {
+    const nextS = p.susp - 1;
+    return { yellows: p.yellows, reds: p.reds, susp: nextS, suspReason: nextS > 0 ? p.suspReason : undefined };
+  }
   const addY = yellowMap.get(p.id) || 0;
   const redKind = redMap.get(p.id);
   const nextYellows = p.yellows + addY;
   let nextReds = p.reds;
   let nextSusp = 0;
+  let nextSuspReason: string | undefined = undefined;
 
   if (addY > 0 && Math.floor(nextYellows / 4) > Math.floor(p.yellows / 4)) {
     nextSusp += 1;
+    nextSuspReason = lang === 'tr' ? '4 Sarı Kart Sınırı' : '4 Yellow Cards Accumulation';
     if (isMyTeam) news.push(tNews(lang, 'susp', { player: p.name }));
   }
   if (redKind) {
     const ban = redKind === 'direct' ? 2 : 1;
     nextReds += 1;
     nextSusp += ban;
+    nextSuspReason = redKind === 'direct'
+      ? (lang === 'tr' ? 'Direkt Kırmızı Kart' : 'Direct Red Card')
+      : (lang === 'tr' ? 'Çift Sarıdan Kırmızı Kart' : 'Second Yellow Red Card');
     if (isMyTeam) news.push(tNews(lang, 'red', { player: p.name, ban }));
   }
-  return { yellows: nextYellows, reds: nextReds, susp: nextSusp };
+  return { yellows: nextYellows, reds: nextReds, susp: nextSusp, suspReason: nextSuspReason };
 }
 
 function tickLoanPlayer(
@@ -12341,7 +12381,7 @@ function Live({ session, lang = 'tr', onComplete }: { session: LiveSession; lang
       </View>
     </SafeAreaView>
   );
-                                }type Tab =
+                }type Tab =
   | 'ana'
   | 'lig'
   | 'avrupa'
@@ -12394,8 +12434,15 @@ function Home() {
   const [live, setLive] = useState<LiveSession | null>(null);
   const [mpos, setMpos] = useState<Pos | 'ALL'>('ALL');
   const [marketMode, setMarketMode] = useState<MarketMode>('all');
-  const [allVisibleLimit, setAllVisibleLimit] = useState<number>(120);
+  const [allVisibleLimit, setAllVisibleLimit] = useState<number>(50);
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [debouncedSearch, setDebouncedSearch] = useState<string>('');
+  const [planDetailId, setPlanDetailId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const id = setTimeout(() => setDebouncedSearch(searchQuery), 220);
+    return () => clearTimeout(id);
+  }, [searchQuery]);
   const [minRatingFilter, setMinRatingFilter] = useState<number>(0);
   const [youthOnlyFilter, setYouthOnlyFilter] = useState<boolean>(false);
   const [minPotFilter, setMinPotFilter] = useState<number>(0);
@@ -12626,7 +12673,7 @@ function Home() {
     setAnalysisTeamId(null);
     setOfferModal(null);
     setSearchQuery('');
-    setAllVisibleLimit(120);
+    setAllVisibleLimit(50);
     setTab('lig');
     setLeagueSection('tablo'); setLeagueFixCenter(null);
     setEuroSection('kupa'); setEuroFixCenter(null);
@@ -12659,7 +12706,7 @@ function Home() {
       setAnalysisTeamId(null);
       setOfferModal(null);
       setSearchQuery('');
-      setAllVisibleLimit(120);
+      setAllVisibleLimit(50);
       setTab('ana');
       setLeagueSection('tablo'); setLeagueFixCenter(null);
       setEuroSection('kupa'); setEuroFixCenter(null);
@@ -12859,7 +12906,7 @@ function Home() {
           }));
         } catch (e) {}
       }
-      setAllVisibleLimit(120);
+      setAllVisibleLimit(50);
       setTab('ana');
       setLeagueSection('tablo'); setLeagueFixCenter(null);
       setPlanSection('formasyon');
@@ -13410,14 +13457,14 @@ function Home() {
       const cardRes = applyCardOutcome(p, yellowMap, redMap, true, news, lang);
       if (p.inj > 0) return { ...p, ...cardRes };
       const gl = goalMap.get(p.id) || 0, as = assistMap.get(p.id) || 0, played = playedSet.has(p.id);
-      let { form, morale, inj } = p;
+      let { form, morale, inj, injReason } = p;
       if (played) {
         form += (myResult === 'W' ? 0.4 : myResult === 'L' ? -0.4 : 0) + gl * 0.5 + as * 0.3;
         morale += myResult === 'W' ? 3 : myResult === 'L' ? -2 : 0;
-        if (Math.random() < 0.02) { inj = rnd(1, 4); news.push(tNews(lang, 'injury', { player: p.name, weeks: inj })); }
+        if (Math.random() < 0.02) { inj = rnd(1, 4); injReason = pickInjuryReason(lang); news.push(tNews(lang, 'injury', { player: p.name, weeks: inj })); }
       }
       return {
-        ...p, ...cardRes, form: clamp(form, 1, 10), morale: clamp(morale, 40, 100), inj,
+        ...p, ...cardRes, form: clamp(form, 1, 10), morale: clamp(morale, 40, 100), inj, injReason: inj > 0 ? injReason : undefined,
         euGoals: p.euGoals + gl, euAssists: p.euAssists + as, euApps: p.euApps + (played ? 1 : 0),
         cGoals: p.cGoals + gl, cAssists: p.cAssists + as, cApps: p.cApps + (played ? 1 : 0),
       };
@@ -13547,14 +13594,14 @@ function Home() {
       }
       const cardRes = applyCardOutcome(pl, yellowMap, redMap, true, news, lang);
       if (pl.inj > 0) return { ...pl, ...cardRes };
-      let { form, morale, inj } = pl;
+      let { form, morale, inj, injReason } = pl;
       if (played) {
         form += (won ? 0.4 : -0.3) + gl * 0.5 + as * 0.3;
         morale += won ? 3 : -2;
-        if (Math.random() < 0.02) { inj = rnd(1, 3); news.push(tNews(lang, 'injury', { player: pl.name, weeks: inj })); }
+        if (Math.random() < 0.02) { inj = rnd(1, 3); injReason = pickInjuryReason(lang); news.push(tNews(lang, 'injury', { player: pl.name, weeks: inj })); }
       }
       return {
-        ...pl, ...cardRes, form: clamp(form, 1, 10), morale: clamp(morale, 40, 100), inj,
+        ...pl, ...cardRes, form: clamp(form, 1, 10), morale: clamp(morale, 40, 100), inj, injReason: inj > 0 ? injReason : undefined,
         cupGoals: pl.cupGoals + gl, cupAssists: pl.cupAssists + as, cupApps: pl.cupApps + (played ? 1 : 0),
         cGoals: pl.cGoals + gl, cAssists: pl.cAssists + as, cApps: pl.cApps + (played ? 1 : 0),
       };
@@ -13673,24 +13720,25 @@ function Home() {
           cur = ticked.player;
         }
         const cardRes = applyCardOutcome(cur, yellowMap, redMap, isMe, news, lang);
-        let { form, morale, inj } = cur;
+        let { form, morale, inj, injReason } = cur;
         const gl = goalMap.get(cur.id) || 0, as = assistMap.get(cur.id) || 0;
         const played = isMe ? myPlayed.has(cur.id) : tm.xi.includes(cur.id);
         if (inj > 0) {
           const fastHeal = isMe && (trMeta.focus === 'Kondisyon' || fitStars >= 4) && Math.random() < 0.25 ? 2 : 1;
           inj = Math.max(0, inj - fastHeal);
+          if (inj === 0) injReason = undefined;
         } else if (played) {
           form += (r === 'W' ? 0.5 : r === 'L' ? -0.5 : 0) + gl * 0.5 + as * 0.3 + (isMe ? trMeta.formDelta : 0);
           morale += r === 'W' ? 3 : r === 'L' ? -3 : 0;
           const injProb = 0.03 * (isMe ? trMeta.injRisk * (1 - fitStars * 0.05) : 1);
-          if (Math.random() < injProb) { inj = rnd(1, 6); if (isMe) news.push(tNews(lang, 'injury', { player: cur.name, weeks: inj })); }
+          if (Math.random() < injProb) { inj = rnd(1, 6); injReason = pickInjuryReason(lang); if (isMe) news.push(tNews(lang, 'injury', { player: cur.name, weeks: inj })); }
         } else {
           form += (5 - form) * 0.3 + (isMe ? trMeta.formDelta * 0.5 : 0);
           morale -= 1;
         }
 
         let updated: Player = {
-          ...cur, ...cardRes, form: clamp(form, 1, 10), morale: clamp(morale, 40, 100), inj,
+          ...cur, ...cardRes, form: clamp(form, 1, 10), morale: clamp(morale, 40, 100), inj, injReason: inj > 0 ? injReason : undefined,
           goals: cur.goals + gl, assists: cur.assists + as, apps: cur.apps + (played ? 1 : 0),
           cGoals: cur.cGoals + gl, cAssists: cur.cAssists + as, cApps: cur.cApps + (played ? 1 : 0),
         };
@@ -14313,6 +14361,87 @@ function Home() {
     setOfferModal({ teamId: team.id, teamName: team.name, player });
   };
 
+  const normalizedSearch = normTr(debouncedSearch);
+  const hasActiveScoutFilter = normalizedSearch.length > 0 || mpos !== 'ALL' || minRatingFilter > 0 || youthOnlyFilter || minPotFilter > 0 || ageGroupFilter !== 'ALL' || footFilter !== 'ALL';
+
+  const { scorers, assisters } = useMemo(() => {
+    if (!g.teamId || tab !== 'lig' || (leagueSection !== 'gol' && leagueSection !== 'asist')) return { scorers: [], assisters: [] };
+    const all = g.teams.flatMap((tm) => tm.players.map((p) => ({ ...p, team: tm.name })));
+    return {
+      scorers: all.filter((p) => p.goals > 0).sort((a, b) => b.goals - a.goals || b.assists - a.assists).slice(0, 15),
+      assisters: all.filter((p) => p.assists > 0).sort((a, b) => b.assists - a.assists || b.goals - a.goals).slice(0, 15),
+    };
+  }, [g.teamId, tab, leagueSection, g.teams]);
+
+  const { euroScorers, euroAssisters } = useMemo(() => {
+    if (!g.teamId || tab !== 'avrupa' || !g.euro || (euroSection !== 'gol' && euroSection !== 'asist')) return { euroScorers: [], euroAssisters: [] };
+    const meNow = g.teams.find((x) => x.id === g.teamId) || g.teams[0];
+    if (!meNow) return { euroScorers: [], euroAssisters: [] };
+    const all = [meNow, ...g.euro.rivals].flatMap((tm) => tm.players.map((p) => ({ ...p, team: tm.name })));
+    return {
+      euroScorers: all.filter((p) => p.euGoals > 0).sort((a, b) => b.euGoals - a.euGoals || b.euAssists - a.euAssists).slice(0, 15),
+      euroAssisters: all.filter((p) => p.euAssists > 0).sort((a, b) => b.euAssists - a.euAssists || b.euGoals - a.euGoals).slice(0, 15),
+    };
+  }, [g.teamId, tab, euroSection, g.euro, g.teams]);
+
+  const { cupScorers, cupAssisters } = useMemo(() => {
+    if (!g.teamId || tab !== 'ulusal' || !g.cup || (cupSection !== 'gol' && cupSection !== 'asist')) return { cupScorers: [], cupAssisters: [] };
+    const all = [...g.teams, ...g.cup.extraTeams].flatMap((tm) => tm.players.map((p) => ({ ...p, team: tm.name })));
+    return {
+      cupScorers: all.filter((p) => p.cupGoals > 0).sort((a, b) => b.cupGoals - a.cupGoals || b.cupAssists - a.cupAssists).slice(0, 15),
+      cupAssisters: all.filter((p) => p.cupAssists > 0).sort((a, b) => b.cupAssists - a.cupAssists || b.cupGoals - a.cupGoals).slice(0, 15),
+    };
+  }, [g.teamId, tab, cupSection, g.cup, g.teams]);
+
+  const allWorldTeamsForSearch: Team[] = useMemo(() => {
+    if (!g.teamId || tab !== 'transfer') return [];
+    return uniqTeamsByName([
+      ...g.teams,
+      ...(g.worldTeams || []),
+      ...(g.euro?.rivals || []),
+      ...(g.cup?.extraTeams || []),
+    ]);
+  }, [g.teamId, tab, g.teams, g.worldTeams, g.euro, g.cup]);
+
+  const { filteredAllPlayers, filteredSaleList, filteredLoanList, filteredFreeAgents, globalTeams } = useMemo(() => {
+    if (!g.teamId || tab !== 'transfer') {
+      return { filteredAllPlayers: [], filteredSaleList: [], filteredLoanList: [], filteredFreeAgents: [], globalTeams: [] };
+    }
+    const matches = (p: Player, clubName?: string) => {
+      if (mpos !== 'ALL' && p.pos !== mpos && p.pos2 !== mpos) return false;
+      if (minRatingFilter > 0 && p.rating < minRatingFilter) return false;
+      if (youthOnlyFilter && p.age > 23) return false;
+      if (minPotFilter > 0 && (p.pot ?? p.rating) < minPotFilter) return false;
+      if (ageGroupFilter === 'U21' && p.age > 21) return false;
+      if (ageGroupFilter === 'PRIME' && (p.age < 22 || p.age > 28)) return false;
+      if (ageGroupFilter === 'VET' && p.age < 29) return false;
+      if (footFilter !== 'ALL' && (p.foot || 'Sağ') !== footFilter) return false;
+      if (!normalizedSearch) return true;
+      return normTr(`${p.name} ${p.pos} ${tPos(lang, p.pos)} ${p.pos2 || ''} ${tPosName(lang, p.pos)} ${clubName || ''}`).includes(normalizedSearch);
+    };
+    const sortList = <T,>(arr: T[], getP: (item: T) => Player): T[] =>
+      [...arr].sort((a, b) => {
+        const pa = getP(a), pb = getP(b);
+        if (sortBy === 'pot') return (pb.pot ?? pb.rating) - (pa.pot ?? pa.rating) || pb.rating - pa.rating;
+        if (sortBy === 'age') return pa.age - pb.age || (pb.pot ?? pb.rating) - (pa.pot ?? pa.rating);
+        if (sortBy === 'val') return pa.val - pb.val || pb.rating - pa.rating;
+        return pb.rating - pa.rating || (pb.pot ?? pb.rating) - (pa.pot ?? pa.rating);
+      });
+
+    const pool = [
+      ...allWorldTeamsForSearch.flatMap((tm) => tm.players.map((p) => ({ player: p, teamId: tm.id as string | null, teamName: tm.name, isMine: tm.id === g.teamId, isFreeAgent: false }))),
+      ...g.freeAgents.map((p) => ({ player: p, teamId: null as string | null, teamName: trText(lang, 'trFree'), isMine: false, isFreeAgent: true })),
+    ];
+
+    return {
+      filteredAllPlayers: sortList(pool.filter((entry) => matches(entry.player, entry.teamName)), (x) => x.player),
+      filteredSaleList: sortList(g.clubSaleList.filter((item) => matches(item.player, item.clubName)), (x) => x.player),
+      filteredLoanList: sortList(g.clubLoanList.filter((item) => matches(item.player, item.clubName)), (x) => x.player),
+      filteredFreeAgents: sortList(g.freeAgents.filter((p) => matches(p, trText(lang, 'trFree'))), (x) => x),
+      globalTeams: normalizedSearch.length > 0 ? allWorldTeamsForSearch.filter((tm) => normTr(`${tm.name} ${tm.formation} ${tm.style}`).includes(normalizedSearch)) : [],
+    };
+  }, [g.teamId, tab, allWorldTeamsForSearch, g.freeAgents, g.clubSaleList, g.clubLoanList, lang, mpos, minRatingFilter, youthOnlyFilter, minPotFilter, ageGroupFilter, footFilter, normalizedSearch, sortBy]);
+
   if (!loaded || !introDone) {
     return <IntroSplashScreen />;
   }
@@ -14553,9 +14682,10 @@ function Home() {
         </View>
 
         <Modal visible={!!pendingSelect} transparent animationType="fade" onRequestClose={() => { setPendingSelect(null); setShowPendingSquad(false); setShowExpect(false); }}>
-          <Pressable style={s.modalBg} onPress={() => { setPendingSelect(null); setShowPendingSquad(false); setShowExpect(false); }}>
+          <View style={s.modalBg}>
+            <Pressable style={StyleSheet.absoluteFill} onPress={() => { setPendingSelect(null); setShowPendingSquad(false); setShowExpect(false); }} />
             {pendingSelect && (
-              <Pressable style={[s.modalCard, { maxHeight: '86%' }]} onPress={() => {}}>
+              <View style={[s.modalCard, { maxHeight: '86%' }]}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 10 }}>
                   <TeamShield teamName={pendingSelect.name} size={50} leagueId={league.id} />
                   <View style={{ flex: 1 }}>
@@ -14581,35 +14711,41 @@ function Home() {
                 </View>
 
                 {!showExpect && showPendingSquad && (
-                  <View style={[s.card, { marginHorizontal: 0, marginBottom: 10, backgroundColor: C.bg, maxHeight: 240 }]}>
-                    <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled">
-                      {pendingSquadSeeds.length === 0 ? (
-                        <Text style={s.dim}>{trText(lang, 'dbNoPlayersYet')}</Text>
-                      ) : (
-                        pendingSquadSeeds.map((seed, idx) => {
+                  <View style={[s.card, { marginHorizontal: 0, marginBottom: 10, backgroundColor: C.bg, height: 250, padding: 8 }]}>
+                    {pendingSquadSeeds.length === 0 ? (
+                      <Text style={s.dim}>{trText(lang, 'dbNoPlayersYet')}</Text>
+                    ) : (
+                      <FlatList
+                        data={pendingSquadSeeds}
+                        keyExtractor={(seed, idx) => `${seed[0]}-${idx}`}
+                        initialNumToRender={15}
+                        maxToRenderPerBatch={15}
+                        windowSize={5}
+                        removeClippedSubviews
+                        renderItem={({ item: seed, index: idx }) => {
                           const sNat = resolvePlayerNation({ id: `${pendingSelect.name}-${idx}`, name: seed[0], nationKey: seed[9] ?? undefined } as Player, league.country);
                           return (
-                            <View key={`${seed[0]}-${idx}`} style={[s.row, { paddingVertical: 6 }]}>
+                            <View style={[s.row, { paddingVertical: 6 }]}>
                               <Text style={[s.cellN, { color: C.accent, width: 42, fontSize: 12, fontWeight: '700' }]}>{tPos(lang, seed[1])}</Text>
                               <Text style={[s.cellName, s.text, { fontSize: 13 }]} numberOfLines={1}>{seed[0]} ({seed[3]}) • {(sNat.flag || '')}</Text>
                               <Text style={[s.cell, s.text, { fontWeight: '700', fontSize: 13 }]}>{seed[2]}</Text>
                             </View>
                           );
-                        })
-                      )}
-                    </ScrollView>
+                        }}
+                      />
+                    )}
                   </View>
                 )}
 
                 {!showExpect && (
                   <>
-                <Btn ghost label={showPendingSquad ? trText(lang, 'hideSquad') : trText(lang, 'showSquad')} onPress={() => setShowPendingSquad((v) => !v)} />
-                <Btn
-                  label={lang === 'tr' ? `${pendingSelect.name} ${trText(lang, 'startWithClub')}` : `${trText(lang, 'startWithClub')} ${pendingSelect.name}`}
-                  color={C.good}
-                  onPress={() => { setShowPendingSquad(false); setShowExpect(true); }}
-                />
-                <Btn ghost label={trText(lang, 'mainMenu')} onPress={() => { setPendingSelect(null); setShowPendingSquad(false); setShowExpect(false); void goMainMenu(); }} />
+                    <Btn ghost label={showPendingSquad ? trText(lang, 'hideSquad') : trText(lang, 'showSquad')} onPress={() => setShowPendingSquad((v) => !v)} />
+                    <Btn
+                      label={lang === 'tr' ? `${pendingSelect.name} ${trText(lang, 'startWithClub')}` : `${trText(lang, 'startWithClub')} ${pendingSelect.name}`}
+                      color={C.good}
+                      onPress={() => { setShowPendingSquad(false); setShowExpect(true); }}
+                    />
+                    <Btn ghost label={trText(lang, 'mainMenu')} onPress={() => { setPendingSelect(null); setShowPendingSquad(false); setShowExpect(false); void goMainMenu(); }} />
                   </>
                 )}
                 {showExpect && (
@@ -14620,7 +14756,7 @@ function Home() {
                         ? `${pendingSelect.name} yönetimi bu sezon senden şunları bekliyor:`
                         : `The ${pendingSelect.name} board expects the following from you this season:`}
                     </Text>
-                    <ScrollView style={{ maxHeight: 300 }} nestedScrollEnabled>
+                    <ScrollView style={{ maxHeight: 300 }}>
                       {computeBoardExpectations(league, { name: pendingSelect.name, rating: pendingSelect.rating }, activeLeagueQuota, lang).map((it, ix) => (
                         <View key={`${it.title}-${ix}`} style={[s.card, { marginHorizontal: 0, marginBottom: 8, flexDirection: 'row', gap: 10, backgroundColor: C.bg }]}>
                           <Text style={{ fontSize: 22 }}>{it.icon}</Text>
@@ -14647,9 +14783,9 @@ function Home() {
                     <Btn ghost label={trText(lang, 'mainMenu')} onPress={() => { setPendingSelect(null); setShowPendingSquad(false); setShowExpect(false); void goMainMenu(); }} />
                   </>
                 )}
-              </Pressable>
+              </View>
             )}
-          </Pressable>
+          </View>
         </Modal>
       </SafeAreaView>
     );
@@ -15178,68 +15314,13 @@ function Home() {
 
   const releaseYouth = (y: Player) => setG({ ...g, academy: { ...g.academy, youth: g.academy.youth.filter((p) => p.id !== y.id) } });
 
-  const allLeaguePlayers = g.teams.flatMap((tm) => tm.players.map((p) => ({ ...p, team: tm.name })));
-  const scorers = allLeaguePlayers.filter((p) => p.goals > 0).sort((a, b) => b.goals - a.goals || b.assists - a.assists).slice(0, 15);
-  const assisters = allLeaguePlayers.filter((p) => p.assists > 0).sort((a, b) => b.assists - a.assists || b.goals - a.goals).slice(0, 15);
-
-  const allEuroPlayers = g.euro ? [me, ...g.euro.rivals].flatMap((tm) => tm.players.map((p) => ({ ...p, team: tm.name }))) : [];
-  const euroScorers = allEuroPlayers.filter((p) => p.euGoals > 0).sort((a, b) => b.euGoals - a.euGoals || b.euAssists - a.euAssists).slice(0, 15);
-  const euroAssisters = allEuroPlayers.filter((p) => p.euAssists > 0).sort((a, b) => b.euAssists - a.euAssists || b.euGoals - a.euGoals).slice(0, 15);
-
-  const allCupPlayers = g.cup ? [...g.teams, ...g.cup.extraTeams].flatMap((tm) => tm.players.map((p) => ({ ...p, team: tm.name }))) : [];
-  const cupScorers = allCupPlayers.filter((p) => p.cupGoals > 0).sort((a, b) => b.cupGoals - a.cupGoals || b.cupAssists - a.cupAssists).slice(0, 15);
-  const cupAssisters = allCupPlayers.filter((p) => p.cupAssists > 0).sort((a, b) => b.cupAssists - a.cupAssists || b.cupGoals - a.cupGoals).slice(0, 15);
-
-  const normalizedSearch = normTr(searchQuery);
-  const hasActiveScoutFilter = normalizedSearch.length > 0 || mpos !== 'ALL' || minRatingFilter > 0 || youthOnlyFilter || minPotFilter > 0 || ageGroupFilter !== 'ALL' || footFilter !== 'ALL';
-
-  const matchesPlayerFilters = (p: Player, clubName?: string) => {
-    if (mpos !== 'ALL' && p.pos !== mpos && p.pos2 !== mpos) return false;
-    if (minRatingFilter > 0 && p.rating < minRatingFilter) return false;
-    if (youthOnlyFilter && p.age > 23) return false;
-    if (minPotFilter > 0 && (p.pot ?? p.rating) < minPotFilter) return false;
-    if (ageGroupFilter === 'U21' && p.age > 21) return false;
-    if (ageGroupFilter === 'PRIME' && (p.age < 22 || p.age > 28)) return false;
-    if (ageGroupFilter === 'VET' && p.age < 29) return false;
-    if (footFilter !== 'ALL' && (p.foot || 'Sağ') !== footFilter) return false;
-    if (!normalizedSearch) return true;
-    return normTr(`${p.name} ${p.pos} ${tPos(lang, p.pos)} ${p.pos2 || ''} ${tPosName(lang, p.pos)} ${clubName || ''}`).includes(normalizedSearch);
-  };
-
-  const sortPlayersList = <T,>(arr: T[], getP: (item: T) => Player): T[] =>
-    [...arr].sort((a, b) => {
-      const pa = getP(a), pb = getP(b);
-      if (sortBy === 'pot') return (pb.pot ?? pb.rating) - (pa.pot ?? pa.rating) || pb.rating - a.rating;
-      if (sortBy === 'age') return pa.age - pb.age || (pb.pot ?? pb.rating) - (pa.pot ?? pa.rating);
-      if (sortBy === 'val') return pa.val - pb.val || pb.rating - a.rating;
-      return pb.rating - pa.rating || (pb.pot ?? pb.rating) - (pa.pot ?? pa.rating);
-    });
-
-  const allWorldTeamsForSearch: Team[] = uniqTeamsByName([
-    ...g.teams,
-    ...(g.worldTeams || []),
-    ...(g.euro?.rivals || []),
-    ...(g.cup?.extraTeams || []),
-  ]);
-
-  const allWorldPlayersPool = [
-    ...allWorldTeamsForSearch.flatMap((tm) => tm.players.map((p) => ({ player: p, teamId: tm.id as string | null, teamName: tm.name, isMine: tm.id === me.id, isFreeAgent: false }))),
-    ...g.freeAgents.map((p) => ({ player: p, teamId: null as string | null, teamName: trText(lang, 'trFree'), isMine: false, isFreeAgent: true })),
-  ];
-
-  const filteredAllPlayers = sortPlayersList(allWorldPlayersPool.filter((entry) => matchesPlayerFilters(entry.player, entry.teamName)), (x) => x.player);
-  const filteredSaleList = sortPlayersList(g.clubSaleList.filter((item) => matchesPlayerFilters(item.player, item.clubName)), (x) => x.player);
-  const filteredLoanList = sortPlayersList(g.clubLoanList.filter((item) => matchesPlayerFilters(item.player, item.clubName)), (x) => x.player);
-  const filteredFreeAgents = sortPlayersList(g.freeAgents.filter((p) => matchesPlayerFilters(p, trText(lang, 'trFree'))), (x) => x);
-  const globalTeams = normalizedSearch.length > 0 ? allWorldTeamsForSearch.filter((tm) => normTr(`${tm.name} ${tm.formation} ${tm.style}`).includes(normalizedSearch)) : [];
-
   const resetScoutFilters = () => {
-    setSearchQuery(''); setMpos('ALL'); setMinRatingFilter(0); setYouthOnlyFilter(false);
-    setMinPotFilter(0); setAgeGroupFilter('ALL'); setFootFilter('ALL'); setSortBy('rating'); setAllVisibleLimit(120);
+    setSearchQuery(''); setDebouncedSearch(''); setMpos('ALL'); setMinRatingFilter(0); setYouthOnlyFilter(false);
+    setMinPotFilter(0); setAgeGroupFilter('ALL'); setFootFilter('ALL'); setSortBy('rating'); setAllVisibleLimit(50);
   };
 
   const activeOffers = g.offers.filter((o) => me.players.some((p) => p.id === o.playerId && !p.retiring && p.loanStatus === 'none'));
-  const euroLeagueStandings = g.euro ? euroLeagueTable(g.euro, [me, ...g.teams]) : [];
+  const euroLeagueStandings = tab === 'avrupa' && g.euro ? euroLeagueTable(g.euro, [me, ...g.teams]) : [];
   const inRelZone = pos > table.length - league.rel;
   const lateSeason = g.week >= totalWeeks - 6;
 
@@ -15253,6 +15334,7 @@ function Home() {
   };
 
   const unifiedFixtures: UnifiedFixture[] = (() => {
+    if (tab !== 'fikstur') return [];
     const list: UnifiedFixture[] = [];
     const leagueLabel = trText(lang, 'fixLeagueTag');
     const cupLabelBase = tLeagueCupName(lang, league);
@@ -15314,9 +15396,10 @@ function Home() {
         <NewspaperModal issue={newspaper} lang={lang} onClose={handleCloseNewspaper} />
         {/* OYUNCU DETAY MODALI */}
         <Modal visible={!!detailPlayer} transparent animationType="fade" onRequestClose={() => setDetailId(null)}>
-          <Pressable style={s.modalBg} onPress={() => setDetailId(null)}>
+          <View style={s.modalBg}>
+            <Pressable style={StyleSheet.absoluteFill} onPress={() => setDetailId(null)} />
             {detailPlayer && detailNat && (
-              <Pressable style={[s.modalCard, { maxHeight: '88%' }]} onPress={() => {}}>
+              <View style={[s.modalCard, { maxHeight: '88%' }]}>
                 <ScrollView keyboardShouldPersistTaps="handled">
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                     <View style={{ flex: 1 }}>
@@ -15407,16 +15490,98 @@ function Home() {
                   )}
                   <Btn ghost label="X" onPress={() => setDetailId(null)} />
                 </ScrollView>
-              </Pressable>
+              </View>
             )}
-          </Pressable>
+          </View>
+        </Modal>
+
+        {/* OYUN PLANI OYUNCU DETAY MODALI (KONDİSYON, FORM, MORAL, SAKATLIK/CEZA) */}
+        <Modal visible={!!planDetailId} transparent animationType="fade" onRequestClose={() => setPlanDetailId(null)}>
+          <View style={s.modalBg}>
+            <Pressable style={StyleSheet.absoluteFill} onPress={() => setPlanDetailId(null)} />
+            {(() => {
+              const pp = planDetailId ? me.players.find((x) => x.id === planDetailId) : null;
+              if (!pp) return null;
+              const isTr = lang === 'tr';
+              const slot = assignedById.get(pp.id);
+              const inXI = !!slot;
+              const condPct = pp.inj > 0 ? clamp(45 - pp.inj * 5, 15, 45) : clamp(Math.round(78 + (pp.form - 5) * 3.5 + (pp.morale - 70) * 0.25), 55, 100);
+              const condColor = condPct >= 80 ? C.good : condPct >= 60 ? C.sec : C.warn;
+              return (
+                <View style={[s.modalCard, { maxHeight: '85%' }]}>
+                  <ScrollView>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                      <View style={{ flex: 1, paddingRight: 8 }}>
+                        <Text style={[s.dim, { color: C.accent, fontWeight: '800' }]}>
+                          {tPos(lang, pp.pos)} • {tPosName(lang, pp.pos)}{pp.pos2 ? ` | ${tPos(lang, pp.pos2)}` : ''}
+                        </Text>
+                        <Text style={[s.title, { fontSize: 19, marginTop: 2 }]}>{pp.name}</Text>
+                        <Text style={s.dim}>{pp.age}{isTr ? ' yaş' : 'y'} • {tFoot(lang, pp.foot)}</Text>
+                      </View>
+                      <View style={s.ratingBadge}>
+                        <Text style={s.ratingBadgeVal}>{pp.rating}</Text>
+                        <Text style={s.ratingBadgeLbl}>{trText(lang, 'statEff')} {Math.round(eff(pp))}</Text>
+                      </View>
+                    </View>
+
+                    <View style={[s.statGrid, { marginTop: 12 }]}>
+                      <View style={s.statBox}>
+                        <Text style={[s.statVal, { color: condColor }]}>%{condPct}</Text>
+                        <Text style={s.dim}>{isTr ? 'Kondisyon' : 'Fitness'}</Text>
+                      </View>
+                      <View style={s.statBox}>
+                        <Text style={[s.statVal, { color: pp.form >= 6.5 ? C.good : pp.form <= 4 ? C.warn : C.accent }]}>{pp.form.toFixed(1)}</Text>
+                        <Text style={s.dim}>{isTr ? 'Form' : 'Form'}</Text>
+                      </View>
+                      <View style={s.statBox}>
+                        <Text style={[s.statVal, { color: pp.morale >= 75 ? C.good : pp.morale < 55 ? C.warn : C.text }]}>%{Math.round(pp.morale)}</Text>
+                        <Text style={s.dim}>{isTr ? 'Moral' : 'Morale'}</Text>
+                      </View>
+                    </View>
+
+                    {pp.inj > 0 && (
+                      <View style={[s.card, { marginHorizontal: 0, marginTop: 12, backgroundColor: C.bg, borderColor: C.warn }]}>
+                        <Text style={{ color: C.warn, fontWeight: '800', fontSize: 14 }}>
+                          🩹 {isTr ? 'SAKAT' : 'INJURED'} ({pp.inj} {isTr ? 'hafta' : 'weeks'})
+                        </Text>
+                        <Text style={[s.text, { marginTop: 4, fontSize: 13 }]}>
+                          {isTr ? 'Sakatlık Nedeni' : 'Injury Reason'}: <Text style={{ fontWeight: '800' }}>{pp.injReason || (isTr ? 'Antrenman / Maç Sakatlığı' : 'Match / Training Injury')}</Text>
+                        </Text>
+                      </View>
+                    )}
+
+                    {pp.susp > 0 && (
+                      <View style={[s.card, { marginHorizontal: 0, marginTop: 10, backgroundColor: C.bg, borderColor: C.red }]}>
+                        <Text style={{ color: C.red, fontWeight: '800', fontSize: 14 }}>
+                          🟥 {isTr ? 'CEZALI' : 'SUSPENDED'} ({pp.susp} {isTr ? 'maç' : 'match(es)'})
+                        </Text>
+                        <Text style={[s.text, { marginTop: 4, fontSize: 13 }]}>
+                          {isTr ? 'Ceza Nedeni' : 'Suspension Reason'}: <Text style={{ fontWeight: '800' }}>{pp.suspReason || (isTr ? 'Kart Cezası' : 'Card Suspension')}</Text>
+                        </Text>
+                      </View>
+                    )}
+
+                    {pp.inj === 0 && pp.susp === 0 && pp.loanStatus !== 'loaned_out' && (
+                      <Btn
+                        color={inXI ? C.warn : C.good}
+                        label={inXI ? (isTr ? "İlk 11'den Çıkar" : 'Remove from XI') : (isTr ? "İlk 11'e Al" : 'Add to XI')}
+                        onPress={() => { toggle(pp); setPlanDetailId(null); }}
+                      />
+                    )}
+                    <Btn ghost label={isTr ? 'Kapat' : 'Close'} onPress={() => setPlanDetailId(null)} />
+                  </ScrollView>
+                </View>
+              );
+            })()}
+          </View>
         </Modal>
 
         {/* TAKIM KADROSU İNCELEME MODALI */}
         <Modal visible={!!inspectedTeam} transparent animationType="fade" onRequestClose={() => setInspectTeamId(null)}>
-          <Pressable style={s.modalBg} onPress={() => setInspectTeamId(null)}>
+          <View style={s.modalBg}>
+            <Pressable style={StyleSheet.absoluteFill} onPress={() => setInspectTeamId(null)} />
             {inspectedTeam && (
-              <Pressable style={[s.modalCard, { maxHeight: '86%' }]} onPress={() => {}}>
+              <View style={[s.modalCard, { maxHeight: '86%' }]}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 }}>
                   <TeamShield teamName={inspectedTeam.name} size={42} leagueId={league.id} />
                   <View style={{ flex: 1 }}>
@@ -15460,9 +15625,9 @@ function Home() {
                   })}
                 </ScrollView>
                 <Btn ghost label="X" onPress={() => setInspectTeamId(null)} />
-              </Pressable>
+              </View>
             )}
-          </Pressable>
+          </View>
         </Modal>
 
         {/* SÖZLEŞME YENİLEME TEKLİFİ */}
@@ -15501,9 +15666,10 @@ function Home() {
 
         {/* RAKİP ANALİZİ MODALI */}
         <Modal visible={!!analysisTeam} transparent animationType="fade" onRequestClose={() => setAnalysisTeamId(null)}>
-          <Pressable style={s.modalBg} onPress={() => setAnalysisTeamId(null)}>
+          <View style={s.modalBg}>
+            <Pressable style={StyleSheet.absoluteFill} onPress={() => setAnalysisTeamId(null)} />
             {analysisTeam && (
-              <Pressable style={[s.modalCard, { maxHeight: '88%' }]} onPress={() => {}}>
+              <View style={[s.modalCard, { maxHeight: '88%' }]}>
                 <ScrollView>
                   <Text style={[s.dim, { color: C.accent, fontWeight: '800' }]}>{trText(lang, 'oppAnalysis').toUpperCase()}</Text>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 4, marginBottom: 10 }}>
@@ -15520,14 +15686,15 @@ function Home() {
                   <Pitch team={analysisTeam} lang={lang} />
                   <Btn ghost label="X" onPress={() => setAnalysisTeamId(null)} />
                 </ScrollView>
-              </Pressable>
+              </View>
             )}
-          </Pressable>
+          </View>
         </Modal>
 
         {/* OYUNCU PROFİLİ & TRANSFER TEKLİFİ */}
         <Modal visible={!!offerModal} transparent animationType="fade" onRequestClose={() => setOfferModal(null)}>
-          <Pressable style={s.modalBg} onPress={() => setOfferModal(null)}>
+          <View style={s.modalBg}>
+            <Pressable style={StyleSheet.absoluteFill} onPress={() => setOfferModal(null)} />
             {offerModal && (() => {
               const pl = offerModal.player;
               const Lx = (a: string, b: string) => (lang === 'tr' ? a : b);
@@ -15565,8 +15732,8 @@ function Home() {
                 <View style={s.statBox}><Text style={[s.statVal, color ? { color } : null]}>{val}</Text><Text style={s.dim}>{label}</Text></View>
               );
               return (
-                <Pressable style={[s.modalCard, { maxHeight: '92%' }]} onPress={() => {}}>
-                  <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+                <View style={[s.modalCard, { maxHeight: '92%' }]}>
+                  <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={true}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 }}>
                       <TeamShield teamName={offerModal.teamName} size={34} leagueId={league.id} />
                       <View style={{ flex: 1 }}>
@@ -15694,10 +15861,10 @@ function Home() {
                     <Btn label={trText(lang, 'trOfferBtn')} color={C.good} onPress={submitFutureOffer} />
                     <Btn ghost label={trText(lang, 'cancelBtn')} onPress={() => setOfferModal(null)} />
                   </ScrollView>
-                </Pressable>
+                </View>
               );
             })()}
-          </Pressable>
+          </View>
         </Modal>
 
         <ScrollView ref={mainScrollRef} contentContainerStyle={{ paddingBottom: 240 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
@@ -16254,17 +16421,22 @@ function Home() {
                               const on = !!slot;
                               const tagColor = !on ? C.dim : slot.fit === 'main' ? C.accent : slot.fit === 'sec' ? C.sec : C.red;
                               return (
-                                <Pressable key={p.id} onPress={() => toggle(p)} style={[s.row, on && { backgroundColor: C.card }]}>
-                                  <Text style={[s.cellN, { color: tagColor, width: 38, fontWeight: on ? '700' : '400', fontSize: 12 }]}>
-                                    {!on ? '-' : slot.fit === 'main' ? '11' : tPos(lang, slot.slotPos)}
-                                  </Text>
-                                  <Text style={[s.cellName, !isAvailable(p) ? { color: C.warn } : s.text]} numberOfLines={1}>
-                                    {p.name}{p.pos2 ? <Text style={s.dim}> ({tPos(lang, p.pos2)})</Text> : null}
-                                  </Text>
-                                  <Text style={[s.cell, { color: C.text, fontWeight: '700' }]}>
-                                    {on ? Math.round(Math.max(20, eff(p) - fitPenalty(p, slot.slotPos))) : Math.round(eff(p))}
-                                  </Text>
-                                </Pressable>
+                                <View key={p.id} style={[s.row, on && { backgroundColor: C.card }]}>
+                                  <Pressable onPress={() => toggle(p)} style={{ width: 38, paddingVertical: 4 }}>
+                                    <Text style={[s.cellN, { color: tagColor, width: 38, fontWeight: on ? '700' : '400', fontSize: 12 }]}>
+                                      {!on ? '+' : slot.fit === 'main' ? '11' : tPos(lang, slot.slotPos)}
+                                    </Text>
+                                  </Pressable>
+                                  <Pressable onPress={() => setPlanDetailId(p.id)} style={{ flex: 1, flexDirection: 'row', alignItems: 'center' }}>
+                                    <Text style={[s.cellName, !isAvailable(p) ? { color: C.warn } : s.text]} numberOfLines={1}>
+                                      {p.name}{p.pos2 ? <Text style={s.dim}> ({tPos(lang, p.pos2)})</Text> : null}
+                                      {p.inj > 0 ? ' 🩹' : ''}{p.susp > 0 ? ' 🟥' : ''}
+                                    </Text>
+                                    <Text style={[s.cell, { color: C.text, fontWeight: '700' }]}>
+                                      {on ? Math.round(Math.max(20, eff(p) - fitPenalty(p, slot.slotPos))) : Math.round(eff(p))}
+                                    </Text>
+                                  </Pressable>
+                                </View>
                               );
                             })}
                           </View>
@@ -16601,7 +16773,7 @@ function Home() {
 
                 <View ref={searchBoxRef} style={[s.card, { marginHorizontal: 0, marginBottom: 12 }]}>
                   <View style={s.searchBox}>
-                    <TextInput value={searchQuery} onChangeText={(txt) => { setSearchQuery(txt); setAllVisibleLimit(120); }} onFocus={focusSearchInput} placeholder="..." placeholderTextColor={C.dim} style={s.searchInput} autoCapitalize="none" autoCorrect={false} />
+                    <TextInput value={searchQuery} onChangeText={(txt) => { setSearchQuery(txt); setAllVisibleLimit(50); }} onFocus={focusSearchInput} placeholder="..." placeholderTextColor={C.dim} style={s.searchInput} autoCapitalize="none" autoCorrect={false} />
                     {hasActiveScoutFilter && <Pressable onPress={resetScoutFilters}><Text style={{ color: C.warn, fontWeight: '700' }}>X</Text></Pressable>}
                   </View>
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }}>
@@ -16681,19 +16853,30 @@ function Home() {
                 </ScrollView>
                 <Btn ghost label={trText(lang, 'trScoutBtn')} onPress={scout} />
 
-                {marketMode === 'all' && filteredAllPlayers.slice(0, hasActiveScoutFilter ? filteredAllPlayers.length : allVisibleLimit).map((entry) => {
-                  const { player: p, teamName, isMine, isFreeAgent } = entry;
-                  const sourceTeam = entry.teamId ? allWorldTeamsForSearch.find((t) => t.id === entry.teamId) : undefined;
-                  return (
-                    <Pressable key={`${entry.teamId || 'fa'}-${p.id}`} onPress={() => { if (isMine) setDetailId(p.id); else if (sourceTeam) openFutureOfferModal(sourceTeam, p); }} style={s.prow}>
-                      <View style={{ flex: 1 }}>
-                        <Text style={s.text}><Text style={{ color: C.accent, fontWeight: '700' }}>{tPos(lang, p.pos)}</Text> {p.name} ({p.rating})</Text>
-                        <Text style={s.dim}>{teamName} • {p.age}y • {tFoot(lang, p.foot)} • {fmt(p.val)}</Text>
-                      </View>
-                      {isFreeAgent && <Pressable onPress={() => signFreeAgent(p)} style={[s.mini, { backgroundColor: C.good }]}><Text style={s.miniText}>+</Text></Pressable>}
-                    </Pressable>
-                  );
-                })}
+                {marketMode === 'all' && (
+                  <>
+                    {filteredAllPlayers.slice(0, allVisibleLimit).map((entry) => {
+                      const { player: p, teamName, isMine, isFreeAgent } = entry;
+                      const sourceTeam = entry.teamId ? allWorldTeamsForSearch.find((t) => t.id === entry.teamId) : undefined;
+                      return (
+                        <Pressable key={`${entry.teamId || 'fa'}-${p.id}`} onPress={() => { if (isMine) setDetailId(p.id); else if (sourceTeam) openFutureOfferModal(sourceTeam, p); }} style={s.prow}>
+                          <View style={{ flex: 1 }}>
+                            <Text style={s.text}><Text style={{ color: C.accent, fontWeight: '700' }}>{tPos(lang, p.pos)}</Text> {p.name} ({p.rating})</Text>
+                            <Text style={s.dim}>{teamName} • {p.age}y • {tFoot(lang, p.foot)} • {fmt(p.val)}</Text>
+                          </View>
+                          {isFreeAgent && <Pressable onPress={() => signFreeAgent(p)} style={[s.mini, { backgroundColor: C.good }]}><Text style={s.miniText}>+</Text></Pressable>}
+                        </Pressable>
+                      );
+                    })}
+                    {filteredAllPlayers.length > allVisibleLimit && (
+                      <Btn
+                        ghost
+                        label={lang === 'tr' ? `Daha Fazla Göster (${filteredAllPlayers.length - allVisibleLimit} kaldı)` : `Show More (${filteredAllPlayers.length - allVisibleLimit} left)`}
+                        onPress={() => setAllVisibleLimit((v) => v + 50)}
+                      />
+                    )}
+                  </>
+                )}
 
                 {marketMode === 'sale' && filteredSaleList.map((item) => (
                   <View key={item.player.id} style={s.prow}>
