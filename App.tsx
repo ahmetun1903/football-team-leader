@@ -741,7 +741,8 @@ type RealPlayerSeed = [
  (Pos | null)?,
  number?,
  (Foot | null)?,
- (string | null)?
+ (string | null)?,
+ (number | null)?
 ];
 
 const ERZURUM_GENCLER_TEAM = 'Erzurum Üniversiteli Gençler SK';
@@ -6536,7 +6537,7 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
  </View>
  </View>
  );
-}// ---------- GELİŞİM VE TEKNİK EKİP ETKİSİ ----------
+ }// ---------- GELİŞİM VE TEKNİK EKİP ETKİSİ ----------
 function getTrainingMeta(focus?: TrainingFocus) {
  return TRAINING_PROGRAMS.find((t) => t.focus === (focus || 'Dengeli')) || TRAINING_PROGRAMS[0];
 }
@@ -7039,6 +7040,23 @@ const JERSEY_PREFS: Record<Pos, number[]> = {
  ST: [9, 19, 11, 7, 27, 29, 45],
 };
 
+function pickFreeJerseyNumber(players: Player[], pos: Pos, preferredNum?: number): number {
+ const used = new Set<number>();
+ players.forEach((p) => {
+ if (typeof p.jerseyNum === 'number' && p.jerseyNum >= 1 && p.jerseyNum <= 99) used.add(p.jerseyNum);
+ });
+ if (typeof preferredNum === 'number' && preferredNum >= 1 && preferredNum <= 99 && !used.has(Math.round(preferredNum))) {
+ return Math.round(preferredNum);
+ }
+ const prefs = JERSEY_PREFS[pos] || [];
+ const prefHit = prefs.find((num) => !used.has(num));
+ if (prefHit) return prefHit;
+ for (let n = 1; n <= 99; n++) {
+ if (!used.has(n)) return n;
+ }
+ return 99;
+}
+
 function assignAutoJerseyNumbers(players: Player[], forceReset = false): Player[] {
  const used = new Set<number>();
  if (!forceReset) {
@@ -7122,7 +7140,8 @@ const mkPlayer = (
  customWeight?: number,
  customPos2?: Pos | null,
  customFoot?: Foot | null,
- customNationKey?: string | null
+ customNationKey?: string | null,
+ customJerseyNum?: number | null
 ): Player => {
  const safePos: Pos = POS.includes(pos) ? pos : 'MO';
  const phys = generatePhysicals(safePos, customName ? `${customName}-${id}` : undefined);
@@ -7153,6 +7172,7 @@ const mkPlayer = (
  releaseClause: computeReleaseClause(valueOf(rating, age), rating, age, contract ?? rnd(1, 4)),
  traits: assignPlayerTraits({ id, name: customName, rating, age, pos: safePos }),
  stamina: 100,
+ jerseyNum: typeof customJerseyNum === 'number' && customJerseyNum >= 1 && customJerseyNum <= 99 ? Math.round(customJerseyNum) : undefined,
  };
 };
 
@@ -7288,7 +7308,7 @@ const getCustomSquadSeeds = (teamName: string): RealPlayerSeed[] | undefined => 
 // Link boşsa veya internet yoksa son indirilen kadrolar (önbellek) kullanılır.
 // Ahmet'in Drive hesabındaki "Kadrolar" klasörü (Kadro_01 ... Kadro_25 .txt dosyaları)
 const SQUADS_DRIVE_LINK = 'https://drive.google.com/drive/folders/1_IW9yqt0G66iB-Sv9UI94CgghKIWTWta';
-const SQUADS_CACHE_KEY = 'futbol-menajer-squads-cache-v2';
+const SQUADS_CACHE_KEY = 'futbol-menajer-squads-cache-v3';
 
 function driveIdFromLink(link: string): { id: string; folder: boolean } | null {
  const l = (link || '').trim();
@@ -7710,7 +7730,7 @@ function generateTeam(id: string, seed: TeamSeed, leagueObj?: League, quotaObj?:
 
  const customSeeds = getCustomSquadSeeds(seed.name);
  if (customSeeds && customSeeds.length > 0) {
- for (const [pName, pPos, pRating, pAge, pHeight, pWeight, pPos2, pPot, pFoot, pNationKey] of customSeeds) {
+ for (const [pName, pPos, pRating, pAge, pHeight, pWeight, pPos2, pPot, pFoot, pNationKey, pJerseyNum] of customSeeds) {
  const validPos: Pos = POS.includes(pPos) ? pPos : 'MO';
  const validPos2: Pos | null =
  pPos2 === undefined ? pickPos2(validPos) : pPos2 && POS.includes(pPos2) ? pPos2 : null;
@@ -7727,13 +7747,14 @@ function generateTeam(id: string, seed: TeamSeed, leagueObj?: League, quotaObj?:
  pWeight ?? undefined,
  validPos2,
  pFoot ?? undefined,
- pNationKey ?? undefined
+ pNationKey ?? undefined,
+ pJerseyNum ?? undefined
  )
  );
  }
  }
 
- const numberedPlayers = assignAutoJerseyNumbers(players, true);
+ const numberedPlayers = assignAutoJerseyNumbers(players, false);
  players.splice(0, players.length, ...numberedPlayers);
  const formation = pick(FORMATION_NAMES);
  const style = (['Dengeli', 'Dengeli', 'Hücum', 'Savunma'] as Style[])[rnd(0, 3)];
@@ -13342,7 +13363,9 @@ function Pitch({
 
   return (
     <View style={s.pitch}>
-      {visualRows.map((row, rIdx) => (
+      {visualRows.map((row, rIdx) => {
+        const nameFontSize = row.length >= 5 ? 9.5 : row.length === 4 ? 10.5 : 11.5;
+        return (
         <View key={rIdx} style={s.pitchRow}>
           {row.map(({ idx, cell }, cIdx) => {
             const p = cell?.player ?? null;
@@ -13359,11 +13382,16 @@ function Pitch({
                 <Text style={[s.dotRating, { backgroundColor: isSwapSel ? '#FACC15' : badgeBg(fit), color: fit === 'empty' ? C.dim : '#0B1120' }]}>
                   {score}{isCap ? ' ©' : ''}
                 </Text>
-                <Text style={[s.dotPos, onPressSlot && canEditRole && { color: C.accent }]}>
-                  {tPos(lang, slotPos)}{onPressSlot && canEditRole ? ' ▾' : ''}
+                <Text style={[s.dotPos, onPressSlot && canEditRole && { color: C.accent }]} numberOfLines={1}>
+                  {p && jNum ? `#${jNum} • ` : ''}{tPos(lang, slotPos)}{onPressSlot && canEditRole ? ' ▾' : ''}
                 </Text>
-                <Text style={s.dotName} numberOfLines={1}>
-                  {p ? `${jNum ? `#${jNum} ` : ''}${surname(p.name)}` : '-'}
+                <Text
+                  style={[s.dotName, { fontSize: nameFontSize }]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.78}
+                >
+                  {p ? surname(p.name) : '-'}
                 </Text>
               </>
             );
@@ -13388,7 +13416,8 @@ function Pitch({
             );
           })}
         </View>
-      ))}
+        );
+      })}
     </View>
   );
 }
@@ -14127,7 +14156,6 @@ function Live({ session, lang = 'tr', onComplete }: { session: LiveSession; lang
   const [myDef, setMyDef] = useState<DefenseHardness>(myTeam.defHard || 'Orta');
   const [myRoles, setMyRoles] = useState<TacticalRoles>(myTeam.tacticalRoles || { ...DEFAULT_TACTICAL_ROLES });
   const [myCustomSlots, setMyCustomSlots] = useState<Record<string, Pos[]> | undefined>(myTeam.customSlots);
-  const [liveSlotEditIdx, setLiveSlotEditIdx] = useState<number | null>(null);
   const [tempoCmd, setTempoCmd] = useState<MatchTempoCmd>('normal');
   const md = session.matchDay;
   const [showTactics, setShowTactics] = useState<boolean>(false);
@@ -15062,77 +15090,6 @@ function Live({ session, lang = 'tr', onComplete }: { session: LiveSession; lang
                     onPress={() => setMyRoles((r) => ({ ...r, cbSetPieceUp: !r.cbSetPieceUp }))}
                   />
                 </View>
-
-                {(() => {
-                  const liveSlots = getFormationSlots(myForm, myCustomSlots);
-                  const liveAssigned = assignSlots(sim.myXI, myForm, myCustomSlots);
-                  const editableSlots = liveSlots
-                    .map((sp, idx) => ({ sp, idx }))
-                    .filter(({ sp }) => (ALLOWED_SLOT_ROLES[sp]?.length || 0) > 1);
-                  const activeChoices = liveSlotEditIdx !== null ? (ALLOWED_SLOT_ROLES[liveSlots[liveSlotEditIdx]] || []) : [];
-                  return (
-                    <View style={{ marginTop: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: C.line }}>
-                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                        <Text style={[s.title, { fontSize: 13.5, color: C.accent }]}>
-                          📍 {lang === 'tr' ? 'Maç İçi Mevki Seçimi (Orta/Hücum)' : 'In-Match Position Roles (Mid/Fwd)'}
-                        </Text>
-                        {myCustomSlots?.[myForm] ? (
-                          <Pressable
-                            onPress={() => {
-                              const nxt = { ...(myCustomSlots || {}) };
-                              delete nxt[myForm];
-                              setMyCustomSlots(Object.keys(nxt).length ? nxt : undefined);
-                              setLiveSlotEditIdx(null);
-                            }}
-                            style={s.miniGhost}
-                          >
-                            <Text style={{ color: C.warn, fontSize: 10.5, fontWeight: '800' }}>{lang === 'tr' ? 'Sıfırla' : 'Reset'}</Text>
-                          </Pressable>
-                        ) : null}
-                      </View>
-                      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                        <View style={s.chipWrap}>
-                          {editableSlots.map(({ sp, idx }) => {
-                            const pl = liveAssigned[idx]?.player;
-                            const selected = liveSlotEditIdx === idx;
-                            return (
-                              <Chip
-                                key={`ls-${idx}`}
-                                label={`${tPos(lang, sp)}${pl ? ` #${pl.jerseyNum || ''} ${surname(pl.name).slice(0, 7)}` : ''} ▾`}
-                                on={selected}
-                                onPress={() => setLiveSlotEditIdx(selected ? null : idx)}
-                              />
-                            );
-                          })}
-                        </View>
-                      </ScrollView>
-                      {liveSlotEditIdx !== null && activeChoices.length > 1 && (
-                        <View style={{ marginTop: 8, padding: 8, borderRadius: 8, backgroundColor: C.bg, borderWidth: 1, borderColor: C.accent }}>
-                          <Text style={[s.dim, { fontSize: 11, fontWeight: '700', marginBottom: 6 }]}>
-                            {lang === 'tr'
-                              ? `${liveAssigned[liveSlotEditIdx]?.player?.name || tPos(lang, liveSlots[liveSlotEditIdx])} için uygun rol:`
-                              : `Allowed role for ${liveAssigned[liveSlotEditIdx]?.player?.name || tPos(lang, liveSlots[liveSlotEditIdx])}:`}
-                          </Text>
-                          <View style={s.chipWrap}>
-                            {activeChoices.map((ps) => (
-                              <Chip
-                                key={`pick-${ps}`}
-                                label={`${tPos(lang, ps)} • ${tPosName(lang, ps)}`}
-                                on={liveSlots[liveSlotEditIdx] === ps}
-                                onPress={() => {
-                                  const arr = [...liveSlots];
-                                  arr[liveSlotEditIdx] = ps;
-                                  setMyCustomSlots({ ...(myCustomSlots || {}), [myForm]: arr });
-                                  setLiveSlotEditIdx(null);
-                                }}
-                              />
-                            ))}
-                          </View>
-                        </View>
-                      )}
-                    </View>
-                  );
-                })()}
               </View>
             </ScrollView>
           )}
@@ -15142,6 +15099,22 @@ function Live({ session, lang = 'tr', onComplete }: { session: LiveSession; lang
       {showSubs && !sim.done ? (() => {
         const assigned = assignSlots(sim.myXI, myForm, myCustomSlots);
         const visualRows = groupSlotsByDepth(assigned);
+        const selectedCellIdx = outId ? assigned.findIndex((sl) => sl.player?.id === outId) : -1;
+        const selectedCell = selectedCellIdx >= 0 ? assigned[selectedCellIdx] : null;
+        const selectedAllowedRoles = selectedCell ? (ALLOWED_SLOT_ROLES[selectedCell.slotPos] || []) : [];
+
+        const applyLiveSlotPos = (slotIndex: number, newPos: Pos) => {
+          const curArr = [...getFormationSlots(myForm, myCustomSlots)];
+          curArr[slotIndex] = newPos;
+          setMyCustomSlots({ ...(myCustomSlots || {}), [myForm]: curArr });
+        };
+
+        const resetLiveFormationSlots = () => {
+          const nxt = { ...(myCustomSlots || {}) };
+          delete nxt[myForm];
+          setMyCustomSlots(Object.keys(nxt).length ? nxt : undefined);
+        };
+
         const swapLivePlayers = (idxA: number, idxB: number) => {
           if (idxA === idxB) return;
           setSim((prev) => {
@@ -15165,8 +15138,7 @@ function Live({ session, lang = 'tr', onComplete }: { session: LiveSession; lang
             else swapLivePlayers(liveSwapIdx, slotIdx);
             return;
           }
-          if (sim.subsUsed >= 5) return;
-          if (inId) {
+          if (inId && sim.subsUsed < 5) {
             const inPl = sim.myBench.find((x) => x.id === inId);
             if (inPl) { makeSub(p, inPl); return; }
           }
@@ -15191,21 +15163,30 @@ function Live({ session, lang = 'tr', onComplete }: { session: LiveSession; lang
         const subHint = liveSwapIdx !== null
           ? (lang === 'tr' ? '🔄 Yer değiştirme modu: Sahadaki başka bir oyuncuya dokun (iptal için aynı oyuncuya bas)' : '🔄 Swap mode: Tap another starter to swap positions')
           : inId
-          ? (lang === 'tr' ? 'Şimdi sahadan çıkacak oyuncuya dokun' : 'Now tap a starter on the pitch to swap')
+          ? (lang === 'tr' ? 'Şimdi sahadan çıkacak oyuncuya dokun' : 'Now tap a starter on the pitch to sub off')
           : outId
-          ? (lang === 'tr' ? 'Şimdi oyuna girecek yedek oyuncuya dokun' : 'Now tap a substitute from the bench')
-          : (lang === 'tr' ? 'Dokun: Değişiklik yap • Basılı tut: İki oyuncunun yerini değiştir' : 'Tap: Substitute • Long-press: Swap two starters');
+          ? (lang === 'tr' ? 'Aşağıdan mevki/rol değiştir, sahada yer değiştir veya yedekten oyuncu seç' : 'Change role below, swap on pitch, or tap a sub from bench')
+          : (lang === 'tr' ? 'Dokun: Mevki değiştir / Oyuncu çıkar • Basılı tut: Sahada yer değiştir' : 'Tap: Change role / Sub off • Long-press: Swap two starters');
 
         return (
           <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16 }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
               <Text style={[s.title, { fontSize: 15 }]}>XI ({sim.myXI.length}) • {myForm}</Text>
-              <Text style={[s.dim, { fontSize: 11, color: outId || inId ? C.good : C.dim }]}>{sim.subsUsed}/5</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                {myCustomSlots?.[myForm] ? (
+                  <Pressable onPress={resetLiveFormationSlots} style={[s.miniGhost, { paddingVertical: 3, paddingHorizontal: 8, borderColor: C.warn }]}>
+                    <Text style={{ color: C.warn, fontSize: 10.5, fontWeight: '800' }}>{lang === 'tr' ? 'Mevkileri Sıfırla' : 'Reset Roles'}</Text>
+                  </Pressable>
+                ) : null}
+                <Text style={[s.dim, { fontSize: 11, color: outId || inId ? C.good : C.dim }]}>{sim.subsUsed}/5</Text>
+              </View>
             </View>
             <Text style={[s.dim, { fontSize: 12, marginBottom: 8, color: liveSwapIdx !== null ? '#FACC15' : outId || inId ? C.accent : C.dim }]}>{subHint}</Text>
 
             <View style={s.pitch}>
-              {visualRows.map((row, rIdx) => (
+              {visualRows.map((row, rIdx) => {
+                const nameFontSize = row.length >= 5 ? 9.5 : row.length === 4 ? 10.5 : 11.5;
+                return (
                 <View key={rIdx} style={s.pitchRow}>
                   {row.map(({ idx, cell }, cIdx) => {
                     const p = cell?.player;
@@ -15213,6 +15194,7 @@ function Live({ session, lang = 'tr', onComplete }: { session: LiveSession; lang
                     const fit = cell?.fit || 'empty';
                     const en = p ? Math.round(sim.energy[p.id] ?? 100) : 0;
                     const score = p ? Math.round(Math.max(20, liveEff(p, en) - fitPenalty(p, slotPos))) : '--';
+                    const canEditRole = (ALLOWED_SLOT_ROLES[slotPos]?.length || 0) > 1;
                     const isSwapSel = liveSwapIdx === idx;
                     const isSwapTarget = liveSwapIdx !== null && liveSwapIdx !== idx;
                     const selected = !!p && outId === p.id;
@@ -15244,8 +15226,17 @@ function Live({ session, lang = 'tr', onComplete }: { session: LiveSession; lang
                         <Text style={[s.dotRating, { backgroundColor: bg, color: fit === 'empty' ? C.dim : '#0B1120' }]}>
                           {score}{p && sim.matchYellows[p.id] ? ' 🟨' : ''}
                         </Text>
-                        <Text style={s.dotPos}>{tPos(lang, slotPos)}</Text>
-                        <Text style={s.dotName} numberOfLines={1}>{p ? `${p.jerseyNum ? `#${p.jerseyNum} ` : ''}${surname(p.name)}` : '-'}</Text>
+                        <Text style={[s.dotPos, canEditRole && { color: C.accent }]} numberOfLines={1}>
+                          {p && p.jerseyNum ? `#${p.jerseyNum} • ` : ''}{tPos(lang, slotPos)}{canEditRole ? ' ▾' : ''}
+                        </Text>
+                        <Text
+                          style={[s.dotName, { fontSize: nameFontSize }]}
+                          numberOfLines={1}
+                          adjustsFontSizeToFit
+                          minimumFontScale={0.78}
+                        >
+                          {p ? surname(p.name) : '-'}
+                        </Text>
                         {p ? (
                           <Text style={{ fontSize: 10, fontWeight: '700', color: en < 55 ? C.warn : en < 75 ? C.sec : C.good }}>%{en}</Text>
                         ) : null}
@@ -15253,8 +15244,64 @@ function Live({ session, lang = 'tr', onComplete }: { session: LiveSession; lang
                     );
                   })}
                 </View>
-              ))}
+                );
+              })}
             </View>
+
+            {selectedCell && selectedCell.player && (
+              <View style={[s.card, { marginHorizontal: 0, marginTop: 10, padding: 12, backgroundColor: C.card, borderColor: C.accent }]}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[s.dim, { color: C.accent, fontWeight: '800', fontSize: 11 }]}>
+                      {tPos(lang, selectedCell.slotPos)} • {tPosName(lang, selectedCell.slotPos)}
+                    </Text>
+                    <Text style={[s.title, { fontSize: 15, marginTop: 1 }]} numberOfLines={1}>
+                      {selectedCell.player.jerseyNum ? `#${selectedCell.player.jerseyNum} ` : ''}{selectedCell.player.name}
+                    </Text>
+                  </View>
+                  <Pressable
+                    onPress={() => {
+                      const targetIdx = selectedCellIdx;
+                      setOutId(null);
+                      setInId(null);
+                      setLiveSwapIdx(targetIdx);
+                    }}
+                    style={[s.mini, { backgroundColor: C.sec, paddingHorizontal: 10, paddingVertical: 6 }]}
+                  >
+                    <Text style={[s.miniText, { fontSize: 11.5 }]}>🔄 {lang === 'tr' ? 'Yer Değiştir' : 'Swap'}</Text>
+                  </Pressable>
+                  <Pressable onPress={() => setOutId(null)} style={[s.miniGhost, { paddingHorizontal: 9, paddingVertical: 6 }]}>
+                    <Text style={[s.text, { fontSize: 12, fontWeight: '800' }]}>✕</Text>
+                  </Pressable>
+                </View>
+
+                {selectedAllowedRoles.length > 1 && (
+                  <View style={{ marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: C.line }}>
+                    <Text style={[s.dim, { fontSize: 11, fontWeight: '700', marginBottom: 6 }]}>
+                      📍 {lang === 'tr' ? 'Bu Pozisyon İçin Mevki / Rol Seç:' : 'Change Position / Role on Pitch:'}
+                    </Text>
+                    <View style={s.chipWrap}>
+                      {selectedAllowedRoles.map((ps) => (
+                        <Chip
+                          key={`live-role-${ps}`}
+                          label={`${tPos(lang, ps)} • ${tPosName(lang, ps)}`}
+                          on={selectedCell.slotPos === ps}
+                          onPress={() => applyLiveSlotPos(selectedCellIdx, ps)}
+                        />
+                      ))}
+                    </View>
+                  </View>
+                )}
+
+                {sim.subsUsed < 5 && (
+                  <Text style={[s.dim, { fontSize: 11, marginTop: 8 }]}>
+                    {lang === 'tr'
+                      ? '💡 Oyundan çıkarmak için aşağıdaki yedekler listesinden bir oyuncuya dokun.'
+                      : '💡 Tap a substitute below to sub this player off.'}
+                  </Text>
+                )}
+              </View>
+            )}
 
             <Text style={[s.title, { fontSize: 15, marginTop: 14, marginBottom: 6 }]}>{trText(lang, 'liveBench')}</Text>
             {sim.myBench.map((p) => {
@@ -15403,7 +15450,7 @@ function Live({ session, lang = 'tr', onComplete }: { session: LiveSession; lang
       </View>
     </SafeAreaView>
   );
-   }type Tab =
+  }type Tab =
  | 'ana'
  | 'lig'
  | 'avrupa'
@@ -15971,11 +16018,12 @@ function Home() {
  const applyAgreedFutureTransfers = (
  currentGame: Game,
  windowKind: 'summer' | 'winter'
- ): { game: Game; addedNames: string[] } => {
+ ): { game: Game; addedNames: string[]; addedPlayerIds: string[] } => {
  const meNow = currentGame.teams.find((x) => x.id === currentGame.teamId);
- if (!meNow || !currentGame.futureTransfers.length) return { game: currentGame, addedNames: [] };
+ if (!meNow || !currentGame.futureTransfers.length) return { game: currentGame, addedNames: [], addedPlayerIds: [] };
 
  const addedNames: string[] = [];
+ const addedPlayerIds: string[] = [];
  let budget = meNow.budget;
  let myPlayers = [...meNow.players];
  const remaining: FutureTransfer[] = [];
@@ -15996,6 +16044,7 @@ function Home() {
  const joinedPlayer: Player = {
  ...ft.player,
  id: `fut-${uid()}`,
+ jerseyNum: pickFreeJerseyNumber(myPlayers, ft.player.pos, ft.player.jerseyNum),
  morale: 82,
  contract: Math.max(2, ft.player.contract),
  forSale: false, forLoan: false, loanStatus: 'none',
@@ -16006,6 +16055,7 @@ function Home() {
  };
  myPlayers.push(joinedPlayer);
  addedNames.push(`${joinedPlayer.name} (${fmt(ft.fee)})`);
+ addedPlayerIds.push(joinedPlayer.id);
 
  const srcTeam = updatedTeams.find((t) => t.id === ft.sourceTeamId);
  if (srcTeam) {
@@ -16031,6 +16081,7 @@ function Home() {
  news: extraNews.length ? [...extraNews, ...currentGame.news].slice(0, 60) : currentGame.news,
  },
  addedNames,
+ addedPlayerIds,
  };
  };
 
@@ -16176,6 +16227,14 @@ function Home() {
  };
 
  const applied = applyAgreedFutureTransfers(baseNext, isSummer ? 'summer' : 'winter');
+ if (applied.addedPlayerIds.length > 0) {
+ setTimeout(() => {
+ setJerseyPickId(applied.addedPlayerIds[0]);
+ setJerseyOnlyFree(false);
+ setJerseyQuickInput('');
+ setShowJerseyModal(true);
+ }, 60);
+ }
  if (activeSlot !== null) {
  void saveToSlot(activeSlot, applied.game);
  }
@@ -16286,11 +16345,19 @@ function Home() {
  };
 
  const handleCloseNewspaper = () => {
+ const wasAppoint = !!newspaper?.id?.startsWith('appoint-');
  setNewspaper(null);
  if (queuedLive) {
  const nextSession = queuedLive;
  setQueuedLive(null);
  setLive(nextSession);
+ return;
+ }
+ if (wasAppoint && g.week === 0 && g.jerseysSetSeason !== g.season) {
+ setJerseyPickId(null);
+ setJerseyOnlyFree(false);
+ setJerseyQuickInput('');
+ setShowJerseyModal(true);
  }
  };
 
@@ -17404,7 +17471,16 @@ function Home() {
  const oppMoves = simulateOpponentTransfers(baseState);
  if (oppMoves.length) baseState.news = [...oppMoves, ...baseState.news].slice(0, 60);
 
- const finalState = enteringWinterStart || enteringWinterBreak ? applyAgreedFutureTransfers(baseState, 'winter').game : baseState;
+ const winterApplied = enteringWinterStart || enteringWinterBreak ? applyAgreedFutureTransfers(baseState, 'winter') : null;
+ const finalState = winterApplied ? winterApplied.game : baseState;
+ if (winterApplied && winterApplied.addedPlayerIds.length > 0) {
+ setTimeout(() => {
+ setJerseyPickId(winterApplied.addedPlayerIds[0]);
+ setJerseyOnlyFree(false);
+ setJerseyQuickInput('');
+ setShowJerseyModal(true);
+ }, 80);
+ }
  setG(finalState);
  setHint(''); setMsg('');
  if (activeSlot !== null) {
@@ -17611,14 +17687,15 @@ function Home() {
  };
  });
 
- const xi = buildXI(players, tm.formation);
+ const playersWithJerseys = assignAutoJerseyNumbers(players, false);
+ const xi = buildXI(playersWithJerseys, tm.formation);
  const topAvg = xi.length ? xi.reduce((sum, id) => sum + (players.find((p) => p.id === id)?.rating || tm.rating), 0) / xi.length : tm.rating;
  const budget = isMe ? +(tm.budget + prize).toFixed(1) : tm.budget;
  const targetSpec = computeTeamSeasonTarget(league, { name: tm.name, rating: Math.round(topAvg) }, nextQuotaForMyLeague);
  return {
  ...tm,
  rating: Math.round(topAvg),
- players,
+ players: playersWithJerseys,
  budget,
  xi,
  staff: nextStaff,
@@ -17872,11 +17949,18 @@ function Home() {
  const oppMoves = simulateOpponentTransfers(baseNewSeason, 4);
  if (oppMoves.length) baseNewSeason.news = [...oppMoves, ...baseNewSeason.news].slice(0, 60);
 
- const readyNewSeason = applyAgreedFutureTransfers(baseNewSeason, 'summer').game;
+ const summerApplied = applyAgreedFutureTransfers(baseNewSeason, 'summer');
+ const readyNewSeason = summerApplied.game;
  setG(readyNewSeason);
  setDetailId(null);
- setTab('lig');
+ setTab('ana');
  setLeagueSection('tablo'); setLeagueFixCenter(null);
+ if (!readyNewSeason.over) {
+ setJerseyPickId(summerApplied.addedPlayerIds[0] || null);
+ setJerseyOnlyFree(false);
+ setJerseyQuickInput('');
+ setShowJerseyModal(true);
+ }
  if (activeSlot !== null) {
  void saveToSlot(activeSlot, readyNewSeason);
  }
@@ -18451,11 +18535,20 @@ function Home() {
 
  const promoteAge20ToFirstTeam = (p: Player) => {
  if (me.players.length >= 35) return;
+ const promotedPl: Player = {
+ ...p,
+ jerseyNum: pickFreeJerseyNumber(me.players, p.pos, p.jerseyNum),
+ morale: 85, contract: 3, forSale: false, forLoan: false, loanStatus: 'none', sellLockSeason: g.season,
+ };
  setG({
  ...g,
  academy: { ...g.academy, pendingAge20: (g.academy.pendingAge20 || []).filter((x) => x.id !== p.id) },
- teams: g.teams.map((tm) => (tm.id === me.id ? { ...tm, players: [...tm.players, { ...p, morale: 85, contract: 3, forSale: false, forLoan: false, loanStatus: 'none', sellLockSeason: g.season }] } : tm)),
+ teams: g.teams.map((tm) => (tm.id === me.id ? { ...tm, players: [...tm.players, promotedPl] } : tm)),
  });
+ setJerseyPickId(promotedPl.id);
+ setJerseyOnlyFree(false);
+ setJerseyQuickInput('');
+ setShowJerseyModal(true);
  };
 
  const releaseAge20ToFree = (p: Player) => {
@@ -18998,7 +19091,9 @@ function Home() {
  return;
  }
  const bought: Player = {
- ...item.player, id: `tr-${uid()}`, morale: 80, contract: 3, forSale: false, forLoan: false,
+ ...item.player, id: `tr-${uid()}`,
+ jerseyNum: pickFreeJerseyNumber(me.players, item.player.pos, item.player.jerseyNum),
+ morale: 80, contract: 3, forSale: false, forLoan: false,
  unhappy: false, benchStreak: 0, promiseWeeks: 0, promiseApps: 0,
  releaseClause: computeReleaseClause(item.player.val, item.player.rating, item.player.age, 3),
  loanStatus: 'none', buyOptionFee: undefined, sellLockSeason: g.season,
@@ -19017,6 +19112,10 @@ function Home() {
  const trustChange = bought.rating >= me.rating + 2 ? 2 : item.fee > me.budget * 0.65 ? -2 : 1;
  const sellerOut = g.teams.some((tm) => tm.id === item.clubId) ? {} : mapAnyTeam(g, item.clubId, (tm) => ({ ...tm, budget: +(tm.budget + item.fee).toFixed(1), players: tm.players.filter((pl) => pl.id !== item.player.id), xi: tm.xi.filter((id) => id !== item.player.id) }));
  setG({ ...g, ...sellerOut, seasonFinance: finB, records: recB, trust: clamp(g.trust + trustChange, 0, 100), clubSaleList: g.clubSaleList.filter((x) => x.player.id !== item.player.id), teams: nextTeams, news: [tNews(lang, 'future_deal', { player: bought.name, club: item.clubName, amount: fmt(item.fee) }), ...g.news].slice(0, 60) });
+ setJerseyPickId(bought.id);
+ setJerseyOnlyFree(false);
+ setJerseyQuickInput('');
+ setShowJerseyModal(true);
  };
 
  const loanListedPlayer = (item: ClubListedPlayer) => {
@@ -19032,7 +19131,7 @@ function Home() {
  const weeks = item.loanWeeks ?? 16;
  const finL: SeasonFinance = { ...EMPTY_SEASON_FINANCE, ...(g.seasonFinance || {}) };
  finL.transferOut = +(finL.transferOut + item.fee).toFixed(1);
- const joined: Player = { ...item.player, id: `lin-${uid()}`, loanStatus: 'loaned_in', loanClub: item.clubName, loanWeeks: weeks, loanFee: item.fee, buyOptionFee: item.buyOptionFee, forSale: false, forLoan: false, unhappy: false, benchStreak: 0, morale: 82, contract: 1, sellLockSeason: g.season };
+ const joined: Player = { ...item.player, id: `lin-${uid()}`, jerseyNum: pickFreeJerseyNumber(me.players, item.player.pos, item.player.jerseyNum), loanStatus: 'loaned_in', loanClub: item.clubName, loanWeeks: weeks, loanFee: item.fee, buyOptionFee: item.buyOptionFee, forSale: false, forLoan: false, unhappy: false, benchStreak: 0, morale: 82, contract: 1, sellLockSeason: g.season };
  setG({
  ...g,
  seasonFinance: finL,
@@ -19040,6 +19139,10 @@ function Home() {
  teams: g.teams.map((x) => (x.id === me.id ? { ...x, budget: +(x.budget - item.fee).toFixed(1), players: [...x.players, joined], chemistry: clamp((x.chemistry ?? 72) - 4, 15, 100) } : x)),
  news: [tNews(lang, 'future_deal', { player: joined.name, club: item.clubName, amount: `${weeks}${wkU}` }), ...g.news].slice(0, 60),
  });
+ setJerseyPickId(joined.id);
+ setJerseyOnlyFree(false);
+ setJerseyQuickInput('');
+ setShowJerseyModal(true);
  };
 
  const exerciseBuyOption = (p: Player) => {
@@ -19065,12 +19168,22 @@ function Home() {
  setMsg(negF.playerReason || (lang === 'tr' ? `${p.name} kulübümüze gelmek istemedi.` : `${p.name} declined to join.`));
  return;
  }
+ const signedFa: Player = {
+ ...p,
+ jerseyNum: pickFreeJerseyNumber(me.players, p.pos, p.jerseyNum),
+ morale: 82, contract: 2, forSale: false, forLoan: false, unhappy: false, benchStreak: 0,
+ releaseClause: computeReleaseClause(p.val, p.rating, p.age, 2), loanStatus: 'none', sellLockSeason: g.season,
+ };
  setG({
  ...g,
  freeAgents: g.freeAgents.filter((x) => x.id !== p.id),
- teams: g.teams.map((x) => (x.id === me.id ? { ...x, players: [...x.players, { ...p, morale: 82, contract: 2, forSale: false, forLoan: false, unhappy: false, benchStreak: 0, releaseClause: computeReleaseClause(p.val, p.rating, p.age, 2), loanStatus: 'none', sellLockSeason: g.season }], chemistry: clamp((x.chemistry ?? 72) - 4, 15, 100) } : x)),
+ teams: g.teams.map((x) => (x.id === me.id ? { ...x, players: [...x.players, signedFa], chemistry: clamp((x.chemistry ?? 72) - 4, 15, 100) } : x)),
  news: [tNews(lang, 'free_sign', { player: p.name }), ...g.news].slice(0, 60),
  });
+ setJerseyPickId(signedFa.id);
+ setJerseyOnlyFree(false);
+ setJerseyQuickInput('');
+ setShowJerseyModal(true);
  };
 
  const renewContract = (p: Player) => {
@@ -19239,11 +19352,20 @@ function Home() {
 
  const promoteYouth = (y: Player) => {
  if (me.players.length >= 35) return;
+ const promotedY: Player = {
+ ...y,
+ jerseyNum: pickFreeJerseyNumber(me.players, y.pos, y.jerseyNum),
+ morale: 85, contract: 3, forSale: false, forLoan: false, loanStatus: 'none',
+ };
  setG({
  ...g,
  academy: { ...g.academy, youth: g.academy.youth.filter((p) => p.id !== y.id) },
- teams: g.teams.map((x) => (x.id === me.id ? { ...x, players: [...x.players, { ...y, morale: 85, contract: 3, forSale: false, forLoan: false, loanStatus: 'none' }] } : x)),
+ teams: g.teams.map((x) => (x.id === me.id ? { ...x, players: [...x.players, promotedY] } : x)),
  });
+ setJerseyPickId(promotedY.id);
+ setJerseyOnlyFree(false);
+ setJerseyQuickInput('');
+ setShowJerseyModal(true);
  };
 
  const releaseYouth = (y: Player) => setG({ ...g, academy: { ...g.academy, youth: g.academy.youth.filter((p) => p.id !== y.id) } });
@@ -19807,10 +19929,15 @@ function Home() {
               const holderByNum = new Map<number, Player>();
               me.players.forEach((p) => { if (typeof p.jerseyNum === 'number') holderByNum.set(p.jerseyNum, p); });
               const closeJerseyModal = () => {
+                const ensured = assignAutoJerseyNumbers(me.players, false);
                 setJerseyPickId(null);
                 setJerseyOnlyFree(false);
                 setJerseyQuickInput('');
-                setG({ ...g, jerseysSetSeason: g.season });
+                setG({
+                  ...g,
+                  jerseysSetSeason: g.season,
+                  teams: g.teams.map((tm) => (tm.id === me.id ? { ...tm, players: ensured } : tm)),
+                });
                 setShowJerseyModal(false);
               };
 
@@ -22302,10 +22429,10 @@ const makeStyles = () => StyleSheet.create({
  cell: { width: 36, textAlign: 'right', fontSize: 14 },
  pitch: { backgroundColor: C.pitch, borderRadius: 12, borderWidth: 1, borderColor: C.line, paddingVertical: 12, paddingHorizontal: 6, gap: 10, marginBottom: 4 },
  pitchRow: { flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center' },
- dot: { alignItems: 'center', maxWidth: 66 },
- dotRating: { backgroundColor: C.accent, color: '#0B1120', fontWeight: '800', fontSize: 12, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 10, overflow: 'hidden' },
- dotPos: { color: C.dim, fontSize: 9, fontWeight: '700', marginTop: 2 },
- dotName: { color: C.text, fontSize: 11, fontWeight: '600' },
+ dot: { flex: 1, minWidth: 0, alignItems: 'center', paddingHorizontal: 2 },
+ dotRating: { backgroundColor: C.accent, color: '#0B1120', fontWeight: '800', fontSize: 11.5, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 10, overflow: 'hidden' },
+ dotPos: { color: C.dim, fontSize: 9.5, fontWeight: '700', marginTop: 2 },
+ dotName: { color: C.text, fontSize: 11, fontWeight: '700', textAlign: 'center', width: '100%' },
  legendWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 10, paddingHorizontal: 4 },
  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
  legendDot: { width: 10, height: 10, borderRadius: 5 },
