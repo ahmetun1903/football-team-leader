@@ -649,6 +649,17 @@ type Game = {
  partnerOffers?: PartnerOffer[];
  friendlyCount?: number;
  jerseysSetSeason?: number;
+ recentSigning?: {
+ playerName: string;
+ pos: Pos;
+ rating: number;
+ age: number;
+ fee: number;
+ fromClub: string;
+ season: number;
+ signedWeek: number;
+ isBosman?: boolean;
+ };
  savedAt?: number;
 };
 type SlotSummary = {
@@ -3008,8 +3019,15 @@ const pick = <T,>(arr: T[]): T => arr[rnd(0, arr.length - 1)];
 const shuffle = <T,>(arr: T[]): T[] => [...arr].sort(() => Math.random() - 0.5);
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
 const fmt = (n: number) => `${n.toFixed(1)} M€`;
-const fmtWage = (w: number, lang: LangCode = 'tr') =>
- w < 1 ? `${Math.round(w * 1000)} ${trText(lang, 'kCurrency')}` : `${w.toFixed(2)} M€`;
+const ANNUAL_WEEKS = 38;
+const annualWageOf = (weeklyW: number) => +(weeklyW * ANNUAL_WEEKS).toFixed(2);
+const weeklyFromAnnual = (annualW: number) => +(annualW / ANNUAL_WEEKS).toFixed(4);
+const fmtWage = (w: number, lang: LangCode = 'tr') => {
+ const ann = annualWageOf(w);
+ return ann < 1 ? `${Math.round(ann * 1000)} ${trText(lang, 'kCurrency')}` : `${ann.toFixed(2)} M€`;
+};
+const fmtAnnualMoney = (ann: number, lang: LangCode = 'tr') =>
+ ann < 1 ? `${Math.round(ann * 1000)} ${trText(lang, 'kCurrency')}` : `${ann.toFixed(2)} M€`;
 const fmtPts = (n: number) => Number(n.toFixed(2)).toString();
 const uid = () => Math.random().toString(36).slice(2, 9);
 const normTr = (str: string) =>
@@ -6537,7 +6555,7 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
  </View>
  </View>
  );
- }// ---------- GELİŞİM VE TEKNİK EKİP ETKİSİ ----------
+  }// ---------- GELİŞİM VE TEKNİK EKİP ETKİSİ ----------
 function getTrainingMeta(focus?: TrainingFocus) {
  return TRAINING_PROGRAMS.find((t) => t.focus === (focus || 'Dengeli')) || TRAINING_PROGRAMS[0];
 }
@@ -6845,6 +6863,139 @@ function applyDynamicPotential(p: Player, wonAward = false): { pot: number | und
  }
  const nextPot = clamp(basePot + delta, p.rating, 97);
  return { pot: nextPot, delta: nextPot - basePot };
+}
+
+function buildTransferNewspaper(ctx: {
+ lang: LangCode;
+ season: number;
+ week: number;
+ clubName: string;
+ country: string;
+ playerName: string;
+ pos: Pos;
+ playerRating: number;
+ playerAge: number;
+ teamRating: number;
+ fee: number;
+ fromClub: string;
+ isBosman?: boolean;
+ trust: number;
+}): NewspaperIssue {
+ const isTr = ctx.lang === 'tr';
+ const clubU = ctx.clubName.toUpperCase();
+ const plU = ctx.playerName.toUpperCase();
+ const [leg1, leg2] = pickClubLegends(ctx.clubName, ctx.country, ctx.season * 17 + ctx.week * 5 + hashStr(ctx.playerName));
+ const editionMeta = isTr
+ ? `SEZON ${ctx.season} • HAFTA ${ctx.week + 1} • TRANSFER GÜNDEMİ`
+ : `SEASON ${ctx.season} • WEEK ${ctx.week + 1} • TRANSFER BULLETIN`;
+ const legendRole = isTr ? `${ctx.clubName} Efsanesi` : `${ctx.clubName} Legend`;
+ const diff = ctx.playerRating - ctx.teamRating;
+
+ // Tier classification: star (+4+), solid/fitting (-3..+3), weak (-4 or lower)
+ const isStar = diff >= 4 || ctx.playerRating >= 86;
+ const isWeak = diff <= -4;
+ const isYoung = ctx.playerAge <= 21;
+ const isVeteran = ctx.playerAge >= 31;
+
+ const tone: NewspaperTone = isStar ? 'win' : isWeak ? 'crisis' : 'preview';
+ const reasonLabel = isStar
+ ? (isTr ? 'YILDIZ TRANSFERİ' : 'MARQUEE SIGNING')
+ : isWeak
+ ? (isTr ? 'TARTIŞMALI TRANSFER' : 'QUESTIONABLE SIGNING')
+ : (isTr ? 'KADRO HAMLESİ' : 'SQUAD ADDITION');
+
+ const feeStr = ctx.isBosman ? (isTr ? 'Bedelsiz (Bosman)' : 'Free (Bosman)') : fmt(ctx.fee);
+ const ageTagTr = isYoung ? 'genç yetenek' : isVeteran ? 'tecrübeli isim' : 'olgunluk çağındaki oyuncu';
+ const ageTagEn = isYoung ? 'young prospect' : isVeteran ? 'veteran' : 'prime-age player';
+
+ const headline = isStar
+ ? (isTr
+ ? `BOMBA TRANSFER! ${clubU} KADROSUNA ${plU} KATILDI!`
+ : `BLOCKBUSTER! ${clubU} LAND MARQUEE SIGNING ${plU}!`)
+ : isWeak
+ ? (isTr
+ ? `${clubU} TRANSFERİNDE TEPKİ: ${plU} TARTIŞMA YARATTI!`
+ : `BACKLASH AT ${clubU}: ${plU} DEAL SPARKS DEBATE!`)
+ : (isTr
+ ? `${clubU} TRANSFERİ RESMİLEŞTİ: ${plU} YENİ YUVASINDA`
+ : `${clubU} COMPLETE SIGNING: ${plU} ARRIVES`);
+
+ const subhead = isStar
+ ? (isTr
+ ? `${ctx.clubName}, takım ortalamasının (${ctx.teamRating}) üzerinde güç katan ${ctx.playerName} (${ctx.playerRating} Güç, ${ctx.playerAge} yaş, ${ageTagTr}) transferini ${feeStr} bedelle ${ctx.fromClub} takımından bitirdi.`
+ : `${ctx.clubName} brought in ${ctx.playerName} (${ctx.playerRating} OVR, ${ctx.playerAge}y, ${ageTagEn}) from ${ctx.fromClub} for ${feeStr}, elevating the squad average (${ctx.teamRating}).`)
+ : isWeak
+ ? (isTr
+ ? `${ctx.clubName}, mevcut takım ortalamasının (${ctx.teamRating}) altında kalan ${ctx.playerName} (${ctx.playerRating} Güç, ${ctx.playerAge} yaş) için ${feeStr} ödedi; camiada bu hamlenin seviye yükseltip yükseltmeyeceği sorgulanıyor.`
+ : `${ctx.clubName} signed ${ctx.playerName} (${ctx.playerRating} OVR, ${ctx.playerAge}y) below the current squad average (${ctx.teamRating}) for ${feeStr}, raising questions over squad impact.`)
+ : (isTr
+ ? `${ctx.clubName}, takım seviyesine (${ctx.teamRating}) uyumlu ${ctx.playerName} (${ctx.playerRating} Güç, ${ctx.playerAge} yaş, ${ageTagTr}) ile ${feeStr} karşılığında anlaşmaya vardı.`
+ : `${ctx.clubName} signed ${ctx.playerName} (${ctx.playerRating} OVR, ${ctx.playerAge}y, ${ageTagEn}) from ${ctx.fromClub} for ${feeStr}, fitting the squad's level (${ctx.teamRating}).`);
+
+ const leg1Quote = isStar
+ ? (isTr
+ ? `"${ctx.playerName} bu takımın seviyesini bir anda yukarı çeker. ${isYoung ? 'Bu yaşta bu kaliteyle gelmesi geleceğe de büyük bir yatırım.' : isVeteran ? 'Büyük maç tecrübesiyle soyunma odasına ağırlık koyacaktır.' : 'Tam aranan kalitede bir takviye, tribünleri ayağa kaldıracak.'}"`
+ : `"${ctx.playerName} elevates this team immediately. ${isYoung ? 'Signing that quality so young is a huge investment.' : isVeteran ? 'His experience will command authority in the dressing room.' : 'Exactly the quality needed to excite the crowd.'}"`)
+ : isWeak
+ ? (isTr
+ ? `"Dürüst olmak gerekirse ${ctx.playerName} mevcut kadro kalitemizin gerisinde görünüyor. ${isVeteran ? 'Yaşını da düşününce kısa vadeli bir pansuman gibi duruyor.' : 'Henüz bu seviyenin oyuncusu değil, gelişim süreci sabır gerektirir.'}"`
+ : `"Honestly ${ctx.playerName} looks below our current standard. ${isVeteran ? 'Given his age, it feels like a stopgap rather than an upgrade.' : 'Not yet at this level—it will take patience.'}"`)
+ : (isTr
+ ? `"${ctx.playerName} takımın dengesine oturan, görev adamı bir transfer. ${isYoung ? 'Genç yaşıyla rotasyona taze kan ve rekabet getirecektir.' : isVeteran ? 'Tecrübesiyle kritik anlarda doğru kararları verecektir.' : 'Sistemin ihtiyaçlarını karşılayan mantıklı bir hamle.'}"`
+ : `"${ctx.playerName} fits the balance of the squad well. ${isYoung ? 'At his age he brings fresh energy and competition.' : isVeteran ? 'His experience will help in tight moments.' : 'A sensible addition suited to the system.'}"`);
+
+ const leg2Quote = isStar
+ ? (isTr
+ ? `"Böyle bir yıldızı kadroya katmak yönetimin ve teknik ekibin iddiasını gösteriyor; artık hedefler çok daha büyük."`
+ : `"Landing a star like this shows real ambition—expectations just jumped a notch."`)
+ : isWeak
+ ? (isTr
+ ? `"Sahadaki performansı herkesi susturabilir ama şu an beklenti temkinli. Hocanın onu doğru rolde kullanması gerekecek."`
+ : `"His pitch work can still prove doubters wrong, though expectations start cautiously."`)
+ : (isTr
+ ? `"İstikrarlı bir sezonda rotasyon derinliği ve taktik esneklik açısından değerli bir parça olacaktır."`
+ : `"A useful piece for squad depth and tactical flexibility across a long season."`);
+
+ const fanQuote = isStar
+ ? (isTr
+ ? `"İşte beklenen yıldız! ${ctx.playerName} için kombine ve bilet kuyrukları şimdiden oluştu, stadyum bu hafta tıklım tıklım dolar!"`
+ : `"That’s the star we wanted! Fans are buzzing for ${ctx.playerName}—expect a packed stadium next match!"`)
+ : isWeak
+ ? (isTr
+ ? `"Taraftarın bir kısmı bu transferden memnun değil: '${ctx.playerName} takım seviyesinin altında, keşke daha güçlü bir isim alınsaydı' yorumları öne çıkıyor."`
+ : `"Mixed-to-frustrated fan reaction: many feel ${ctx.playerName} is below squad standard and wanted a stronger name."`)
+ : isYoung
+ ? (isTr
+ ? `"Genç ${ctx.playerName}'ı sahada görmek için sabırsızlanıyoruz! Mücadele ederse tribünler onu hemen bağrına basar."`
+ : `"Excited to see young ${ctx.playerName} step up—if he works hard, the stands will back him."`)
+ : isVeteran
+ ? (isTr
+ ? `"Tecrübeli ${ctx.playerName} kritik maçlarda soğukkanlılığıyla fark yaratabilir; sahada göreceğiz."`
+ : `"Experienced ${ctx.playerName} can bring calm heads in big games—let’s see how he settles."`)
+ : (isTr
+ ? `"Taraftar ${ctx.playerName}'a sıcak bakıyor: takım oyununa katkı verirse tribünlerden tam destek alır."`
+ : `"Supporters are open to ${ctx.playerName}—if he contributes to team play, he’ll earn full backing."`);
+
+ return {
+ id: `np-tr-${ctx.season}-${ctx.week}-${hashStr(ctx.playerName)}`,
+ phase: 'post',
+ reason: isStar ? 'title_race' : isWeak ? 'relegation' : 'derby',
+ reasonLabel,
+ tone,
+ editionMeta,
+ editionTag: isStar ? (isTr ? 'YILDIZ İMZA' : 'STAR SIGNING') : (isTr ? 'TRANSFER RAPORU' : 'TRANSFER REPORT'),
+ ctaLabel: isTr ? 'Gazeteyi Kapat' : 'Close Newspaper',
+ matchLine: `${isStar ? '🌟' : isWeak ? '⚠️' : '✍️'} ${ctx.clubName} ← ${ctx.playerName} (${tPos(ctx.lang, ctx.pos)} • ${ctx.playerRating})`,
+ headline,
+ subhead,
+ legendName: leg1,
+ legendRole,
+ legendQuote: leg1Quote,
+ secondLegendName: leg2,
+ secondLegendQuote: leg2Quote,
+ fanQuote,
+ trustSnapshot: Math.round(ctx.trust),
+ };
 }
 
 function buildClubEventNewspaper(ctx: {
@@ -12729,6 +12880,18 @@ function computeMatchDay(ctx: {
  if (ctx.stage === 'Yarı Final') { reasons.push({ label: tr ? 'Kritik kupa gecesi' : 'Big cup night', delta: 0.06 }); sum += 0.06; }
  if (ctx.streak >= 3) { const d = Math.min(ctx.streak, 6) * 0.015; reasons.push({ label: tr ? `${ctx.streak} maçlık galibiyet serisi` : `${ctx.streak}-match winning run`, delta: d }); sum += d; }
  if (ctx.streak <= -3) { const d = -Math.min(-ctx.streak, 6) * 0.02; reasons.push({ label: tr ? `${-ctx.streak} maçlık mağlubiyet serisi` : `${-ctx.streak}-match losing run`, delta: d }); sum += d; }
+ if (ctx.myTeam && (ctx.myTeam as any)._recentSigningImpact) {
+ const rs = (ctx.myTeam as any)._recentSigningImpact as { playerName: string; delta: number };
+ if (Math.abs(rs.delta) >= 0.01) {
+ reasons.push({
+ label: rs.delta > 0
+ ? (tr ? `Yıldız transfer etkisi (${rs.playerName})` : `Marquee signing buzz (${rs.playerName})`)
+ : (tr ? `Tartışmalı transfer tepkisi (${rs.playerName})` : `Transfer backlash (${rs.playerName})`),
+ delta: rs.delta,
+ });
+ sum += rs.delta;
+ }
+ }
  }
  if (wk === 'rain') { reasons.push({ label: tr ? 'Yağmur' : 'Rain', delta: -0.04 }); sum -= 0.04; }
  if (wk === 'snow') { reasons.push({ label: tr ? 'Kar' : 'Snow', delta: -0.07 }); sum -= 0.07; }
@@ -15537,7 +15700,11 @@ function Home() {
  useEffect(() => { setClubModalView('menu'); }, [inspectTeamId]);
  const [analysisTeamId, setAnalysisTeamId] = useState<string | null>(null);
  const [offerModal, setOfferModal] = useState<{ teamId: string; teamName: string; player: Player } | null>(null);
+ const [offerStage, setOfferStage] = useState<1 | 2 | 3>(1);
+ const [offerIsBosman, setOfferIsBosman] = useState<boolean>(false);
  const [offerAmount, setOfferAmount] = useState<number>(0);
+ const [agreedAnnualSalary, setAgreedAnnualSalary] = useState<number>(0);
+ const [agreedContractYears, setAgreedContractYears] = useState<number>(3);
  const [swapPlayerId, setSwapPlayerId] = useState<string | null>(null);
  const [offerFeedback, setOfferFeedback] = useState<string>('');
 
@@ -16265,10 +16432,16 @@ function Home() {
  const firstPts = curTable[0]?.pts ?? 0;
  const myPts = curTable.find((r) => r.teamId === myT.id)?.pts ?? 0;
  const titleRace = myPos <= 2 && g.week >= totalW * 0.5 && firstPts - myPts <= 6;
+ const rsObj = g.recentSigning && g.recentSigning.season === g.season && (g.week - g.recentSigning.signedWeek) <= 3
+ ? g.recentSigning
+ : null;
+ const rDiff = rsObj ? rsObj.rating - myT.rating : 0;
+ const rDelta = !rsObj ? 0 : (rDiff >= 4 || rsObj.rating >= 86) ? 0.08 : rDiff <= -4 ? -0.06 : 0.02;
+ const myTeamForMd: any = rsObj ? { ...myT, _recentSigningImpact: { playerName: rsObj.playerName, delta: rDelta } } : myT;
  return computeMatchDay({
  seed: `${g.season}|${kind}|${m.home}|${m.away}|${m.week}|${m.stage || ''}|${m.leg || 0}`,
  lang, kind, stage: m.stage, week: m.week, totalWeeks: totalW,
- myTeam: myT, oppTeam: oppT, iAmHome: iAmHomeX, neutral: neutralX,
+ myTeam: myTeamForMd, oppTeam: oppT, iAmHome: iAmHomeX, neutral: neutralX,
  mgrStars: computeManagerStars(g.profile), mgrPlayed: g.profile.played,
  myPos, tableLen: curTable.length, rel: leagueObj.rel, targetRank: spec.targetRank, streak, titleRace,
  });
@@ -17473,6 +17646,35 @@ function Home() {
 
  const winterApplied = enteringWinterStart || enteringWinterBreak ? applyAgreedFutureTransfers(baseState, 'winter') : null;
  const finalState = winterApplied ? winterApplied.game : baseState;
+ if (
+ !np && !clubEventPaper &&
+ finalState.recentSigning &&
+ finalState.recentSigning.season === finalState.season &&
+ finalState.recentSigning.signedWeek === g.week &&
+ nextWeek > g.week
+ ) {
+ const rsCur = finalState.recentSigning;
+ const meCur = finalState.teams.find((x) => x.id === finalState.teamId) || finalState.teams[0];
+ const lgCur = LEAGUES.find((l) => l.id === finalState.leagueId) || LEAGUES[0];
+ if (meCur) {
+ setNewspaper(buildTransferNewspaper({
+ lang,
+ season: finalState.season,
+ week: nextWeek,
+ clubName: meCur.name,
+ country: lgCur.country,
+ playerName: rsCur.playerName,
+ pos: rsCur.pos,
+ playerRating: rsCur.rating,
+ playerAge: rsCur.age,
+ teamRating: meCur.rating,
+ fee: rsCur.fee,
+ fromClub: rsCur.fromClub,
+ isBosman: rsCur.isBosman,
+ trust: finalState.trust,
+ }));
+ }
+ }
  if (winterApplied && winterApplied.addedPlayerIds.length > 0) {
  setTimeout(() => {
  setJerseyPickId(winterApplied.addedPlayerIds[0]);
@@ -17995,6 +18197,8 @@ function Home() {
  const openFutureOfferModal = (team: Team, player: Player) => {
  setOfferFeedback('');
  setSwapPlayerId(null);
+ setOfferStage(1);
+ setOfferIsBosman(false);
  const dyn = dynamicAskPrice(player, team.xi.includes(player.id), isClubKeyPlayer(team, player.id));
  const isAff = (g.partnerships || []).some((cp) => cp.role === 'affiliate' && (cp.clubId === team.id || cp.clubName === team.name));
  setOfferAmount(isAff ? Math.max(0.5, +(dyn.ask * 0.85).toFixed(1)) : dyn.ask);
@@ -18574,41 +18778,37 @@ function Home() {
  if (detailId === p.id) setDetailId(null);
  };
 
- const submitFutureOffer = (asBosman = false) => {
+ const submitClubStage = (asBosman = false) => {
  if (!offerModal || !g.teamId) return;
+ setOfferFeedback('');
  const { teamId, teamName, player } = offerModal;
  const meNow = g.teams.find((x) => x.id === g.teamId)!;
- if (meNow.players.length + g.futureTransfers.length >= 35) { setOfferFeedback('35/35'); return; }
+ if (meNow.players.length + g.futureTransfers.length >= 35) {
+ setOfferFeedback(lang === 'tr' ? '⚠️ Kadro dolu (35/35)!' : '⚠️ Squad is full (35/35)!');
+ return;
+ }
  const curLeagueObj = LEAGUES.find((l) => l.id === g.leagueId) || LEAGUES[0];
  const curTbl = buildTable(g.teams, g.matches);
  const curRank = Math.max(1, curTbl.findIndex((r) => r.teamId === meNow.id) + 1);
  const sellerTm = findAnyTeam(teamId);
 
+ const baseAnnual = Math.max(0.4, +annualWageOf(Math.max(player.wage, wageOf(player.rating))).toFixed(2));
+ const demandAnnual = +(baseAnnual * (player.rating >= 84 ? 1.18 : 1.10)).toFixed(2);
+ const defaultYears = player.age >= 32 ? 2 : player.age <= 22 ? 4 : 3;
+
  if (asBosman) {
  const canBosman = tw.kind === 'winter' && player.contract <= 1;
  if (!canBosman) return;
- const negB = evaluateTransferNegotiation({
- player, sellerTeam: sellerTm, myTeam: meNow, myLeague: curLeagueObj,
- myEuro: g.euro, myRank: curRank, profile: g.profile, effectiveOffer: 0, isBosman: true, lang,
- });
- const playerAgrees = negB.playerChance > 0 && Math.random() < negB.playerChance;
- if (!playerAgrees) { setOfferFeedback(negB.playerReason || `${player.name} ✗`); return; }
- const newFuture: FutureTransfer = {
- id: `fut-${uid()}`, sourceTeamId: teamId, sourceTeamName: teamName,
- player: { ...player, contract: 3 }, fee: 0, agreedSeason: g.season + 1, isBosman: true,
- };
- setG({
- ...g,
- futureTransfers: [newFuture, ...g.futureTransfers],
- news: [`BOSMAN: ${player.name} (${teamName}) → ${meNow.name} (0.0 M€ • S${g.season + 1})`, ...g.news].slice(0, 60),
- });
- setSwapPlayerId(null);
- setOfferModal(null);
+ setOfferIsBosman(true);
+ setOfferAmount(0);
+ setAgreedAnnualSalary(demandAnnual);
+ setAgreedContractYears(defaultYears);
+ setOfferStage(2);
  return;
  }
 
- if (tw.open && offerAmount > meNow.budget) {
- setOfferFeedback(lang === 'tr' ? '⚠️ Bütçe yetersiz!' : '⚠️ Insufficient budget!');
+ if (offerAmount > meNow.budget) {
+ setOfferFeedback(lang === 'tr' ? '⚠️ Bütçe yetersiz! Teklifi düşürün.' : '⚠️ Insufficient budget!');
  return;
  }
 
@@ -18626,31 +18826,226 @@ function Home() {
  });
 
  const clubAccepts = neg.clubChance >= 0.99 || (neg.clubChance > 0 && Math.random() < neg.clubChance);
- if (!clubAccepts) { setOfferFeedback(neg.clubReason || `${teamName}: ~${fmt(neg.ask)}`); return; }
- const playerAgrees = neg.playerChance > 0 && Math.random() < neg.playerChance;
- if (!playerAgrees) { setOfferFeedback(neg.playerReason || `${player.name} ✗`); return; }
+ if (!clubAccepts) {
+ setOfferFeedback(
+ neg.clubReason ||
+ (lang === 'tr'
+ ? `❌ ${teamName} teklifi reddetti! (Beklenti: ~${fmt(neg.ask)})`
+ : `❌ ${teamName} rejected the offer! (Asking: ~${fmt(neg.ask)})`)
+ );
+ return;
+ }
 
- const agreedSeason = tw.open ? g.season : g.season + 1;
+ setOfferIsBosman(false);
+ setAgreedAnnualSalary(demandAnnual);
+ setAgreedContractYears(defaultYears);
+ setOfferStage(2);
+ };
+
+ const submitPlayerSalaryStage = () => {
+ if (!offerModal || !g.teamId) return;
+ setOfferFeedback('');
+ const { teamId, teamName, player } = offerModal;
+ const meNow = g.teams.find((x) => x.id === g.teamId)!;
+ const curLeagueObj = LEAGUES.find((l) => l.id === g.leagueId) || LEAGUES[0];
+ const curTbl = buildTable(g.teams, g.matches);
+ const curRank = Math.max(1, curTbl.findIndex((r) => r.teamId === meNow.id) + 1);
+ const sellerTm = findAnyTeam(teamId);
+ const partnerMatch = (g.partnerships || []).find((cp) => cp.clubId === teamId || cp.clubName === teamName);
+
+ const baseAnnual = Math.max(0.4, +annualWageOf(Math.max(player.wage, wageOf(player.rating))).toFixed(2));
+ const minAcceptableAnnual = +(baseAnnual * (player.unhappy ? 0.92 : 1.02)).toFixed(2);
+
+ if (agreedAnnualSalary < minAcceptableAnnual) {
+ setOfferFeedback(
+ lang === 'tr'
+ ? `❌ ${player.name} bu yıllık maaşı kabul etmiyor! (En az ~${fmtAnnualMoney(minAcceptableAnnual, lang)}/yıl istiyor)`
+ : `❌ ${player.name} rejected this annual salary! (Wants at least ~${fmtAnnualMoney(minAcceptableAnnual, lang)}/yr)`
+ );
+ return;
+ }
+
+ const salaryRatioBonus = clamp((agreedAnnualSalary - minAcceptableAnnual) / Math.max(0.5, baseAnnual) * 0.25, 0, 0.22);
+ const neg = evaluateTransferNegotiation({
+ player, sellerTeam: sellerTm, myTeam: meNow, myLeague: curLeagueObj,
+ myEuro: g.euro, myRank: curRank, profile: g.profile, effectiveOffer: offerAmount, isBosman: offerIsBosman,
+ partnerRole: partnerMatch?.role || null, lang,
+ });
+
+ const finalPlayerChance = clamp(Math.max(0.45, neg.playerChance) + salaryRatioBonus, 0, 0.98);
+ if (neg.playerChance <= 0 || Math.random() >= finalPlayerChance) {
+ setOfferFeedback(
+ neg.playerReason ||
+ (lang === 'tr'
+ ? `❌ ${player.name} kişisel şartlarda anlaşmaya yanaşmadı.`
+ : `❌ ${player.name} declined personal terms.`)
+ );
+ return;
+ }
+
+ setOfferStage(3);
+ };
+
+ const finalizeTransferSigning = () => {
+ if (!offerModal || !g.teamId) return;
+ const { teamId, teamName, player } = offerModal;
+ const meNow = g.teams.find((x) => x.id === g.teamId)!;
+ if (meNow.players.length >= 35) {
+ setOfferFeedback(lang === 'tr' ? '⚠️ Kadro dolu (35/35)!' : '⚠️ Squad is full (35/35)!');
+ return;
+ }
+
+ const weeklySalary = weeklyFromAnnual(agreedAnnualSalary);
+ const contractYears = clamp(agreedContractYears, 1, 5);
+
+ if (offerIsBosman) {
  const newFuture: FutureTransfer = {
  id: `fut-${uid()}`, sourceTeamId: teamId, sourceTeamName: teamName,
- player: { ...player }, fee: +offerAmount.toFixed(1), agreedSeason, swapPlayerId: swapPl?.id,
+ player: { ...player, wage: weeklySalary, contract: contractYears },
+ fee: 0, agreedSeason: g.season + 1, isBosman: true,
  };
- const trustImpact = player.rating >= meNow.rating + 3 ? 2 : offerAmount > meNow.budget * 0.6 ? -2 : 1;
- const nextTrust = clamp(g.trust + trustImpact, 0, 100);
- const nextTeams = swapPl
- ? g.teams.map((tm) => (tm.id === meNow.id ? { ...tm, players: tm.players.filter((x) => x.id !== swapPl.id), xi: tm.xi.filter((id) => id !== swapPl.id) } : tm))
- : g.teams;
- const dealText = swapPl
- ? `TAKAS ANLAŞMASI: ${player.name} (${teamName}) ← ${fmt(offerAmount)} + ${swapPl.name}`
- : tNews(lang, 'future_deal', { player: player.name, club: teamName, amount: fmt(offerAmount) });
-
  setG({
- ...g, teams: nextTeams, trust: nextTrust, over: nextTrust <= 0, overReason: nextTrust <= 0 ? 'trust' : g.overReason,
+ ...g,
  futureTransfers: [newFuture, ...g.futureTransfers],
- news: [dealText, ...g.news].slice(0, 60),
+ news: [
+ lang === 'tr'
+ ? `✍️ BOSMAN İMZASI: ${player.name} (${teamName}) → ${meNow.name} (Yıllık ${fmtAnnualMoney(agreedAnnualSalary, lang)} • S${g.season + 1})`
+ : `✍️ BOSMAN SIGNED: ${player.name} (${teamName}) → ${meNow.name} (${fmtAnnualMoney(agreedAnnualSalary, lang)}/yr • S${g.season + 1})`,
+ ...g.news,
+ ].slice(0, 60),
  });
  setSwapPlayerId(null);
  setOfferModal(null);
+ setMsg(
+ lang === 'tr'
+ ? `✍️ ${player.name} ile Bosman ön sözleşmesi imzalandı! Sezon sonunda kadroya katılacak.`
+ : `✍️ Bosman pre-contract signed with ${player.name}! Joins next season.`
+ );
+ return;
+ }
+
+ const fee = +offerAmount.toFixed(1);
+ if (fee > meNow.budget) {
+ setOfferFeedback(lang === 'tr' ? '⚠️ Bütçe yetersiz!' : '⚠️ Insufficient budget!');
+ return;
+ }
+
+ const swapPl = swapPlayerId ? meNow.players.find((x) => x.id === swapPlayerId) : undefined;
+ const joinedPlayer: Player = {
+ ...player,
+ id: `tr-${uid()}`,
+ jerseyNum: pickFreeJerseyNumber(meNow.players, player.pos, player.jerseyNum),
+ wage: weeklySalary,
+ contract: contractYears,
+ morale: 85,
+ forSale: false,
+ forLoan: false,
+ loanStatus: 'none',
+ unhappy: false,
+ benchStreak: 0,
+ promiseWeeks: 0,
+ promiseApps: 0,
+ releaseClause: computeReleaseClause(player.val, player.rating, player.age, contractYears),
+ loanClub: undefined,
+ loanWeeks: undefined,
+ loanWageShare: undefined,
+ loanFee: undefined,
+ buyOptionFee: undefined,
+ sellLockSeason: g.season,
+ };
+
+ const finTr: SeasonFinance = { ...EMPTY_SEASON_FINANCE, ...(g.seasonFinance || {}) };
+ finTr.transferOut = +(finTr.transferOut + fee).toFixed(1);
+ const recTr: CareerRecords = { ...EMPTY_RECORDS, ...(g.records || {}) };
+ if (fee > (recTr.recordBuy?.fee ?? 0)) {
+ recTr.recordBuy = { name: joinedPlayer.name, club: teamName, fee, season: g.season };
+ }
+
+ const trustImpact = player.rating >= meNow.rating + 3 ? 2 : fee > meNow.budget * 0.6 ? -2 : 1;
+ const nextTrust = clamp(g.trust + trustImpact, 0, 100);
+
+ const nextTeams = g.teams.map((tm) => {
+ if (tm.id === meNow.id) {
+ const filtered = swapPl ? tm.players.filter((x) => x.id !== swapPl.id) : tm.players;
+ const nextXi = swapPl ? tm.xi.filter((id) => id !== swapPl.id) : tm.xi;
+ return {
+ ...tm,
+ budget: +(tm.budget - fee).toFixed(1),
+ players: [...filtered, joinedPlayer],
+ xi: nextXi,
+ chemistry: clamp((tm.chemistry ?? 72) - 3, 15, 100),
+ };
+ }
+ if (tm.id === teamId) {
+ const kept = tm.players.filter((x) => x.id !== player.id);
+ const withSwap = swapPl ? [...kept, { ...swapPl, id: `swp-${uid()}`, forSale: false, forLoan: false }] : kept;
+ return {
+ ...tm,
+ budget: +(tm.budget + fee).toFixed(1),
+ players: withSwap,
+ xi: tm.xi.filter((id) => id !== player.id),
+ };
+ }
+ return tm;
+ });
+
+ const sellerOut = g.teams.some((tm) => tm.id === teamId)
+ ? {}
+ : mapAnyTeam(g, teamId, (tm) => {
+ const kept = tm.players.filter((x) => x.id !== player.id);
+ const withSwap = swapPl ? [...kept, { ...swapPl, id: `swp-${uid()}`, forSale: false, forLoan: false }] : kept;
+ return {
+ ...tm,
+ budget: +(tm.budget + fee).toFixed(1),
+ players: withSwap,
+ xi: tm.xi.filter((id) => id !== player.id),
+ };
+ });
+
+ const signNews = swapPl
+ ? (lang === 'tr'
+ ? `✍️ TRANSFER & TAKAS: ${joinedPlayer.name} (${teamName}) → ${meNow.name} (${fmt(fee)} + ${swapPl.name} • Yıllık ${fmtAnnualMoney(agreedAnnualSalary, lang)})`
+ : `✍️ SIGNED & SWAP: ${joinedPlayer.name} (${teamName}) → ${meNow.name} (${fmt(fee)} + ${swapPl.name} • ${fmtAnnualMoney(agreedAnnualSalary, lang)}/yr)`)
+ : (lang === 'tr'
+ ? `✍️ RESMİ İMZA: ${joinedPlayer.name} (${teamName}) → ${meNow.name} (${fmt(fee)} • Yıllık ${fmtAnnualMoney(agreedAnnualSalary, lang)})`
+ : `✍️ OFFICIAL SIGNING: ${joinedPlayer.name} (${teamName}) → ${meNow.name} (${fmt(fee)} • ${fmtAnnualMoney(agreedAnnualSalary, lang)}/yr)`);
+
+ setG({
+ ...g,
+ ...sellerOut,
+ teams: nextTeams,
+ recentSigning: {
+ playerName: joinedPlayer.name,
+ pos: joinedPlayer.pos,
+ rating: joinedPlayer.rating,
+ age: joinedPlayer.age,
+ fee,
+ fromClub: teamName,
+ season: g.season,
+ signedWeek: g.week,
+ isBosman: false,
+ },
+ trust: nextTrust,
+ over: nextTrust <= 0,
+ overReason: nextTrust <= 0 ? 'trust' : g.overReason,
+ seasonFinance: finTr,
+ records: recTr,
+ clubSaleList: g.clubSaleList.filter((x) => x.player.id !== player.id),
+ clubLoanList: g.clubLoanList.filter((x) => x.player.id !== player.id),
+ news: [signNews, ...g.news].slice(0, 60),
+ });
+
+ setSwapPlayerId(null);
+ setOfferModal(null);
+ setJerseyPickId(joinedPlayer.id);
+ setJerseyOnlyFree(false);
+ setJerseyQuickInput('');
+ setShowJerseyModal(true);
+ setMsg(
+ lang === 'tr'
+ ? `✅ ${joinedPlayer.name} resmi imzayı attı ve kadromuza katıldı!`
+ : `✅ ${joinedPlayer.name} signed the contract and joined the squad!`
+ );
  };
 
  if (g.over || leaveView) {
@@ -19506,7 +19901,7 @@ function Home() {
  +{weeklyDevGain(detailPlayer, detailPlayer.loanStatus === 'loaned_out', me.staff, me.trainingFocus, trainingFacLvl).toFixed(1)}/{wkU} • Form {detailPlayer.form.toFixed(1)} • {lang === 'tr' ? 'Kondisyon' : 'Stamina'} %{Math.round(detailPlayer.stamina ?? 100)}
  </Text>
  <Text style={[s.dim, { marginTop: 4 }]}>
- {fmt(detailPlayer.val)} • {fmtWage(effectiveWage(detailPlayer), lang)}/{wkU} • {detailPlayer.contract}Y • {tSquadRole(lang, inferSquadRole(detailPlayer, me.players))}
+ {fmt(detailPlayer.val)} • {fmtWage(effectiveWage(detailPlayer), lang)}/{lang === 'tr' ? 'yıl' : 'yr'} • {detailPlayer.contract}Y • {tSquadRole(lang, inferSquadRole(detailPlayer, me.players))}
  </Text>
  {(detailPlayer.releaseClause || detailPlayer.sellOnPct) ? (
  <Text style={[s.dim, { marginTop: 4, color: C.accent }]}>
@@ -19732,8 +20127,8 @@ function Home() {
  <Text style={[s.text, { fontWeight: '800' }]}>{fmt(coachModal.fee)}</Text>
  </View>
  <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 }}>
- <Text style={s.dim}>{isTr ? 'Haftalık Maaş' : 'Weekly Wage'}</Text>
- <Text style={[s.text, { fontWeight: '700' }]}>{fmtWage(coachModal.wage, lang)}/{wkU}</Text>
+ <Text style={s.dim}>{isTr ? 'Yıllık Maaş' : 'Annual Salary'}</Text>
+ <Text style={[s.text, { fontWeight: '700' }]}>{fmtWage(coachModal.wage, lang)}/{isTr ? 'yıl' : 'yr'}</Text>
  </View>
  <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 }}>
  <Text style={s.dim}>{isTr ? 'Mevcut Antrenör' : 'Current Coach'}</Text>
@@ -19816,8 +20211,8 @@ function Home() {
  <Text style={s.text}>{fmt(pl.val)}</Text>
  </View>
  <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 }}>
- <Text style={s.dim}>{isTr ? 'Haftalık Maaş' : 'Weekly Wage'}</Text>
- <Text style={s.text}>{fmtWage(pl.wage, lang)}/{wkU}</Text>
+ <Text style={s.dim}>{isTr ? 'Yıllık Maaş' : 'Annual Salary'}</Text>
+ <Text style={s.text}>{fmtWage(pl.wage, lang)}/{isTr ? 'yıl' : 'yr'}</Text>
  </View>
  </View>
 
@@ -20424,13 +20819,15 @@ function Home() {
  </View>
  </Modal>
 
- {/* OYUNCU PROFİLİ & TRANSFER TEKLİFİ */}
- <Modal visible={!!offerModal} transparent animationType="fade" onRequestClose={() => setOfferModal(null)}>
+ {/* OYUNCU PROFİLİ & 3 AŞAMALI TRANSFER TEKLİFİ */}
+ <Modal visible={!!offerModal} transparent animationType="fade" onRequestClose={() => { setOfferStage(1); setOfferFeedback(''); setOfferModal(null); }}>
  <View style={s.modalBg}>
- <Pressable style={StyleSheet.absoluteFill} onPress={() => setOfferModal(null)} />
+ <Pressable style={StyleSheet.absoluteFill} onPress={() => { setOfferStage(1); setOfferFeedback(''); setOfferModal(null); }} />
  {offerModal && (() => {
  const pl = offerModal.player;
- const Lx = (a: string, b: string) => (lang === 'tr' ? a : b);
+ const isTr = lang === 'tr';
+ const Lx = (a: string, b: string) => (isTr ? a : b);
+ const yrU = isTr ? 'yıl' : 'yr';
  const nat = resolvePlayerNation(pl, league.country);
  const sellerTeam = findAnyTeam(offerModal.teamId);
  const sellerStarter = !!sellerTeam && sellerTeam.xi.includes(pl.id);
@@ -20444,16 +20841,12 @@ function Home() {
  const offerPartner = (g.partnerships || []).find((cp) => cp.clubId === offerModal.teamId || cp.clubName === offerModal.teamName);
  const neg = evaluateTransferNegotiation({
  player: pl, sellerTeam, myTeam: me, myLeague: league, myEuro: g.euro,
- myRank: pos, profile: g.profile, effectiveOffer: effOffer, isBosman: false,
+ myRank: pos, profile: g.profile, effectiveOffer: effOffer, isBosman: offerIsBosman,
  partnerRole: offerPartner?.role || null, lang,
  });
  const ask = neg.ask;
- const dyn = { ask: neg.ask, tags: neg.tags };
  const clubChance = neg.clubChance;
- const playerChance = neg.playerChance;
- const total = neg.total;
  const isShortlisted = (g.shortlist || []).includes(pl.id);
- const totalColor = total >= 0.6 ? C.good : total >= 0.3 ? '#F59E0B' : C.warn;
  const myXiSame = me.xi.map((id) => me.players.find((x) => x.id === id)).filter((x): x is Player => !!x && x.pos === pl.pos).sort((x, y) => y.rating - x.rating);
  const weakest = myXiSame[myXiSame.length - 1];
  const bestSame = [...me.players].filter((x) => x.pos === pl.pos).sort((x, y) => y.rating - x.rating)[0];
@@ -20467,10 +20860,16 @@ function Home() {
  : { txt: Lx('Yedek kalır', 'Would be a backup'), color: C.warn };
  const squadCount = me.players.length + g.futureTransfers.length;
  const step = offerAmount < 10 ? 0.5 : offerAmount < 50 ? 1 : 5;
- const wageNow = effectiveWage(pl);
+ const currentAnnualWage = annualWageOf(effectiveWage(pl));
+ const myAnnualWageBill = annualWageOf(myWageBill);
+ const baseExpectedAnnual = Math.max(0.4, +annualWageOf(Math.max(pl.wage, wageOf(pl.rating))).toFixed(2));
+ const demandAnnual = +(baseExpectedAnnual * (pl.rating >= 84 ? 1.18 : 1.10)).toFixed(2);
+ const salaryStep = agreedAnnualSalary < 2 ? 0.1 : agreedAnnualSalary < 10 ? 0.25 : 0.5;
+ const salaryAcceptChance = clamp(Math.round(50 + ((agreedAnnualSalary - baseExpectedAnnual) / Math.max(0.4, baseExpectedAnnual)) * 180), 5, 99);
  const goalsAll = pl.goals + pl.euGoals + pl.cupGoals;
  const assistsAll = pl.assists + pl.euAssists + pl.cupAssists;
  const appsAll = pl.apps + pl.euApps + pl.cupApps;
+
  const bar = (v: number, col: string) => (
  <View style={{ height: 6, borderRadius: 3, backgroundColor: C.line, overflow: 'hidden', marginTop: 4 }}>
  <View style={{ width: `${Math.round(clamp(v, 0, 1) * 100)}%`, height: 6, backgroundColor: col }} />
@@ -20479,8 +20878,49 @@ function Home() {
  const box = (label: string, val: string, color?: string) => (
  <View style={s.statBox}><Text style={[s.statVal, color ? { color } : null]}>{val}</Text><Text style={s.dim}>{label}</Text></View>
  );
+ const cancelAll = () => {
+ setOfferStage(1);
+ setOfferIsBosman(false);
+ setOfferFeedback('');
+ setSwapPlayerId(null);
+ setOfferModal(null);
+ };
+
+ const stageSteps = [
+ { num: 1, title: Lx('1. Kulüp Teklifi', '1. Club Bid') },
+ { num: 2, title: Lx('2. Oyuncu Maaşı', '2. Player Terms') },
+ { num: 3, title: Lx('3. Resmi İmza', '3. Sign Contract') },
+ ];
+
  return (
- <View style={[s.modalCard, { maxHeight: '90%', padding: 14, flexShrink: 1 }]}>
+ <View style={[s.modalCard, { maxHeight: '92%', padding: 14, flexShrink: 1 }]}>
+ {/* AŞAMA GÖSTERGESİ (1 -> 2 -> 3) */}
+ <View style={{ flexDirection: 'row', gap: 6, marginBottom: 10 }}>
+ {stageSteps.map((st) => {
+ const done = offerStage > st.num;
+ const active = offerStage === st.num;
+ return (
+ <View
+ key={st.num}
+ style={{
+ flex: 1,
+ paddingVertical: 5,
+ paddingHorizontal: 4,
+ borderRadius: 8,
+ alignItems: 'center',
+ backgroundColor: active ? C.accent : done ? 'rgba(34, 197, 94, 0.18)' : C.bg,
+ borderWidth: 1,
+ borderColor: active ? C.accent : done ? C.good : C.line,
+ }}
+ >
+ <Text style={{ color: active ? '#0B1120' : done ? C.good : C.dim, fontSize: 10.5, fontWeight: '900' }} numberOfLines={1}>
+ {done ? '✓ ' : ''}{st.title}
+ </Text>
+ </View>
+ );
+ })}
+ </View>
+
  {/* SABİT ÜST OYUNCU BAŞLIĞI */}
  <View style={{ paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: C.line }}>
  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 }}>
@@ -20512,23 +20952,19 @@ function Home() {
  <ArchetypeBadge player={pl} lang={lang} />
  </View>
 
- {/* KAYDIRILABİLİR DETAY GÖVDESİ */}
+ {/* KAYDIRILABİLİR AŞAMA GÖVDESİ */}
  <ScrollView style={{ flexGrow: 0, maxHeight: 330 }} contentContainerStyle={{ paddingVertical: 8 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={true}>
+ {offerStage === 1 && (
+ <>
  <View style={s.statGrid}>
  {box(Lx('Maç', 'Apps'), String(appsAll))}
  {box(Lx('Gol', 'Goals'), String(goalsAll), C.accent)}
  {box(Lx('Asist', 'Assists'), String(assistsAll), C.good)}
  {box('Form', pl.form.toFixed(1), pl.form >= 6.5 ? C.good : pl.form <= 4 ? C.warn : undefined)}
  </View>
- {(pl.inj > 0 || pl.susp > 0 || pl.retiring) ? (
- <Text style={{ color: C.warn, fontWeight: '700', fontSize: 12, marginTop: 6 }}>
- {pl.inj > 0 ? `🩹 ${Lx('Sakat', 'Injured')} ${pl.inj}${wkU} ` : ''}{pl.susp > 0 ? `⛔ ${Lx('Cezalı', 'Banned')} ${pl.susp} ` : ''}{pl.retiring ? `🏁 ${Lx('Emeklilik yolunda', 'Retiring')}` : ''}
- </Text>
- ) : null}
 
- {/* SÖZLEŞME & DEĞER */}
  <View style={[s.card, { marginHorizontal: 0, marginTop: 8, padding: 10, backgroundColor: C.bg }]}>
- <Text style={[s.dim, { fontWeight: '800', color: C.accent, fontSize: 11 }]}>{Lx('SÖZLEŞME & DEĞER', 'CONTRACT & VALUE')}</Text>
+ <Text style={[s.dim, { fontWeight: '800', color: C.accent, fontSize: 11 }]}>{Lx('SÖZLEŞME & MEVCUT MAAŞ', 'CONTRACT & CURRENT SALARY')}</Text>
  <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 5 }}>
  <Text style={[s.dim, { fontSize: 12 }]}>{Lx('Piyasa değeri', 'Market value')}</Text><Text style={[s.text, { fontSize: 12.5 }]}>{fmt(pl.val)}</Text>
  </View>
@@ -20536,10 +20972,11 @@ function Home() {
  <Text style={[s.dim, { fontSize: 12 }]}>{Lx('Kulübün istediği', 'Asking price')}</Text><Text style={[s.text, { fontSize: 12.5, fontWeight: '800' }]}>{fmt(ask)}</Text>
  </View>
  <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 3 }}>
- <Text style={[s.dim, { fontSize: 12 }]}>{Lx('Haftalık maaş', 'Weekly wage')}</Text><Text style={[s.text, { fontSize: 12.5 }]}>{fmtWage(wageNow, lang)}/{wkU}</Text>
+ <Text style={[s.dim, { fontSize: 12 }]}>{Lx('Mevcut yıllık maaşı', 'Current annual salary')}</Text>
+ <Text style={[s.text, { fontSize: 12.5, fontWeight: '700' }]}>{fmtAnnualMoney(currentAnnualWage, lang)}/{yrU}</Text>
  </View>
  <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 3 }}>
- <Text style={[s.dim, { fontSize: 12 }]}>{Lx('Sözleşme', 'Contract')}</Text><Text style={[s.text, { fontSize: 12.5 }]}>{pl.contract} {Lx('yıl', 'yrs')}</Text>
+ <Text style={[s.dim, { fontSize: 12 }]}>{Lx('Sözleşme süresi', 'Contract')}</Text><Text style={[s.text, { fontSize: 12.5 }]}>{pl.contract} {yrU}</Text>
  </View>
  {pl.releaseClause ? (
  <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 3 }}>
@@ -20549,7 +20986,6 @@ function Home() {
  ) : null}
  </View>
 
- {/* TAKIMINA ETKİSİ */}
  <View style={[s.card, { marginHorizontal: 0, marginTop: 8, padding: 10, backgroundColor: C.bg }]}>
  <Text style={[s.dim, { fontWeight: '800', color: C.accent, fontSize: 11 }]}>{Lx('TAKIMINA ETKİSİ', 'IMPACT ON YOUR SQUAD')}</Text>
  <Text style={{ color: verdict.color, fontWeight: '800', fontSize: 13, marginTop: 4 }}>{verdict.txt}</Text>
@@ -20559,14 +20995,10 @@ function Home() {
  <Text style={[s.dim, { fontSize: 11.5, marginTop: 2 }]}>
  {Lx('Kadro', 'Squad')} {squadCount}/35 → {squadCount + 1}/35 • {Lx('Bütçe', 'Budget')} {fmt(me.budget)} → {fmt(Math.max(0, me.budget - offerAmount))}
  </Text>
- <Text style={[s.dim, { fontSize: 11.5, marginTop: 2 }]}>
- {Lx('Haftalık maaş', 'Weekly wage')} {fmtWage(myWageBill, lang)} → {fmtWage(myWageBill + wageNow, lang)}
- </Text>
  </View>
 
- {/* TRANSFER TEKLİFİN */}
  <View style={[s.card, { marginHorizontal: 0, marginTop: 8, padding: 10, backgroundColor: C.bg }]}>
- <Text style={[s.dim, { fontWeight: '800', color: C.accent, fontSize: 11 }]}>{Lx('TRANSFER TEKLİFİN', 'YOUR OFFER')}</Text>
+ <Text style={[s.dim, { fontWeight: '800', color: C.accent, fontSize: 11 }]}>{Lx('AŞAMA 1 • KULÜBE BONSERVİS TEKLİFİN', 'STAGE 1 • CLUB TRANSFER BID')}</Text>
  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 6 }}>
  <Pressable onPress={() => { setOfferFeedback(''); setOfferAmount((v) => Math.max(0.5, +(v - step).toFixed(1))); }} style={[s.miniGhost, { paddingHorizontal: 14, paddingVertical: 8 }]}>
  <Text style={[s.text, { fontWeight: '800' }]}>-{step}</Text>
@@ -20596,36 +21028,18 @@ function Home() {
 
  <View style={{ marginTop: 10 }}>
  <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
- <Text style={[s.dim, { fontSize: 11.5 }]}>{Lx('Kulüp kabul eder', 'Club accepts')}</Text>
+ <Text style={[s.dim, { fontSize: 11.5 }]}>{Lx('Kulübün kabul ihtimali', 'Club acceptance chance')}</Text>
  <Text style={[s.text, { fontSize: 12, fontWeight: '700' }]}>{clubChance === 1 ? Lx('Kesin', 'Certain') : clubChance === 0 ? Lx('Reddeder', 'Rejects') : `~%${Math.round(clubChance * 100)}`}</Text>
  </View>
- {bar(clubChance, clubChance >= 1 ? C.good : clubChance > 0 ? '#F59E0B' : C.warn)}
- <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>
- <Text style={[s.dim, { fontSize: 11.5 }]}>{Lx('Oyuncu ikna olur', 'Player agrees')}</Text>
- <Text style={[s.text, { fontSize: 12, fontWeight: '700' }]}>~%{Math.round(playerChance * 100)}</Text>
+ {bar(clubChance, clubChance >= 0.7 ? C.good : clubChance > 0 ? '#F59E0B' : C.warn)}
  </View>
- {bar(playerChance, playerChance >= 0.7 ? C.good : '#F59E0B')}
- <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>
- <Text style={[s.text, { fontSize: 12, fontWeight: '800' }]}>{Lx('Toplam başarı şansı', 'Overall chance')}</Text>
- <Text style={{ color: totalColor, fontSize: 12.5, fontWeight: '800' }}>~%{Math.round(total * 100)}</Text>
- </View>
- {bar(total, totalColor)}
- </View>
- {dyn.tags.length > 0 && (
- <Text style={[s.dim, { fontSize: 11, marginTop: 6, color: C.accent }]}>
- 💡 {dyn.tags.join(' • ')} (~{fmt(ask)})
- </Text>
- )}
+
  {!!neg.clubReason && (
- <Text style={[s.dim, { fontSize: 11, marginTop: 4, color: clubChance >= 0.99 ? C.good : C.warn, fontWeight: '700' }]}>
+ <Text style={[s.dim, { fontSize: 11, marginTop: 6, color: clubChance >= 0.99 ? C.good : C.warn, fontWeight: '700' }]}>
  🏟️ {neg.clubReason}
  </Text>
  )}
- {!!neg.playerReason && (
- <Text style={[s.dim, { fontSize: 11, marginTop: 4, color: C.warn, fontWeight: '700' }]}>
- 👤 {neg.playerReason}
- </Text>
- )}
+
  {swapCandidates.length > 0 && (
  <View style={{ marginTop: 8 }}>
  <Text style={[s.dim, { fontSize: 11, fontWeight: '700', marginBottom: 4 }]}>
@@ -20651,35 +21065,209 @@ function Home() {
  )}
  </View>
  )}
- <Text style={[s.dim, { fontSize: 11, marginTop: 6 }]}>
- {tw.open
- ? Lx('Anlaşma sağlanırsa oyuncu bu transfer döneminde kadroya katılır.', 'If agreed, the player joins in this transfer window.')
- : Lx('Anlaşma sağlanırsa oyuncu bir sonraki transfer döneminde kadroya katılır.', 'If agreed, the player joins in the next transfer window.')}
+ </View>
+ </>
+ )}
+
+ {offerStage === 2 && (
+ <>
+ <View style={[s.card, { marginHorizontal: 0, padding: 11, backgroundColor: 'rgba(34, 197, 94, 0.12)', borderColor: C.good }]}>
+ <Text style={{ color: C.good, fontWeight: '900', fontSize: 13 }}>
+ ✅ {offerIsBosman
+ ? Lx('Bosman Ön Sözleşme Görüşmesi Başladı!', 'Bosman Pre-Contract Talks Open!')
+ : Lx(`${offerModal.teamName} bonservis teklifini kabul etti! (${fmt(offerAmount)})`, `${offerModal.teamName} accepted your bid! (${fmt(offerAmount)})`)}
+ </Text>
+ <Text style={[s.dim, { fontSize: 11.5, marginTop: 3 }]}>
+ {Lx(
+ 'Şimdi oyuncuyla yıllık maaş ve sözleşme süresi üzerinde anlaşmalısın.',
+ 'Now agree on annual salary and contract length with the player.'
+ )}
  </Text>
  </View>
+
+ <View style={[s.card, { marginHorizontal: 0, marginTop: 8, padding: 11, backgroundColor: C.bg }]}>
+ <Text style={[s.dim, { fontWeight: '800', color: C.accent, fontSize: 11 }]}>
+ {Lx('AŞAMA 2 • YILLIK MAAŞ PAZARLIĞI', 'STAGE 2 • ANNUAL SALARY NEGOTIATION')}
+ </Text>
+ <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>
+ <Text style={[s.dim, { fontSize: 12 }]}>{Lx('Mevcut yıllık maaşı', 'Current annual salary')}</Text>
+ <Text style={[s.text, { fontSize: 12.5, fontWeight: '700' }]}>{fmtAnnualMoney(currentAnnualWage, lang)}/{yrU}</Text>
+ </View>
+ <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 3 }}>
+ <Text style={[s.dim, { fontSize: 12 }]}>{Lx('Oyuncunun talep ettiği yıllık maaş', 'Player annual demand')}</Text>
+ <Text style={{ color: C.accent, fontSize: 12.5, fontWeight: '800' }}>{fmtAnnualMoney(demandAnnual, lang)}/{yrU}</Text>
+ </View>
+
+ <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10 }}>
+ <Pressable
+ onPress={() => { setOfferFeedback(''); setAgreedAnnualSalary((v) => Math.max(0.2, +(v - salaryStep).toFixed(2))); }}
+ style={[s.miniGhost, { paddingHorizontal: 14, paddingVertical: 8 }]}
+ >
+ <Text style={[s.text, { fontWeight: '800' }]}>-{salaryStep}</Text>
+ </Pressable>
+ <View style={{ alignItems: 'center' }}>
+ <Text style={{ color: C.good, fontSize: 21, fontWeight: '900' }}>{fmtAnnualMoney(agreedAnnualSalary, lang)}/{yrU}</Text>
+ <Text style={[s.dim, { fontSize: 10.5 }]}>{Lx('Yıllık Net Maaş Teklifin', 'Your Annual Salary Offer')}</Text>
+ </View>
+ <Pressable
+ onPress={() => { setOfferFeedback(''); setAgreedAnnualSalary((v) => +(v + salaryStep).toFixed(2)); }}
+ style={[s.miniGhost, { paddingHorizontal: 14, paddingVertical: 8 }]}
+ >
+ <Text style={[s.text, { fontWeight: '800' }]}>+{salaryStep}</Text>
+ </Pressable>
+ </View>
+
+ <View style={{ flexDirection: 'row', gap: 6, marginTop: 8 }}>
+ {[
+ { l: Lx('Mevcut', 'Current'), v: currentAnnualWage },
+ { l: Lx('Talep', 'Demand'), v: demandAnnual },
+ { l: '+15%', v: +(demandAnnual * 1.15).toFixed(2) },
+ ].map((preset) => (
+ <Pressable
+ key={preset.l}
+ onPress={() => { setOfferFeedback(''); setAgreedAnnualSalary(Math.max(0.2, preset.v)); }}
+ style={[s.miniGhost, { flex: 1, alignItems: 'center', paddingVertical: 6 }]}
+ >
+ <Text style={[s.text, { fontSize: 11.5, fontWeight: '700' }]}>{preset.l}</Text>
+ </Pressable>
+ ))}
+ </View>
+
+ <Text style={[s.dim, { fontSize: 11.5, fontWeight: '700', marginTop: 10, marginBottom: 6 }]}>
+ {Lx('Sözleşme Süresi (Yıl)', 'Contract Length (Years)')}
+ </Text>
+ <View style={s.chipWrap}>
+ {[2, 3, 4, 5].map((yr) => (
+ <Chip
+ key={`yr-${yr}`}
+ label={`${yr} ${yrU}`}
+ on={agreedContractYears === yr}
+ onPress={() => setAgreedContractYears(yr)}
+ />
+ ))}
+ </View>
+
+ <View style={{ marginTop: 10 }}>
+ <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+ <Text style={[s.dim, { fontSize: 11.5 }]}>{Lx('Oyuncunun kabul ihtimali', 'Player acceptance chance')}</Text>
+ <Text style={[s.text, { fontSize: 12, fontWeight: '800', color: salaryAcceptChance >= 65 ? C.good : '#F59E0B' }]}>~%{salaryAcceptChance}</Text>
+ </View>
+ {bar(salaryAcceptChance / 100, salaryAcceptChance >= 65 ? C.good : '#F59E0B')}
+ </View>
+
+ <Text style={[s.dim, { fontSize: 11, marginTop: 8 }]}>
+ {Lx('Takım yıllık maaş bütçesi:', 'Team annual wage bill:')} {fmtAnnualMoney(myAnnualWageBill, lang)} → {fmtAnnualMoney(+(myAnnualWageBill + agreedAnnualSalary).toFixed(2), lang)}/{yrU}
+ </Text>
+ </View>
+ </>
+ )}
+
+ {offerStage === 3 && (
+ <>
+ <View style={[s.card, { marginHorizontal: 0, padding: 12, backgroundColor: 'rgba(34, 197, 94, 0.14)', borderColor: C.good }]}>
+ <Text style={{ color: C.good, fontWeight: '900', fontSize: 14 }}>
+ 🎉 {Lx(`${pl.name} şartları kabul etti! İmzaya hazır.`, `${pl.name} accepted personal terms! Ready to sign.`)}
+ </Text>
+ <Text style={[s.dim, { fontSize: 12, marginTop: 4 }]}>
+ {Lx(
+ 'Son imzayı attığında oyuncu resmi olarak kadromuza katılacak ve forma numarası seçimi açılacak.',
+ 'Once you sign, the player officially joins your squad and jersey selection opens.'
+ )}
+ </Text>
+ </View>
+
+ <View style={[s.card, { marginHorizontal: 0, marginTop: 8, padding: 12, backgroundColor: C.bg, borderColor: C.accent }]}>
+ <Text style={[s.dim, { fontWeight: '900', color: C.accent, fontSize: 11, marginBottom: 6 }]}>
+ {Lx('AŞAMA 3 • RESMİ SÖZLEŞME ÖZETİ', 'STAGE 3 • OFFICIAL CONTRACT SUMMARY')}
+ </Text>
+ <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 }}>
+ <Text style={s.dim}>{Lx('Oyuncu', 'Player')}</Text>
+ <Text style={[s.text, { fontWeight: '800' }]}>{pl.name} ({tPos(lang, pl.pos)} • {pl.rating})</Text>
+ </View>
+ <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 }}>
+ <Text style={s.dim}>{Lx('Eski Kulübü', 'Former Club')}</Text>
+ <Text style={s.text}>{offerModal.teamName}</Text>
+ </View>
+ <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 }}>
+ <Text style={s.dim}>{Lx('Bonservis Bedeli', 'Transfer Fee')}</Text>
+ <Text style={{ color: C.accent, fontWeight: '800' }}>{offerIsBosman ? Lx('Bedelsiz (Bosman)', 'Free (Bosman)') : fmt(offerAmount)}</Text>
+ </View>
+ {swapPl && (
+ <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 }}>
+ <Text style={s.dim}>{Lx('Takas Oyuncusu', 'Swap Player')}</Text>
+ <Text style={{ color: C.sec, fontWeight: '700' }}>{swapPl.name}</Text>
+ </View>
+ )}
+ <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 }}>
+ <Text style={s.dim}>{Lx('Yıllık Maaş', 'Annual Salary')}</Text>
+ <Text style={{ color: C.good, fontWeight: '900' }}>{fmtAnnualMoney(agreedAnnualSalary, lang)}/{yrU}</Text>
+ </View>
+ <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 }}>
+ <Text style={s.dim}>{Lx('Sözleşme Süresi', 'Contract Length')}</Text>
+ <Text style={[s.text, { fontWeight: '700' }]}>{agreedContractYears} {yrU}</Text>
+ </View>
+ <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 }}>
+ <Text style={s.dim}>{Lx('Kalan Bütçe', 'Remaining Budget')}</Text>
+ <Text style={[s.text, { fontWeight: '700' }]}>{fmt(Math.max(0, me.budget - (offerIsBosman ? 0 : offerAmount)))}</Text>
+ </View>
+ </View>
+ </>
+ )}
  </ScrollView>
 
- {/* İLK AÇILIŞTA HER ZAMAN GÖRÜNÜR SABİT ALT AKSİYON ALANI */}
+ {/* SABİT ALT AKSİYON BUTONLARI (HER AŞAMADA İLERLE + VAZGEÇ BUTONU) */}
  <View style={{ paddingTop: 8, borderTopWidth: 1, borderTopColor: C.line, marginTop: 4 }}>
- {!!offerFeedback && <Text style={[s.dim, { color: C.warn, marginBottom: 4, fontWeight: '700' }]}>{offerFeedback}</Text>}
+ {!!offerFeedback && (
+ <Text style={{ color: C.warn, marginBottom: 6, fontWeight: '800', fontSize: 12, textAlign: 'center' }}>
+ {offerFeedback}
+ </Text>
+ )}
+
+ {offerStage === 1 && (
+ <>
  {canBosman && (
  <Btn
- label={Lx('✍️ Bosman Ön Sözleşme (Bedelsiz • Sezon Sonu)', '✍️ Bosman Pre-Contract (Free • Next Season)')}
+ label={Lx('✍️ Bosman Ön Sözleşme Görüşmesine Geç (Bedelsiz)', '✍️ Proceed to Bosman Talks (Free)')}
  color={C.accent}
- onPress={() => submitFutureOffer(true)}
+ onPress={() => submitClubStage(true)}
  />
  )}
  <Pressable
- onPress={() => submitFutureOffer(false)}
+ onPress={() => submitClubStage(false)}
  style={[s.btn, { marginTop: 4, backgroundColor: C.good }]}
  >
- <Text style={s.btnText}>{trText(lang, 'trOfferBtn')} • {fmt(offerAmount)}</Text>
+ <Text style={s.btnText}>{Lx('1. Kulübe Teklif Gönder', '1. Send Club Bid')} • {fmt(offerAmount)}</Text>
  </Pressable>
+ </>
+ )}
+
+ {offerStage === 2 && (
  <Pressable
- onPress={() => setOfferModal(null)}
- style={[s.btn, s.btnGhost, { marginTop: 6, paddingVertical: 9 }]}
+ onPress={submitPlayerSalaryStage}
+ style={[s.btn, { marginTop: 4, backgroundColor: C.good }]}
  >
- <Text style={[s.btnText, { color: C.text, fontSize: 13.5 }]}>{trText(lang, 'cancelBtn')}</Text>
+ <Text style={s.btnText}>
+ {Lx('2. Oyuncuyla Maaş Anlaşması Yap', '2. Agree Annual Salary')} • {fmtAnnualMoney(agreedAnnualSalary, lang)}/{yrU}
+ </Text>
+ </Pressable>
+ )}
+
+ {offerStage === 3 && (
+ <Pressable
+ onPress={finalizeTransferSigning}
+ style={[s.btn, { marginTop: 4, backgroundColor: C.good }]}
+ >
+ <Text style={s.btnText}>
+ ✍️ {Lx('3. İmzala ve Kadroya Kat', '3. Sign & Add to Squad')}
+ </Text>
+ </Pressable>
+ )}
+
+ <Pressable
+ onPress={cancelAll}
+ style={[s.btn, s.btnGhost, { marginTop: 6, paddingVertical: 9, borderColor: C.warn }]}
+ >
+ <Text style={[s.btnText, { color: C.warn, fontSize: 13.5 }]}>{trText(lang, 'cancelBtn')}</Text>
  </Pressable>
  </View>
  </View>
@@ -20697,7 +21285,7 @@ function Home() {
  {activeSlot !== null && <Text style={s.slotPill}>S{activeSlot + 1}</Text>}
  </View>
  <Text style={s.dim}>S{g.season} • {trText(lang, 'fixWeekShort')}{Math.min(g.week + 1, totalWeeks)}/{totalWeeks} • #{pos}</Text>
- <Text style={s.dim}>{fmt(me.budget)} • -{fmt(myWageBill)}/{wkU}</Text>
+ <Text style={s.dim}>{fmt(me.budget)} • -{fmtWage(myWageBill, lang)}/{lang === 'tr' ? 'yıl' : 'yr'}</Text>
  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
  <Text style={s.dim}>{trText(lang, 'boardTrustLabel')} %{Math.round(g.trust)} • {lang === 'tr' ? 'Kimya' : 'Chem'} %{Math.round(me.chemistry ?? 72)} •</Text>
  <StarRating value={mgrStars} size={12} />
@@ -21477,7 +22065,7 @@ function Home() {
  {!!msg && <Text style={[s.dim, { color: C.accent, marginBottom: 8, fontWeight: '600' }]}>{msg}</Text>}
  <View style={[s.card, { marginHorizontal: 0, marginBottom: 10 }]}>
  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
- <Text style={s.text}>{me.players.length}/35 • {fmt(myWageBill)}/{wkU}</Text>
+ <Text style={s.text}>{me.players.length}/35 • {fmtWage(myWageBill, lang)}/{lang === 'tr' ? 'yıl' : 'yr'}</Text>
  <Pressable onPress={() => setShowJerseyModal(true)} style={[s.miniGhost, { borderColor: C.accent }]}>
  <Text style={{ color: C.accent, fontWeight: '800', fontSize: 11.5 }}>👕 {lang === 'tr' ? 'Forma No' : 'Numbers'}</Text>
  </Pressable>
@@ -21524,7 +22112,7 @@ function Home() {
  {Array.isArray(p.traits) && p.traits.length > 0 ? <Text style={{ fontSize: 11 }}> {p.traits.map((t0) => tPlayerTrait(lang, t0).icon).join('')}</Text> : null}
  </Text>
  <Text style={s.dim}>
- {p.age}y • {tFoot(lang, p.foot)} • <Text style={{ color: ARCHETYPE_TONE_COLOR[arch.tone] }}>{arch.label}</Text> • ⚡%{Math.round(p.stamina ?? 100)} • %{Math.round(p.devProgress ?? 0)} (+{gainRate.toFixed(1)}/{wkU}) • {fmtWage(effectiveWage(p), lang)}/{wkU}
+ {p.age}y • {tFoot(lang, p.foot)} • <Text style={{ color: ARCHETYPE_TONE_COLOR[arch.tone] }}>{arch.label}</Text> • ⚡%{Math.round(p.stamina ?? 100)} • %{Math.round(p.devProgress ?? 0)} (+{gainRate.toFixed(1)}/{wkU}) • {fmtWage(effectiveWage(p), lang)}/{lang === 'tr' ? 'yıl' : 'yr'}
  </Text>
  {p.loanStatus === 'loaned_out' && (
  <Text style={{ color: C.sec, fontSize: 11, fontWeight: '700', marginTop: 2 }}>
@@ -21778,7 +22366,7 @@ function Home() {
 
  <View style={[s.card, { marginHorizontal: 0, marginBottom: 14 }]}>
  <Text style={[s.title, { fontSize: 16, color: C.accent, marginBottom: 8 }]}>
- {trText(lang, 'staffSquadTitle')} ({fmtWage(totalStaffWeeklyWage(me.staff), lang)}/{wkU})
+ {trText(lang, 'staffSquadTitle')} ({fmtWage(totalStaffWeeklyWage(me.staff), lang)}/{lang === 'tr' ? 'yıl' : 'yr'})
  </Text>
  {COACH_ROLES.map((cr) => {
  const assigned = me.staff?.[cr.role];
@@ -21789,7 +22377,7 @@ function Home() {
  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
  <View style={{ flex: 1 }}>
  <Text style={[s.text, { fontWeight: '700' }]}>{assigned.name} <Text style={{ color: C.accent }}>{starStr(assigned.stars)}</Text></Text>
- <Text style={s.dim}>{assigned.age}y • {fmtWage(assigned.wage, lang)}/{wkU}</Text>
+ <Text style={s.dim}>{assigned.age}y • {fmtWage(assigned.wage, lang)}/{lang === 'tr' ? 'yıl' : 'yr'}</Text>
  </View>
  <Pressable onPress={() => dismissCoach(cr.role)} style={[s.miniGhost, { borderColor: C.warn }]}>
  <Text style={{ color: C.warn, fontWeight: '700', fontSize: 12 }}>X</Text>
@@ -21807,7 +22395,7 @@ function Home() {
  <Pressable key={c.id} onPress={() => setCoachModal(c)} style={s.prow}>
  <View style={{ flex: 1 }}>
  <Text style={s.text}>{c.name} <Text style={{ color: C.accent }}>{starStr(c.stars)}</Text></Text>
- <Text style={s.dim}>{tCoachRole(lang, c.role)} • {fmt(c.fee)} • {fmtWage(c.wage, lang)}/{wkU}</Text>
+ <Text style={s.dim}>{tCoachRole(lang, c.role)} • {fmt(c.fee)} • {fmtWage(c.wage, lang)}/{lang === 'tr' ? 'yıl' : 'yr'}</Text>
  </View>
  <Text style={[s.dim, { color: C.accent, fontWeight: '700', fontSize: 13 }]}>{lang === 'tr' ? 'İncele ›' : 'View ›'}</Text>
  </Pressable>
@@ -21849,7 +22437,7 @@ function Home() {
  <Text style={s.dim}>({p20.age}/20 • OVR {p20.rating} • {trText(lang, 'acadPotLabel')} {p20.pot ?? p20.rating})</Text>
  </Text>
  <Text style={[s.dim, { marginTop: 3 }]}>
- {tPosName(lang, p20.pos)} • {p20.height || 180}cm/{p20.weight || 75}kg • {tFoot(lang, p20.foot)} • {trText(lang, 'acadValueWage', { val: fmt(p20.val), wage: fmtWage(p20.wage, lang), wk: wkU })}
+ {tPosName(lang, p20.pos)} • {p20.height || 180}cm/{p20.weight || 75}kg • {tFoot(lang, p20.foot)} • {trText(lang, 'acadValueWage', { val: fmt(p20.val), wage: fmtWage(p20.wage, lang), wk: lang === 'tr' ? 'yıl' : 'yr' })}
  </Text>
  <Text style={[s.dim, { marginTop: 4 }]}>{trText(lang, 'acadAge20Sub')}</Text>
  <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
@@ -21882,7 +22470,7 @@ function Home() {
  OVR {y.rating} • {trText(lang, 'acadDevLabel')} %{Math.round(y.devProgress ?? 0)} • <Text style={{ color: C.good, fontWeight: '700' }}>{trText(lang, 'acadPotLabel')} {y.pot}</Text>
  </Text>
  <Text style={[s.dim, { fontSize: 11, marginTop: 2 }]}>
- {trText(lang, 'acadValueWage', { val: fmt(y.val), wage: fmtWage(y.wage, lang), wk: wkU })}
+ {trText(lang, 'acadValueWage', { val: fmt(y.val), wage: fmtWage(y.wage, lang), wk: lang === 'tr' ? 'yıl' : 'yr' })}
  </Text>
  </View>
  <Pressable onPress={() => releaseYouth(y)} style={{ padding: 4 }}>
@@ -22095,7 +22683,7 @@ function Home() {
  <View key={p.id} style={s.prow}>
  <View style={{ flex: 1 }}>
  <Text style={s.text}><Text style={{ color: C.accent, fontWeight: '700' }}>{tPos(lang, p.pos)}</Text> {p.name} ({p.rating})</Text>
- <Text style={s.dim}>{p.age}y • {tFoot(lang, p.foot)} • {fmtWage(p.wage, lang)}/{wkU}</Text>
+ <Text style={s.dim}>{p.age}y • {tFoot(lang, p.foot)} • {fmtWage(p.wage, lang)}/{lang === 'tr' ? 'yıl' : 'yr'}</Text>
  </View>
  <Pressable onPress={() => signFreeAgent(p)} style={[s.mini, { backgroundColor: C.good }]}><Text style={s.miniText}>+</Text></Pressable>
  </View>
