@@ -15613,7 +15613,7 @@ function Live({ session, lang = 'tr', onComplete }: { session: LiveSession; lang
       </View>
     </SafeAreaView>
   );
-                                 }type Tab =
+  }type Tab =
  | 'ana'
  | 'lig'
  | 'avrupa'
