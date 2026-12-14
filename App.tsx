@@ -6555,7 +6555,7 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
  </View>
  </View>
  );
-  }// ---------- GELİŞİM VE TEKNİK EKİP ETKİSİ ----------
+ }// ---------- GELİŞİM VE TEKNİK EKİP ETKİSİ ----------
 function getTrainingMeta(focus?: TrainingFocus) {
  return TRAINING_PROGRAMS.find((t) => t.focus === (focus || 'Dengeli')) || TRAINING_PROGRAMS[0];
 }
@@ -15613,7 +15613,7 @@ function Live({ session, lang = 'tr', onComplete }: { session: LiveSession; lang
       </View>
     </SafeAreaView>
   );
-  }type Tab =
+                                 }type Tab =
  | 'ana'
  | 'lig'
  | 'avrupa'
@@ -15672,7 +15672,7 @@ function Home() {
  const [planDetailId, setPlanDetailId] = useState<string | null>(null);
  const [coachModal, setCoachModal] = useState<StaffCoach | null>(null);
  const [marketItemModal, setMarketItemModal] = useState<{ mode: 'sale' | 'loan'; item: ClubListedPlayer } | null>(null);
- const [slotEditModal, setSlotEditModal] = useState<{ index: number; currentPos: Pos; playerName?: string } | null>(null);
+ const [slotEditModal, setSlotEditModal] = useState<{ index: number; currentPos: Pos; playerName?: string; playerId?: string } | null>(null);
 
  useEffect(() => {
  const id = setTimeout(() => setDebouncedSearch(searchQuery), 220);
@@ -20287,6 +20287,18 @@ function Home() {
  />
  ))}
  </View>
+ {slotEditModal.playerId ? (
+ <Btn
+ color={C.warn}
+ label={isTr ? "✕ İlk 11'den Çıkar" : '✕ Remove from Starting XI'}
+ onPress={() => {
+ const pid = slotEditModal.playerId!;
+ setSlotEditModal(null);
+ updateMe({ xi: me.xi.filter((id) => id !== pid) });
+ setHint('');
+ }}
+ />
+ ) : null}
  <Btn
  color={C.sec}
  label={isTr ? '🔄 Başka Oyuncuyla Yer Değiştir' : '🔄 Swap With Another Player'}
@@ -21919,8 +21931,8 @@ function Home() {
  else swapPlanSlots(swapSlotIdx, idx);
  return;
  }
- if ((ALLOWED_SLOT_ROLES[pos]?.length || 0) > 1) {
- setSlotEditModal({ index: idx, currentPos: pos, playerName: pl?.name });
+ if (pl || (ALLOWED_SLOT_ROLES[pos]?.length || 0) > 1) {
+ setSlotEditModal({ index: idx, currentPos: pos, playerName: pl?.name, playerId: pl?.id });
  }
  }}
  onLongPressSlot={(idx) => {
