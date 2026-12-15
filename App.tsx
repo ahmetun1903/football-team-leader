@@ -3827,10 +3827,54 @@ const COUNTRY_FLAGS: Record<string, string> = {
  'Umman': '🇴🇲', 'Bahreyn': '🇧🇭', 'Kuveyt': '🇰🇼', 'Endonezya': '🇮🇩', 'Tayland': '🇹🇭',
  'Vietnam': '🇻🇳', 'Malezya': '🇲🇾', 'Filipinler': '🇵🇭', 'Kuzey Kore': '🇰🇵', 'Kırgızistan': '🇰🇬',
  'Tacikistan': '🇹🇯', 'Türkmenistan': '🇹🇲',
+ 'Martinik': '🇲🇶', 'Guadeloupe': '🇬🇵', 'Fransız Guyanası': '🇬🇫', 'Réunion': '🇷🇪', 'Reunion': '🇷🇪',
+ 'Mayotte': '🇾🇹', 'Yeni Kaledonya': '🇳🇨', 'Tahiti': '🇵🇫', 'Fransız Polinezyası': '🇵🇫',
+ 'Porto Riko': '🇵🇷', 'Bermuda': '🇧🇲', 'Barbados': '🇧🇧', 'Guyana': '🇬🇾', 'Grenada': '🇬🇩',
+ 'Saint Kitts ve Nevis': '🇰🇳', 'Saint Lucia': '🇱🇨', 'Saint Vincent ve Grenadinler': '🇻🇨',
+ 'Antigua ve Barbuda': '🇦🇬', 'Dominika': '🇩🇲', 'Montserrat': '🇲🇸', 'Aruba': '🇦🇼',
+ 'Bonaire': '🇧🇶', 'Cayman Adaları': '🇰🇾', 'Turks ve Caicos Adaları': '🇹🇨',
+ 'Britanya Virjin Adaları': '🇻🇬', 'ABD Virjin Adaları': '🇻🇮', 'Anguilla': '🇦🇮', 'Bahamalar': '🇧🇸',
+ 'Nikaragua': '🇳🇮', 'Belize': '🇧🇿', 'Etiyopya': '🇪🇹', 'Sudan': '🇸🇩', 'Güney Sudan': '🇸🇸',
+ 'Çad': '🇹🇩', 'Nijer': '🇳🇪', 'Malavi': '🇲🇼', 'Botsvana': '🇧🇼', 'Esvatini': '🇸🇿',
+ 'Svaziland': '🇸🇿', 'Lesotho': '🇱🇸', 'Mauritius': '🇲🇺', 'Seyşeller': '🇸🇨', 'Cibuti': '🇩🇯',
+ 'Somali': '🇸🇴', 'Eritre': '🇪🇷', 'São Tomé ve Príncipe': '🇸🇹', 'Sao Tome ve Principe': '🇸🇹',
+ 'Singapur': '🇸🇬', 'Hong Kong': '🇭🇰', 'Makao': '🇲🇴', 'Tayvan': '🇹🇼', 'Çin Taypeyi': '🇹🇼',
+ 'Moğolistan': '🇲🇳', 'Afganistan': '🇦🇫', 'Pakistan': '🇵🇰', 'Bangladeş': '🇧🇩', 'Sri Lanka': '🇱🇰',
+ 'Nepal': '🇳🇵', 'Bhutan': '🇧🇹', 'Maldivler': '🇲🇻', 'Myanmar': '🇲🇲', 'Kamboçya': '🇰🇭',
+ 'Laos': '🇱🇦', 'Brunei': '🇧🇳', 'Doğu Timor': '🇹🇱', 'Yemen': '🇾🇪', 'Fiji': '🇫🇯',
+ 'Papua Yeni Gine': '🇵🇬', 'Solomon Adaları': '🇸🇧', 'Vanuatu': '🇻🇺', 'Samoa': '🇼🇸',
+ 'Amerikan Samoası': '🇦🇸', 'Tonga': '🇹🇴', 'Cook Adaları': '🇨🇰', 'Guam': '🇬🇺',
+ 'KKTC': '🇨🇾', 'Kuzey Kıbrıs': '🇨🇾', 'Kıbrıs Rum Kesimi': '🇨🇾', 'Güney Kıbrıs': '🇨🇾',
+ 'Bosna': '🇧🇦', 'Fildişi': '🇨🇮', 'Yeşil Burun': '🇨🇻', 'Cabo Verde': '🇨🇻',
+ 'Gine Bissau': '🇬🇼', 'Kongo Cumhuriyeti': '🇨🇬', 'Kongo': '🇨🇬', 'DR Kongo': '🇨🇩',
+ 'Demokratik Kongo Cumhuriyeti': '🇨🇩', 'Orta Afrika': '🇨🇫', 'Amerika Birleşik Devletleri': '🇺🇸',
+ 'Birleşik Krallık': '🇬🇧', 'Büyük Britanya': '🇬🇧', 'Çek Cumhuriyeti': '🇨🇿', 'Hollanda Antilleri': '🇨🇼',
+ 'Suudi': '🇸🇦', 'Birleşik Arap Emirlikleri': '🇦🇪', 'Kore': '🇰🇷', 'İsvicre': '🇨🇭',
+ 'Turkiye': '🇹🇷', 'Ingiltere': '🏴󐁧󐁢󐁥󐁮󐁧󐁿', 'Ispanya': '🇪🇸', 'Hirvatistan': '🇭🇷',
+ 'Norvec': '🇳🇴', 'Isvec': '🇸🇪', 'Iskocya': '🏴󐁧󐁢󐁳󐁣󐁴󐁿', 'Irlanda': '🇮🇪', 'Izlanda': '🇮🇸',
+ 'Cekya': '🇨🇿', 'Sirbistan': '🇷🇸', 'Misir': '🇪🇬', 'Cin': '🇨🇳',
 };
 
+const COUNTRY_FLAG_NORM_MAP: Record<string, string> = (() => {
+ const m: Record<string, string> = {};
+ Object.entries(COUNTRY_FLAGS).forEach(([k, v]) => {
+ const nk = k.toLocaleLowerCase('tr-TR').replace(/[-_]/g, ' ').replace(/\s+/g, ' ').trim();
+ m[nk] = v;
+ });
+ return m;
+})();
+
+function lookupCountryFlag(country?: string): string {
+ if (!country) return '';
+ const raw = country.trim();
+ if (!raw) return '';
+ if (COUNTRY_FLAGS[raw]) return COUNTRY_FLAGS[raw];
+ const nk = raw.toLocaleLowerCase('tr-TR').replace(/[-_]/g, ' ').replace(/\s+/g, ' ').trim();
+ return COUNTRY_FLAG_NORM_MAP[nk] || '';
+}
+
 function CountryFlag({ country }: { country: string }) {
- const emoji = COUNTRY_FLAGS[country] || '🏳️';
+ const emoji = lookupCountryFlag(country) || '🏳️';
  return (
  <View style={{ width: 36, height: 26, borderRadius: 6, backgroundColor: '#0F172A', borderWidth: 1, borderColor: '#1E293B', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
  <Text style={{ fontSize: 18, lineHeight: 22 }}>{emoji}</Text>
@@ -9323,12 +9367,16 @@ function simNationMatch(homeId: string, awayId: string, knockout = false): { hg:
 }
 
 function resolvePlayerNation(player: Player, clubCountry: string): NationTeam {
- if (player.nationKey) {
- const matched = NATIONS_POOL.find((n) => n.countryKey === player.nationKey);
+ const rawKey = player.nationKey?.trim();
+ if (rawKey) {
+ const normKey = rawKey.toLocaleLowerCase('tr-TR').replace(/[-_]/g, ' ').replace(/\s+/g, ' ').trim();
+ const matched = NATIONS_POOL.find((n) => {
+  const nn = n.countryKey.toLocaleLowerCase('tr-TR').replace(/[-_]/g, ' ').replace(/\s+/g, ' ').trim();
+  return n.countryKey === rawKey || nn === normKey;
+ });
  if (matched) return matched;
- if (COUNTRY_FLAGS[player.nationKey]) {
- return { id: `nat-${hashStr(player.nationKey)}`, countryKey: player.nationKey, flag: COUNTRY_FLAGS[player.nationKey], rating: 72, confed: 'UEFA' };
- }
+ const flag = lookupCountryFlag(rawKey);
+ return { id: `nat-${hashStr(rawKey)}`, countryKey: rawKey, flag: flag || '🏳️', rating: 72, confed: 'UEFA' };
  }
  const sameCountry = NATIONS_POOL.find((n) => n.countryKey === clubCountry);
  if (sameCountry && hashStr(player.id) % 10 < 5) return sameCountry;
@@ -12059,7 +12107,11 @@ const livePower = (
 
 function xiProblem(team: Team, lang: LangCode = 'tr'): string | null {
  const xi = lineup(team);
- if (!xi.length) return null;
+ if (xi.length < 11) {
+ return lang === 'tr'
+ ? `İlk 11 eksik (${xi.length}/11) — maça başlamadan oyuncu ekle.`
+ : `Starting XI incomplete (${xi.length}/11) — add players before kick-off.`;
+ }
  const slots = assignSlots(xi, team.formation, team.customSlots);
  const outCount = slots.filter((sl) => sl.fit === 'out').length;
  if (outCount > 0) {
@@ -15613,7 +15665,7 @@ function Live({ session, lang = 'tr', onComplete }: { session: LiveSession; lang
       </View>
     </SafeAreaView>
   );
-                        }type Tab =
+ }type Tab =
  | 'ana'
  | 'lig'
  | 'avrupa'
@@ -16270,7 +16322,7 @@ function Home() {
  const teams = prev.teams.map((tm) => {
  if (tm.id === meNow.id) {
  const healed = step.updatedPlayers.map((p) => ({ ...p, inj: p.inj > 0 ? p.inj - 1 : 0, stamina: 100 }));
- const nextXi = buildXI(healed, tm.formation, tm.xi);
+ const nextXi = buildXI(healed, tm.formation, tm.xi, tm.customSlots);
  return { ...tm, players: healed, xi: nextXi };
  }
  const healedOpp = tm.players.map((p) => ({ ...p, inj: p.inj > 0 ? p.inj - 1 : 0, stamina: 100 }));
@@ -16324,7 +16376,7 @@ function Home() {
  }
  }
 
- const nextXi = buildXI(nextPlayers, tm.formation, tm.xi);
+ const nextXi = buildXI(nextPlayers, tm.formation, tm.xi, tm.customSlots);
  return { ...tm, players: nextPlayers, xi: nextXi };
  });
 
@@ -16538,7 +16590,7 @@ function Home() {
  if (!g.euro || !g.teamId || !g.leagueId || g.euro.eliminated) return;
  const meRaw = g.teams.find((x) => x.id === g.teamId) || g.teams[0];
  if (!meRaw) return;
- const myTeam: Team = { ...meRaw, xi: buildXI(meRaw.players, meRaw.formation, meRaw.xi) };
+ const myTeam: Team = { ...meRaw, xi: buildXI(meRaw.players, meRaw.formation, meRaw.xi, meRaw.customSlots) };
  const m = [...g.euro.leagueMatches, ...g.euro.knockout].find(
  (x) => x.week === g.week && x.hg === undefined && (x.home === meRaw.id || x.away === meRaw.id)
  );
@@ -16575,7 +16627,7 @@ function Home() {
  const leagueObj = LEAGUES.find((l) => l.id === g.leagueId) || LEAGUES[0];
  const meRaw = g.teams.find((x) => x.id === g.teamId) || g.teams[0];
  if (!meRaw) return;
- const myTeam: Team = { ...meRaw, xi: buildXI(meRaw.players, meRaw.formation, meRaw.xi) };
+ const myTeam: Team = { ...meRaw, xi: buildXI(meRaw.players, meRaw.formation, meRaw.xi, meRaw.customSlots) };
  const m = g.cup.matches.find((x) => x.week === g.week && x.hg === undefined);
  if (!m) return;
  const oppId = m.home === meRaw.id ? m.away : m.home;
@@ -16645,7 +16697,7 @@ function Home() {
  g.teams.find((x) => x.id !== meRaw.id) ||
  generateTeam(`opp-fb-${uid()}`, { name: 'Rakip SK', rating: 70 });
 
- const myTeam: Team = { ...meRaw, xi: buildXI(meRaw.players, meRaw.formation, meRaw.xi) };
+ const myTeam: Team = { ...meRaw, xi: buildXI(meRaw.players, meRaw.formation, meRaw.xi, meRaw.customSlots) };
  const oppTeam: Team = { ...oppRaw, xi: buildXI(oppRaw.players, oppRaw.formation, oppRaw.xi) };
  launchWithPreMatchNewspaper({
  kind: 'league', match: { ...m, week: matchWeek }, myTeam, oppTeam, iAmHome: m.home === meRaw.id,
@@ -17126,7 +17178,7 @@ function Home() {
  const teams0 = g.teams.map((tm) => ({
  ...tm,
  formation: tm.id === g.teamId ? res.finalFormation : tm.formation,
- xi: tm.id === g.teamId ? buildXI(tm.players, res.finalFormation, session.myTeam.xi) : buildXI(tm.players, tm.formation),
+ xi: tm.id === g.teamId ? buildXI(tm.players, res.finalFormation, session.myTeam.xi, res.finalCustomSlots !== undefined ? res.finalCustomSlots : tm.customSlots) : buildXI(tm.players, tm.formation),
  }));
  const byId = new Map<string, Team>(teams0.map((x): [string, Team] => [x.id, x]));
  const resMap = new Map<string, 'W' | 'D' | 'L'>();
@@ -18778,6 +18830,9 @@ function Home() {
  if (detailId === p.id) setDetailId(null);
  };
 
+ const findAnyTeam = (id: string | null): Team | null =>
+ !id ? null : g.teams.find((x) => x.id === id) || (g.worldTeams || []).find((x) => x.id === id) || g.euro?.rivals.find((r) => r.id === id) || g.cup?.extraTeams.find((x) => x.id === id) || null;
+
  const submitClubStage = (asBosman = false) => {
  if (!offerModal || !g.teamId) return;
  setOfferFeedback('');
@@ -19085,8 +19140,7 @@ function Home() {
  const finished = g.week >= totalWeeks;
  const nameOf = (id: string) =>
  g.teams.find((x) => x.id === id)?.name || (g.worldTeams || []).find((x) => x.id === id)?.name || g.euro?.rivals.find((r) => r.id === id)?.name || g.cup?.extraTeams.find((x) => x.id === id)?.name || '?';
- const findAnyTeam = (id: string | null): Team | null =>
- !id ? null : g.teams.find((x) => x.id === id) || (g.worldTeams || []).find((x) => x.id === id) || g.euro?.rivals.find((r) => r.id === id) || g.cup?.extraTeams.find((x) => x.id === id) || null;
+
 
  const inspectedTeam = findAnyTeam(inspectTeamId);
  const analysisTeam = findAnyTeam(analysisTeamId);
@@ -20267,11 +20321,13 @@ function Home() {
  return (
  <View style={s.modalCard}>
  <Text style={[s.dim, { color: C.accent, fontWeight: '800' }]}>
- {me.formation} • {isTr ? 'ÖZEL MEVKİ / ROL SEÇİMİ' : 'CUSTOM POSITION / ROLE'}
+ {me.formation} • {allowedPos.length > 1 ? (isTr ? 'ÖZEL MEVKİ / ROL SEÇİMİ' : 'CUSTOM POSITION / ROLE') : (isTr ? 'OYUNCU İŞLEMLERİ' : 'PLAYER ACTIONS')}
  </Text>
- <Text style={[s.title, { fontSize: 18, marginTop: 4 }]}>
+ <Text style={[s.title, { fontSize: 18, marginTop: 4, marginBottom: allowedPos.length > 1 ? 0 : 10 }]}>
  {slotEditModal.playerName ? `${slotEditModal.playerName} (${tPos(lang, slotEditModal.currentPos)})` : tPosName(lang, slotEditModal.currentPos)}
  </Text>
+ {allowedPos.length > 1 ? (
+ <>
  <Text style={[s.dim, { marginTop: 4, marginBottom: 12 }]}>
  {isTr
  ? 'Bu pozisyon için izin verilen komşu rollerden birini seçebilirsin (saha hizası otomatik güncellenir):'
@@ -20287,6 +20343,8 @@ function Home() {
  />
  ))}
  </View>
+ </>
+ ) : null}
  {slotEditModal.playerId ? (
  <Btn
  color={C.warn}
