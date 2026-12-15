@@ -6601,7 +6601,270 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
  </View>
  );
  }
-  // ---------- GELİŞİM VE TEKNİK EKİP ETKİSİ ----------
+  // ---------- 20 DİLLİ GENİŞLETİLMİŞ ÇEVİRİ SÖZLÜĞÜ (TABLO, TUR, TEKLİF, HEDEF) ----------
+const STANDINGS_COLS: Record<LangCode, { team: string; p: string; w: string; d: string; l: string; gf: string; ga: string; gd: string; pts: string }> = {
+ tr: { team: 'Takım', p: 'O', w: 'G', d: 'B', l: 'M', gf: 'A', ga: 'Y', gd: 'AV', pts: 'P' },
+ en: { team: 'Team', p: 'P', w: 'W', d: 'D', l: 'L', gf: 'GF', ga: 'GA', gd: 'GD', pts: 'Pts' },
+ es: { team: 'Equipo', p: 'PJ', w: 'G', d: 'E', l: 'P', gf: 'GF', ga: 'GC', gd: 'DG', pts: 'Pts' },
+ pt: { team: 'Equipa', p: 'J', w: 'V', d: 'E', l: 'D', gf: 'GM', ga: 'GS', gd: 'DG', pts: 'Pts' },
+ ar_ma: { team: 'الفريق', p: 'ل', w: 'ف', d: 'ت', l: 'خ', gf: 'له', ga: 'عليه', gd: 'فارق', pts: 'ن' },
+ de: { team: 'Team', p: 'Sp', w: 'S', d: 'U', l: 'N', gf: 'T', ga: 'GT', gd: 'TD', pts: 'Pkt' },
+ it: { team: 'Squadra', p: 'G', w: 'V', d: 'N', l: 'P', gf: 'GF', ga: 'GS', gd: 'DR', pts: 'Pt' },
+ fr: { team: 'Équipe', p: 'J', w: 'G', d: 'N', l: 'P', gf: 'BP', ga: 'BC', gd: 'DB', pts: 'Pts' },
+ nl: { team: 'Team', p: 'G', w: 'W', d: 'G', l: 'V', gf: 'DV', ga: 'DT', gd: 'DS', pts: 'Pnt' },
+ hr: { team: 'Klub', p: 'U', w: 'P', d: 'N', l: 'I', gf: 'G+', ga: 'G-', gd: 'GR', pts: 'Bod' },
+ no: { team: 'Lag', p: 'K', w: 'S', d: 'U', l: 'T', gf: 'M+', ga: 'M-', gd: 'MF', pts: 'P' },
+ da: { team: 'Hold', p: 'K', w: 'V', d: 'U', l: 'T', gf: 'M+', ga: 'M-', gd: 'MF', pts: 'P' },
+ sv: { team: 'Lag', p: 'S', w: 'V', d: 'O', l: 'F', gf: 'GM', ga: 'IM', gd: 'MS', pts: 'P' },
+ ru: { team: 'Команда', p: 'И', w: 'В', d: 'Н', l: 'П', gf: 'З', ga: 'П', gd: 'Р', pts: 'О' },
+ uk: { team: 'Команда', p: 'І', w: 'В', d: 'Н', l: 'П', gf: 'З', ga: 'П', gd: 'Р', pts: 'О' },
+ pl: { team: 'Drużyna', p: 'M', w: 'Z', d: 'R', l: 'P', gf: 'B+', ga: 'B-', gd: 'RB', pts: 'Pkt' },
+ el: { team: 'Ομάδα', p: 'Α', w: 'Ν', d: 'Ι', l: 'Η', gf: 'Υ', ga: 'Κ', gd: 'Δ', pts: 'Β' },
+ sr: { team: 'Тим', p: 'О', w: 'П', d: 'Н', l: 'И', gf: 'Г+', ga: 'Г-', gd: 'ГР', pts: 'Бод' },
+ cs: { team: 'Tým', p: 'Z', w: 'V', d: 'R', l: 'P', gf: 'VG', ga: 'OG', gd: 'GR', pts: 'B' },
+ ro: { team: 'Echipă', p: 'M', w: 'V', d: 'E', l: 'Î', gf: 'GM', ga: 'GP', gd: 'G', pts: 'Pct' },
+};
+
+const STAGE_I18N: Record<LangCode, Record<string, string>> = {
+ tr: { 'Lig': 'Lig', 'Play-Off': 'Play-Off', 'Son 32': 'Son 32', 'Son 16': 'Son 16', 'Çeyrek Final': 'Çeyrek Final', 'Yarı Final': 'Yarı Final', 'Final': 'Final' },
+ en: { 'Lig': 'League', 'Play-Off': 'Play-Off', 'Son 32': 'Round of 32', 'Son 16': 'Round of 16', 'Çeyrek Final': 'Quarter-Final', 'Yarı Final': 'Semi-Final', 'Final': 'Final' },
+ es: { 'Lig': 'Liga', 'Play-Off': 'Play-Off', 'Son 32': 'Dieciseisavos', 'Son 16': 'Octavos', 'Çeyrek Final': 'Cuartos', 'Yarı Final': 'Semifinal', 'Final': 'Final' },
+ pt: { 'Lig': 'Liga', 'Play-Off': 'Play-Off', 'Son 32': '16 avos', 'Son 16': 'Oitavos', 'Çeyrek Final': 'Quartos', 'Yarı Final': 'Meia-Final', 'Final': 'Final' },
+ ar_ma: { 'Lig': 'الدوري', 'Play-Off': 'الملحق', 'Son 32': 'دور 32', 'Son 16': 'دور 16', 'Çeyrek Final': 'ربع النهائي', 'Yarı Final': 'نصف النهائي', 'Final': 'النهائي' },
+ de: { 'Lig': 'Liga', 'Play-Off': 'Play-Off', 'Son 32': 'Sechzehntelfinale', 'Son 16': 'Achtelfinale', 'Çeyrek Final': 'Viertelfinale', 'Yarı Final': 'Halbfinale', 'Final': 'Finale' },
+ it: { 'Lig': 'Campionato', 'Play-Off': 'Play-Off', 'Son 32': 'Sedicesimi', 'Son 16': 'Ottavi', 'Çeyrek Final': 'Quarti', 'Yarı Final': 'Semifinale', 'Final': 'Finale' },
+ fr: { 'Lig': 'Ligue', 'Play-Off': 'Barrages', 'Son 32': '16es de finale', 'Son 16': '8es de finale', 'Çeyrek Final': 'Quarts', 'Yarı Final': 'Demi-finale', 'Final': 'Finale' },
+ nl: { 'Lig': 'Competitie', 'Play-Off': 'Play-Off', 'Son 32': 'Laatste 32', 'Son 16': 'Achtste finale', 'Çeyrek Final': 'Kwartfinale', 'Yarı Final': 'Halve finale', 'Final': 'Finale' },
+ hr: { 'Lig': 'Liga', 'Play-Off': 'Play-Off', 'Son 32': 'Šesnaestina', 'Son 16': 'Osmina finala', 'Çeyrek Final': 'Četvrtfinale', 'Yarı Final': 'Polufinale', 'Final': 'Finale' },
+ no: { 'Lig': 'Liga', 'Play-Off': 'Play-Off', 'Son 32': '32-delsfinale', 'Son 16': 'Åttendedelsfinale', 'Çeyrek Final': 'Kvartfinale', 'Yarı Final': 'Semifinale', 'Final': 'Finale' },
+ da: { 'Lig': 'Liga', 'Play-Off': 'Play-Off', 'Son 32': '1/16-finale', 'Son 16': 'Ottendedelsfinale', 'Çeyrek Final': 'Kvartfinale', 'Yarı Final': 'Semifinale', 'Final': 'Finale' },
+ sv: { 'Lig': 'Liga', 'Play-Off': 'Play-Off', 'Son 32': 'Sextondelsfinal', 'Son 16': 'Åttondelsfinal', 'Çeyrek Final': 'Kvartsfinal', 'Yarı Final': 'Semifinal', 'Final': 'Final' },
+ ru: { 'Lig': 'Лига', 'Play-Off': 'Плей-офф', 'Son 32': '1/16 финала', 'Son 16': '1/8 финала', 'Çeyrek Final': '1/4 финала', 'Yarı Final': 'Полуфинал', 'Final': 'Финал' },
+ uk: { 'Lig': 'Ліга', 'Play-Off': 'Плей-оф', 'Son 32': '1/16 фіналу', 'Son 16': '1/8 фіналу', 'Çeyrek Final': 'Чвертьфінал', 'Yarı Final': 'Півфінал', 'Final': 'Фінал' },
+ pl: { 'Lig': 'Liga', 'Play-Off': 'Play-Off', 'Son 32': '1/16 finału', 'Son 16': '1/8 finału', 'Çeyrek Final': 'Ćwierćfinał', 'Yarı Final': 'Półfinał', 'Final': 'Finał' },
+ el: { 'Lig': 'Πρωτάθλημα', 'Play-Off': 'Play-Off', 'Son 32': 'Φάση των 32', 'Son 16': 'Φάση των 16', 'Çeyrek Final': 'Προημιτελικός', 'Yarı Final': 'Ημιτελικός', 'Final': 'Τελικός' },
+ sr: { 'Lig': 'Лига', 'Play-Off': 'Плеј-оф', 'Son 32': 'Шеснаестина', 'Son 16': 'Осмина финала', 'Çeyrek Final': 'Четвртфинале', 'Yarı Final': 'Полуфинале', 'Final': 'Финале' },
+ cs: { 'Lig': 'Liga', 'Play-Off': 'Play-Off', 'Son 32': 'Šestnáctifinále', 'Son 16': 'Osmifinále', 'Çeyrek Final': 'Čtvrtfinále', 'Yarı Final': 'Semifinále', 'Final': 'Finále' },
+ ro: { 'Lig': 'Ligă', 'Play-Off': 'Play-Off', 'Son 32': 'Șaisprezecimi', 'Son 16': 'Optimi', 'Çeyrek Final': 'Sferturi', 'Yarı Final': 'Semifinală', 'Final': 'Finală' },
+};
+
+function tStage(lang: LangCode, stage?: string): string {
+ if (!stage) return '';
+ return STAGE_I18N[lang]?.[stage] || STAGE_I18N.en[stage] || stage;
+}
+
+const EXT_I18N: Record<LangCode, Record<string, string>> = {
+ tr: {
+  ovrAll: 'OVR: Tümü', ogTag: 'K.K', incomingOffers: 'Gelen Teklifler', loanOffer: 'Kiralık teklifi',
+  buyOffer: 'Satın alma teklifi', validWeeks: '{w} hafta geçerli', vsValue: 'değere göre',
+  ageWord: 'yaş', valWord: 'Değer', wageWord: 'Maaş', contractWord: 'Sözleşme', yrWord: 'yıl',
+  buyOpt: 'Satın alma opsiyonu', negRound: 'Pazarlık turu', finalOffer: 'Son teklif',
+  appsShort: 'Maç', goalsShort: 'Gol', assistsShort: 'Asist', acceptBtn: '✓ Kabul', rejectBtn: '✕ Reddet',
+  targetMet: 'Hedef tamamlandı (#{rank} / Hedef #{target})',
+  targetMissed: 'Hedef kaçırıldı (#{rank} / Hedef #{target})',
+  sellOnNews: '💰 PAY GELİRİ: {player} ({seller} → {buyer}) satışından {club} +{amount} (%{pct}) kazandı!',
+ },
+ en: {
+  ovrAll: 'OVR: All', ogTag: 'OG', incomingOffers: 'Incoming Offers', loanOffer: 'Loan offer',
+  buyOffer: 'Transfer offer', validWeeks: 'valid {w}w', vsValue: 'vs value',
+  ageWord: 'y/o', valWord: 'Value', wageWord: 'Wage', contractWord: 'Contract', yrWord: 'yr',
+  buyOpt: 'Buy option', negRound: 'Round', finalOffer: 'Final offer',
+  appsShort: 'Apps', goalsShort: 'Goals', assistsShort: 'Assists', acceptBtn: '✓ Accept', rejectBtn: '✕ Reject',
+  targetMet: 'Target achieved (#{rank} / Target #{target})',
+  targetMissed: 'Target missed (#{rank} / Target #{target})',
+  sellOnNews: '💰 SELL-ON CLAUSE: {club} earned +{amount} ({pct}%) from {player} ({seller} → {buyer})!',
+ },
+ es: {
+  ovrAll: 'OVR: Todos', ogTag: 'PP', incomingOffers: 'Ofertas recibidas', loanOffer: 'Oferta de cesión',
+  buyOffer: 'Oferta de fichaje', validWeeks: 'válida {w}s', vsValue: 'vs valor',
+  ageWord: 'años', valWord: 'Valor', wageWord: 'Salario', contractWord: 'Contrato', yrWord: 'año',
+  buyOpt: 'Opción de compra', negRound: 'Ronda', finalOffer: 'Última oferta',
+  appsShort: 'PJ', goalsShort: 'Goles', assistsShort: 'Asist.', acceptBtn: '✓ Aceptar', rejectBtn: '✕ Rechazar',
+  targetMet: 'Objetivo cumplido (#{rank} / Meta #{target})',
+  targetMissed: 'Objetivo fallado (#{rank} / Meta #{target})',
+  sellOnNews: '💰 CLÁUSULA: {club} ganó +{amount} ({pct}%) por {player} ({seller} → {buyer})!',
+ },
+ pt: {
+  ovrAll: 'OVR: Todos', ogTag: 'AG', incomingOffers: 'Propostas recebidas', loanOffer: 'Proposta de empréstimo',
+  buyOffer: 'Proposta de compra', validWeeks: 'válida {w}s', vsValue: 'vs valor',
+  ageWord: 'anos', valWord: 'Valor', wageWord: 'Salário', contractWord: 'Contrato', yrWord: 'ano',
+  buyOpt: 'Opção de compra', negRound: 'Ronda', finalOffer: 'Última proposta',
+  appsShort: 'J', goalsShort: 'Golos', assistsShort: 'Assist.', acceptBtn: '✓ Aceitar', rejectBtn: '✕ Recusar',
+  targetMet: 'Objetivo cumprido (#{rank} / Meta #{target})',
+  targetMissed: 'Objetivo falhado (#{rank} / Meta #{target})',
+  sellOnNews: '💰 MAIS-VALIA: {club} recebeu +{amount} ({pct}%) por {player} ({seller} → {buyer})!',
+ },
+ ar_ma: {
+  ovrAll: 'التقييم: الكل', ogTag: 'عكسي', incomingOffers: 'العروض الواردة', loanOffer: 'عرض إعارة',
+  buyOffer: 'عرض شراء', validWeeks: 'صالح {w} أسبوع', vsValue: 'مقارنة بالقيمة',
+  ageWord: 'سنة', valWord: 'القيمة', wageWord: 'الراتب', contractWord: 'العقد', yrWord: 'سنة',
+  buyOpt: 'خيار الشراء', negRound: 'الجولة', finalOffer: 'العرض الأخير',
+  appsShort: 'مباراة', goalsShort: 'أهداف', assistsShort: 'تمريرات', acceptBtn: '✓ قبول', rejectBtn: '✕ رفض',
+  targetMet: 'تحقق الهدف (#{rank} / الهدف #{target})',
+  targetMissed: 'فشل الهدف (#{rank} / الهدف #{target})',
+  sellOnNews: '💰 نسبة البيع: {club} ربح +{amount} ({pct}%) من انتقال {player} ({seller} → {buyer})!',
+ },
+ de: {
+  ovrAll: 'OVR: Alle', ogTag: 'ET', incomingOffers: 'Eingehende Angebote', loanOffer: 'Leihangebot',
+  buyOffer: 'Kaufangebot', validWeeks: '{w}W gültig', vsValue: 'vs Marktwert',
+  ageWord: 'J.', valWord: 'Wert', wageWord: 'Gehalt', contractWord: 'Vertrag', yrWord: 'J.',
+  buyOpt: 'Kaufoption', negRound: 'Runde', finalOffer: 'Letztes Angebot',
+  appsShort: 'Sp', goalsShort: 'Tore', assistsShort: 'Vorl.', acceptBtn: '✓ Annehmen', rejectBtn: '✕ Ablehnen',
+  targetMet: 'Ziel erreicht (#{rank} / Ziel #{target})',
+  targetMissed: 'Ziel verfehlt (#{rank} / Ziel #{target})',
+  sellOnNews: '💰 WEITERVERKAUF: {club} erhielt +{amount} ({pct}%) für {player} ({seller} → {buyer})!',
+ },
+ it: {
+  ovrAll: 'OVR: Tutti', ogTag: 'AG', incomingOffers: 'Offerte ricevute', loanOffer: 'Offerta prestito',
+  buyOffer: 'Offerta acquisto', validWeeks: 'valida {w}s', vsValue: 'vs valore',
+  ageWord: 'anni', valWord: 'Valore', wageWord: 'Ingaggio', contractWord: 'Contratto', yrWord: 'anno',
+  buyOpt: 'Diritto di riscatto', negRound: 'Turno', finalOffer: 'Ultima offerta',
+  appsShort: 'Pres', goalsShort: 'Gol', assistsShort: 'Assist', acceptBtn: '✓ Accetta', rejectBtn: '✕ Rifiuta',
+  targetMet: 'Obiettivo raggiunto (#{rank} / Ob. #{target})',
+  targetMissed: 'Obiettivo mancato (#{rank} / Ob. #{target})',
+  sellOnNews: '💰 RIVENDITA: {club} incassa +{amount} ({pct}%) da {player} ({seller} → {buyer})!',
+ },
+ fr: {
+  ovrAll: 'OVR: Tous', ogTag: 'CSC', incomingOffers: 'Offres reçues', loanOffer: 'Offre de prêt',
+  buyOffer: 'Offre de transfert', validWeeks: 'valable {w}s', vsValue: 'vs valeur',
+  ageWord: 'ans', valWord: 'Valeur', wageWord: 'Salaire', contractWord: 'Contrat', yrWord: 'an',
+  buyOpt: 'Option d'achat', negRound: 'Tour', finalOffer: 'Dernière offre',
+  appsShort: 'M', goalsShort: 'Buts', assistsShort: 'Passes', acceptBtn: '✓ Accepter', rejectBtn: '✕ Refuser',
+  targetMet: 'Objectif atteint (#{rank} / Obj. #{target})',
+  targetMissed: 'Objectif manqué (#{rank} / Obj. #{target})',
+  sellOnNews: '💰 REVENTE: {club} gagne +{amount} ({pct}%) sur {player} ({seller} → {buyer})!',
+ },
+ nl: {
+  ovrAll: 'OVR: Alle', ogTag: 'ED', incomingOffers: 'Binnenkomende biedingen', loanOffer: 'Huuraanbod',
+  buyOffer: 'Transferbod', validWeeks: '{w}w geldig', vsValue: 'vs waarde',
+  ageWord: 'jr', valWord: 'Waarde', wageWord: 'Salaris', contractWord: 'Contract', yrWord: 'jr',
+  buyOpt: 'Koopoptie', negRound: 'Ronde', finalOffer: 'Laatste bod',
+  appsShort: 'Wed', goalsShort: 'Goals', assistsShort: 'Assists', acceptBtn: '✓ Accepteren', rejectBtn: '✕ Weigeren',
+  targetMet: 'Doel behaald (#{rank} / Doel #{target})',
+  targetMissed: 'Doel gemist (#{rank} / Doel #{target})',
+  sellOnNews: '💰 DOORVERKOOP: {club} verdiende +{amount} ({pct}%) aan {player} ({seller} → {buyer})!',
+ },
+ hr: {
+  ovrAll: 'OVR: Svi', ogTag: 'AG', incomingOffers: 'Pristigle ponude', loanOffer: 'Ponuda za posudbu',
+  buyOffer: 'Ponuda za kupnju', validWeeks: 'vrijedi {w}tj', vsValue: 'od vrijednosti',
+  ageWord: 'god', valWord: 'Vrijednost', wageWord: 'Plaća', contractWord: 'Ugovor', yrWord: 'god',
+  buyOpt: 'Opcija otkupa', negRound: 'Krug', finalOffer: 'Zadnja ponuda',
+  appsShort: 'Ut', goalsShort: 'Gol', assistsShort: 'Asist', acceptBtn: '✓ Prihvati', rejectBtn: '✕ Odbij',
+  targetMet: 'Cilj ostvaren (#{rank} / Cilj #{target})',
+  targetMissed: 'Cilj promašen (#{rank} / Cilj #{target})',
+  sellOnNews: '💰 POSTOTAK: {club} zaradio +{amount} ({pct}%) od {player} ({seller} → {buyer})!',
+ },
+ no: {
+  ovrAll: 'OVR: Alle', ogTag: 'SM', incomingOffers: 'Innkommende bud', loanOffer: 'Lånetilbud',
+  buyOffer: 'Kjøpstilbud', validWeeks: 'gyldig {w}u', vsValue: 'vs verdi',
+  ageWord: 'år', valWord: 'Verdi', wageWord: 'Lønn', contractWord: 'Kontrakt', yrWord: 'år',
+  buyOpt: 'Kjøpsopsjon', negRound: 'Runde', finalOffer: 'Siste bud',
+  appsShort: 'K', goalsShort: 'Mål', assistsShort: 'Assist', acceptBtn: '✓ Godta', rejectBtn: '✕ Avslå',
+  targetMet: 'Mål nådd (#{rank} / Mål #{target})',
+  targetMissed: 'Mål ikke nådd (#{rank} / Mål #{target})',
+  sellOnNews: '💰 VIDERESALG: {club} tjente +{amount} ({pct}%) på {player} ({seller} → {buyer})!',
+ },
+ da: {
+  ovrAll: 'OVR: Alle', ogTag: 'SM', incomingOffers: 'Indkommende bud', loanOffer: 'Lejetilbud',
+  buyOffer: 'Købstilbud', validWeeks: 'gyldig {w}u', vsValue: 'vs værdi',
+  ageWord: 'år', valWord: 'Værdi', wageWord: 'Løn', contractWord: 'Kontrakt', yrWord: 'år',
+  buyOpt: 'Købsoption', negRound: 'Runde', finalOffer: 'Sidste bud',
+  appsShort: 'K', goalsShort: 'Mål', assistsShort: 'Assist', acceptBtn: '✓ Accepter', rejectBtn: '✕ Afvis',
+  targetMet: 'Mål opnået (#{rank} / Mål #{target})',
+  targetMissed: 'Mål misset (#{rank} / Mål #{target})',
+  sellOnNews: '💰 VIDERESALG: {club} tjente +{amount} ({pct}%) på {player} ({seller} → {buyer})!',
+ },
+ sv: {
+  ovrAll: 'OVR: Alla', ogTag: 'SM', incomingOffers: 'Inkommande bud', loanOffer: 'Lånebud',
+  buyOffer: 'Köpbud', validWeeks: 'giltigt {w}v', vsValue: 'vs värde',
+  ageWord: 'år', valWord: 'Värde', wageWord: 'Lön', contractWord: 'Kontrakt', yrWord: 'år',
+  buyOpt: 'Köpoption', negRound: 'Runda', finalOffer: 'Sista budet',
+  appsShort: 'M', goalsShort: 'Mål', assistsShort: 'Assist', acceptBtn: '✓ Acceptera', rejectBtn: '✕ Neka',
+  targetMet: 'Mål uppnått (#{rank} / Mål #{target})',
+  targetMissed: 'Mål missat (#{rank} / Mål #{target})',
+  sellOnNews: '💰 VIDAREFÖRSÄLJNING: {club} fick +{amount} ({pct}%) för {player} ({seller} → {buyer})!',
+ },
+ ru: {
+  ovrAll: 'OVR: Все', ogTag: 'АГ', incomingOffers: 'Входящие предложения', loanOffer: 'Аренда',
+  buyOffer: 'Трансфер', validWeeks: 'актуально {w}н', vsValue: 'к цене',
+  ageWord: 'лет', valWord: 'Цена', wageWord: 'Зарплата', contractWord: 'Контракт', yrWord: 'г.',
+  buyOpt: 'Выкуп', negRound: 'Раунд', finalOffer: 'Финальное',
+  appsShort: 'И', goalsShort: 'Г', assistsShort: 'П', acceptBtn: '✓ Принять', rejectBtn: '✕ Отклонить',
+  targetMet: 'Цель выполнена (#{rank} / Цель #{target})',
+  targetMissed: 'Цель не выполнена (#{rank} / Цель #{target})',
+  sellOnNews: '💰 ПРОЦЕНТ: {club} получил +{amount} ({pct}%) за {player} ({seller} → {buyer})!',
+ },
+ uk: {
+  ovrAll: 'OVR: Усі', ogTag: 'АГ', incomingOffers: 'Вхідні пропозиції', loanOffer: 'Оренда',
+  buyOffer: 'Трансфер', validWeeks: 'дійсно {w}т', vsValue: 'до ціни',
+  ageWord: 'р.', valWord: 'Ціна', wageWord: 'Зарплата', contractWord: 'Контракт', yrWord: 'р.',
+  buyOpt: 'Викуп', negRound: 'Раунд', finalOffer: 'Остання',
+  appsShort: 'І', goalsShort: 'Г', assistsShort: 'П', acceptBtn: '✓ Прийняти', rejectBtn: '✕ Відхилити',
+  targetMet: 'Ціль досягнута (#{rank} / Ціль #{target})',
+  targetMissed: 'Ціль не досягнута (#{rank} / Ціль #{target})',
+  sellOnNews: '💰 ВІДСОТОК: {club} отримав +{amount} ({pct}%) за {player} ({seller} → {buyer})!',
+ },
+ pl: {
+  ovrAll: 'OVR: Wszyscy', ogTag: 'SAM', incomingOffers: 'Oferty transferowe', loanOffer: 'Wypożyczenie',
+  buyOffer: 'Oferta kupna', validWeeks: 'ważna {w}t', vsValue: 'do wartości',
+  ageWord: 'lat', valWord: 'Wartość', wageWord: 'Pensja', contractWord: 'Kontrakt', yrWord: 'l.',
+  buyOpt: 'Opcja wykupu', negRound: 'Runda', finalOffer: 'Ostatnia oferta',
+  appsShort: 'M', goalsShort: 'G', assistsShort: 'A', acceptBtn: '✓ Akceptuj', rejectBtn: '✕ Odrzuć',
+  targetMet: 'Cel osiągnięty (#{rank} / Cel #{target})',
+  targetMissed: 'Cel nieosiągnięty (#{rank} / Cel #{target})',
+  sellOnNews: '💰 PROCENT: {club} zarobił +{amount} ({pct}%) na {player} ({seller} → {buyer})!',
+ },
+ el: {
+  ovrAll: 'OVR: Όλοι', ogTag: 'ΑΥΤ', incomingOffers: 'Εισερχόμενες προσφορές', loanOffer: 'Δανεισμός',
+  buyOffer: 'Αγορά', validWeeks: 'ισχύει {w}εβδ', vsValue: 'vs αξία',
+  ageWord: 'ετών', valWord: 'Αξία', wageWord: 'Μισθός', contractWord: 'Συμβόλαιο', yrWord: 'έτη',
+  buyOpt: 'Οψιόν αγοράς', negRound: 'Γύρος', finalOffer: 'Τελική προσφορά',
+  appsShort: 'Αγ', goalsShort: 'Γκολ', assistsShort: 'Ασίστ', acceptBtn: '✓ Αποδοχή', rejectBtn: '✕ Απόρριψη',
+  targetMet: 'Στόχος επετεύχθη (#{rank} / Στόχος #{target})',
+  targetMissed: 'Στόχος χάθηκε (#{rank} / Στόχος #{target})',
+  sellOnNews: '💰 ΠΟΣΟΣΤΟ: {club} κέρδισε +{amount} ({pct}%) από {player} ({seller} → {buyer})!',
+ },
+ sr: {
+  ovrAll: 'OVR: Сви', ogTag: 'АГ', incomingOffers: 'Пристигле понуде', loanOffer: 'Позајмица',
+  buyOffer: 'Куповина', validWeeks: 'важи {w}н', vsValue: 'од вредности',
+  ageWord: 'год', valWord: 'Вредност', wageWord: 'Плата', contractWord: 'Уговор', yrWord: 'год',
+  buyOpt: 'Откуп', negRound: 'Рунда', finalOffer: 'Последња понуда',
+  appsShort: 'Ут', goalsShort: 'Гол', assistsShort: 'Асист', acceptBtn: '✓ Прихвати', rejectBtn: '✕ Одбиј',
+  targetMet: 'Циљ остварен (#{rank} / Циљ #{target})',
+  targetMissed: 'Циљ промашен (#{rank} / Циљ #{target})',
+  sellOnNews: '💰 ПРОЦЕНАТ: {club} зарадио +{amount} ({pct}%) од {player} ({seller} → {buyer})!',
+ },
+ cs: {
+  ovrAll: 'OVR: Všichni', ogTag: 'VG', incomingOffers: 'Příchozí nabídky', loanOffer: 'Hostování',
+  buyOffer: 'Přestup', validWeeks: 'platí {w}t', vsValue: 'k hodnotě',
+  ageWord: 'let', valWord: 'Hodnota', wageWord: 'Plat', contractWord: 'Smlouva', yrWord: 'r.',
+  buyOpt: 'Opce', negRound: 'Kolo', finalOffer: 'Poslední nabídka',
+  appsShort: 'Z', goalsShort: 'G', assistsShort: 'A', acceptBtn: '✓ Přijmout', rejectBtn: '✕ Odmítnout',
+  targetMet: 'Cíl splněn (#{rank} / Cíl #{target})',
+  targetMissed: 'Cíl nesplněn (#{rank} / Cíl #{target})',
+  sellOnNews: '💰 PROCENTA: {club} získal +{amount} ({pct}%) z {player} ({seller} → {buyer})!',
+ },
+ ro: {
+  ovrAll: 'OVR: Toți', ogTag: 'AG', incomingOffers: 'Oferte primite', loanOffer: 'Împrumut',
+  buyOffer: 'Transfer', validWeeks: 'valabilă {w}s', vsValue: 'vs valoare',
+  ageWord: 'ani', valWord: 'Valoare', wageWord: 'Salariu', contractWord: 'Contract', yrWord: 'ani',
+  buyOpt: 'Opțiune cumpărare', negRound: 'Rundă', finalOffer: 'Ultima ofertă',
+  appsShort: 'M', goalsShort: 'G', assistsShort: 'A', acceptBtn: '✓ Acceptă', rejectBtn: '✕ Respinge',
+  targetMet: 'Obiectiv atins (#{rank} / Ob. #{target})',
+  targetMissed: 'Obiectiv ratat (#{rank} / Ob. #{target})',
+  sellOnNews: '💰 PROCENT: {club} a primit +{amount} ({pct}%) din {player} ({seller} → {buyer})!',
+ },
+};
+
+function tExt(lang: LangCode, key: string, vars?: Record<string, string | number>): string {
+ let str = EXT_I18N[lang]?.[key] || EXT_I18N.en[key] || key;
+ if (vars) {
+ Object.keys(vars).forEach((k) => { str = str.replace(new RegExp(`\\{${k}\\}`, 'g'), String(vars[k])); });
+ }
+ return str;
+}
+
+// ---------- GELİŞİM VE TEKNİK EKİP ETKİSİ ----------
 function getTrainingMeta(focus?: TrainingFocus) {
  return TRAINING_PROGRAMS.find((t) => t.focus === (focus || 'Dengeli')) || TRAINING_PROGRAMS[0];
 }
@@ -7874,7 +8137,8 @@ function evaluateSeasonTargetOutcome(
  quota: QuotaEntry,
  cupState: DomesticCupState | null,
  euroState: EuroState | null,
- currentTrust: number
+ currentTrust: number,
+ lang: LangCode = 'tr'
 ): {
  metMainTarget: boolean;
  missedBadly: boolean;
@@ -7916,9 +8180,7 @@ function evaluateSeasonTargetOutcome(
  const projectedTrust = clamp(currentTrust + trustDelta, 0, 100);
  const shouldFire = projectedTrust <= 0 || (missedBadly && projectedTrust < 40);
 
- const summary = metMainTarget
- ? `Hedef tamamlandı (#${finalRank} / Hedef #${spec.targetRank})`
- : `Hedef kaçırıldı (#${finalRank} / Hedef #${spec.targetRank})`;
+ const summary = tExt(lang, metMainTarget ? 'targetMet' : 'targetMissed', { rank: finalRank, target: spec.targetRank });
 
  return { metMainTarget, missedBadly, trustDelta, shouldFire, summary };
 }
@@ -7951,6 +8213,19 @@ function generateTeam(id: string, seed: TeamSeed, leagueObj?: League, quotaObj?:
  )
  );
  }
+ }
+
+ if (players.length === 0) {
+ const fallbackPos: Pos[] = [
+ 'KL', 'KL', 'STP', 'STP', 'STP', 'STP', 'SĞB', 'SĞB', 'SLB', 'SLB',
+ 'ÖL', 'ÖL', 'MO', 'MO', 'MO', 'OO', 'OO', 'SĞK', 'SĞK', 'SLK', 'SLK', 'ST', 'ST',
+ ];
+ fallbackPos.forEach((fp, idx) => {
+ const isStarterTier = idx % 2 === 0;
+ const r = clamp(seed.rating + (isStarterTier ? rnd(-2, 3) : rnd(-7, -1)), 45, 92);
+ const age = rnd(18, 32);
+ players.push(mkPlayer(`${id}-gen-${n++}`, fp, r, age, undefined, rnd(1, 4)));
+ });
  }
 
  const numberedPlayers = assignAutoJerseyNumbers(players, false);
@@ -8002,6 +8277,57 @@ function generateTeam(id: string, seed: TeamSeed, leagueObj?: League, quotaObj?:
  sponsor: pickAiSponsor(avgRating, 1),
  aiManager: mkAiManager(seed.name, avgRating),
  };
+}
+
+function promoteAiAcademyAndRegens(team: Team, dueRegens: RetiredRegenEntry[]): Team {
+ let players = [...team.players];
+ const clubAcadLvl = clamp(Math.round((team.rating - 56) / 7), 1, 5);
+
+ // 1) Emekli olup altyapıya düşen bu kulübün regen'lerini A takıma yükselt
+ const clubRegens = dueRegens.filter((r) => r.clubName === team.name);
+ for (const rec of clubRegens) {
+ if (players.length >= 32) break;
+ const peak = clamp(rec.peakRating || 72, 50, 97);
+ const startRating = clamp(Math.round(peak * (73 / 92)), 48, 82);
+ const targetPot = clamp(Math.round(peak * (95 / 92)), startRating + 3, 98);
+ const regPl = mkPlayer(
+ `aireg-${uid()}`,
+ rec.pos,
+ startRating,
+ 17,
+ targetPot,
+ rnd(3, 5),
+ rec.name,
+ rec.height,
+ rec.weight,
+ rec.pos2 ?? null,
+ rec.foot,
+ rec.nationKey ?? null
+ );
+ players.push(regPl);
+ }
+
+ // 2) Eksik mevkileri (özellikle KL) ve 22 kişilik kadro derinliğini kulübün kendi altyapısından tamamla
+ const gkCount = players.filter((p) => p.pos === 'KL').length;
+ for (let gIdx = gkCount; gIdx < 2 && players.length < 30; gIdx++) {
+ const yGk = mkYouth(clubAcadLvl, team.rating, Math.min(5, clubAcadLvl), gIdx);
+ players.push({ ...yGk, pos: 'KL', pos2: null, age: rnd(17, 19), contract: rnd(3, 4) });
+ }
+
+ let safety = 0;
+ while (players.length < 22 && safety < 12) {
+ safety++;
+ const weakNeed = findTeamWeakestPos({ ...team, players, xi: buildXI(players, team.formation, team.xi, team.customSlots) });
+ const yPl = mkYouth(clubAcadLvl, team.rating, Math.min(5, clubAcadLvl), safety);
+ players.push({ ...yPl, pos: weakNeed.pos, pos2: pickPos2(weakNeed.pos), age: rnd(17, 20), contract: rnd(3, 4) });
+ }
+
+ const withJerseys = assignAutoJerseyNumbers(players, false);
+ const xi = buildXI(withJerseys, team.formation, team.xi, team.customSlots);
+ const topAvg = xi.length
+ ? Math.round(xi.reduce((sum, pid) => sum + (withJerseys.find((p) => p.id === pid)?.rating || team.rating), 0) / xi.length)
+ : team.rating;
+ return { ...team, players: withJerseys, xi, rating: topAvg };
 }
 
 function flagInitialRetirees(team: Team): { team: Team; names: string[] } {
@@ -8282,7 +8608,7 @@ function findTeamWeakestPos(tm: Team): { pos: Pos; minRating: number } {
  return { pos: worstPos, minRating: worstScore };
 }
 
-function simulateOpponentTransfers(game: Game, countOverride?: number): string[] {
+function simulateOpponentTransfers(game: Game, countOverride?: number, lang: LangCode = 'tr'): string[] {
  const candidatesNews: { score: number; text: string }[] = [];
  // Oyuncunun kendi takımı hariç oyundaki tüm lig ve kulüpler (üst ligler, ikinci ligler, dünya ligleri)
  const allTeams = [...game.teams, ...(game.worldTeams || [])].filter((t) => t.id !== game.teamId && t.players.length > 0);
@@ -8337,7 +8663,7 @@ function simulateOpponentTransfers(game: Game, countOverride?: number): string[]
  if (benTeam.id === game.teamId && game.seasonFinance) {
  game.seasonFinance.transferIn = +((game.seasonFinance.transferIn || 0) + sellOnCut).toFixed(1);
  }
- candidatesNews.push({ score: 99, text: `💰 PAY GELİRİ: ${target.name} (${seller.name} → ${buyer.name}) satışından ${benTeam.name} +${fmt(sellOnCut)} (%${target.sellOnPct}) kazandı!` });
+ candidatesNews.push({ score: 99, text: tExt(lang, 'sellOnNews', { player: target.name, seller: seller.name, buyer: buyer.name, club: benTeam.name, amount: fmt(sellOnCut), pct: target.sellOnPct }) });
  }
  }
  seller.budget = +(seller.budget + Math.max(0.1, fee - sellOnCut)).toFixed(1);
@@ -8592,8 +8918,14 @@ function computeSixLeaguePairTransitions(
  game.teams.forEach((tm) => ratingLookup.set(tm.name, tm.rating));
  (game.worldTeams || []).forEach((tm) => ratingLookup.set(tm.name, tm.rating));
 
- const topStayers = topLg.teams.filter((sd) => !relegatedNames.includes(sd.name));
- const botStayers = botLg.teams.filter((sd) => !promotedNames.includes(sd.name));
+ const topCurrentNames = topStandings.map((r) => r.name);
+ const botCurrentNames = botStandings.map((r) => r.name);
+ const topStayers: TeamSeed[] = topCurrentNames
+ .filter((nm) => !relegatedNames.includes(nm))
+ .map((nm) => ({ name: nm, rating: ratingLookup.get(nm) ?? 70 }));
+ const botStayers: TeamSeed[] = botCurrentNames
+ .filter((nm) => !promotedNames.includes(nm))
+ .map((nm) => ({ name: nm, rating: ratingLookup.get(nm) ?? 66 }));
 
  const nextTopSeeds: TeamSeed[] = [
  ...topStayers,
@@ -10665,6 +10997,7 @@ function StandingsTable({
  getZoneColor,
  ptsColor = C.text,
  leagueId,
+ lang = 'tr',
 }: {
  rows: Row[];
  highlightTeamId?: string | null;
@@ -10672,21 +11005,23 @@ function StandingsTable({
  getZoneColor?: (rank: number) => string | undefined;
  ptsColor?: string;
  leagueId?: string;
+ lang?: LangCode;
 }) {
+ const cols = STANDINGS_COLS[lang] || STANDINGS_COLS.en;
  return (
  <ScrollView horizontal showsHorizontalScrollIndicator={false}>
  <View style={{ minWidth: 500 }}>
  <View style={[s.row, { borderBottomWidth: 1, borderBottomColor: C.line, paddingVertical: 7, backgroundColor: C.bg }]}>
  <Text style={[s.cellN, s.dim, { fontSize: 11, fontWeight: '800', width: 26 }]}>#</Text>
- <Text style={[s.dim, { flex: 1, fontSize: 11, fontWeight: '800', minWidth: 150 }]}>Takım</Text>
- <Text style={[s.dim, { width: 28, textAlign: 'center', fontSize: 11, fontWeight: '800' }]}>O</Text>
- <Text style={[s.dim, { width: 28, textAlign: 'center', fontSize: 11, fontWeight: '800' }]}>G</Text>
- <Text style={[s.dim, { width: 28, textAlign: 'center', fontSize: 11, fontWeight: '800' }]}>B</Text>
- <Text style={[s.dim, { width: 28, textAlign: 'center', fontSize: 11, fontWeight: '800' }]}>M</Text>
- <Text style={[s.dim, { width: 32, textAlign: 'center', fontSize: 11, fontWeight: '800' }]}>A</Text>
- <Text style={[s.dim, { width: 32, textAlign: 'center', fontSize: 11, fontWeight: '800' }]}>Y</Text>
- <Text style={[s.dim, { width: 38, textAlign: 'center', fontSize: 11, fontWeight: '800' }]}>AV</Text>
- <Text style={[s.dim, { width: 38, textAlign: 'right', fontSize: 11, fontWeight: '800' }]}>P</Text>
+ <Text style={[s.dim, { flex: 1, fontSize: 11, fontWeight: '800', minWidth: 150 }]}>{cols.team}</Text>
+ <Text style={[s.dim, { width: 28, textAlign: 'center', fontSize: 11, fontWeight: '800' }]}>{cols.p}</Text>
+ <Text style={[s.dim, { width: 28, textAlign: 'center', fontSize: 11, fontWeight: '800' }]}>{cols.w}</Text>
+ <Text style={[s.dim, { width: 28, textAlign: 'center', fontSize: 11, fontWeight: '800' }]}>{cols.d}</Text>
+ <Text style={[s.dim, { width: 28, textAlign: 'center', fontSize: 11, fontWeight: '800' }]}>{cols.l}</Text>
+ <Text style={[s.dim, { width: 32, textAlign: 'center', fontSize: 11, fontWeight: '800' }]}>{cols.gf}</Text>
+ <Text style={[s.dim, { width: 32, textAlign: 'center', fontSize: 11, fontWeight: '800' }]}>{cols.ga}</Text>
+ <Text style={[s.dim, { width: 38, textAlign: 'center', fontSize: 11, fontWeight: '800' }]}>{cols.gd}</Text>
+ <Text style={[s.dim, { width: 38, textAlign: 'right', fontSize: 11, fontWeight: '800' }]}>{cols.pts}</Text>
  </View>
  {rows.map((r, i) => {
  const rank = i + 1;
@@ -10793,7 +11128,7 @@ function DataBankView({
  return {
  id: `eu-fx-${idx}`,
  week: m.week,
- stage: m.stage === 'Lig' ? `MD ${(m.round ?? 0) + 1}` : `${m.stage || ''}${m.leg ? ` (${m.leg})` : ''}`,
+ stage: m.stage === 'Lig' ? `MD ${(m.round ?? 0) + 1}` : `${tStage(lang, m.stage)}${m.leg ? ` (${m.leg})` : ''}`,
  homeName: hName,
  awayName: aName,
  homeId: m.home,
@@ -11144,6 +11479,7 @@ function DataBankView({
  highlightTeamId={isMyLeague ? me.id : null}
  onSelectTeam={onSelectTeam}
  leagueId={selectedLeagueObj.id}
+ lang={lang}
  getZoneColor={(rank) => {
  const q = getLeagueQuota(g, selectedLeagueObj);
  if (rank <= q.ucl) return CUP_META.UCL.color;
@@ -11225,6 +11561,7 @@ function DataBankView({
  highlightTeamId={g.euro && g.euro.cup === selectedEuroCup ? me.id : null}
  onSelectTeam={onSelectTeam}
  ptsColor={CUP_META[selectedEuroCup].color}
+ lang={lang}
  getZoneColor={(rank) => (rank <= 8 ? CUP_META[selectedEuroCup].color : rank <= 24 ? C.sec : undefined)}
  />
  )}
@@ -13058,7 +13395,6 @@ function buildOpponentScoutTips(
  }
  return tips.slice(0, 3);
 }
-
 function advanceMinute(
   st: SimState,
   myStyle: Style,
@@ -15688,7 +16024,7 @@ function Live({ session, lang = 'tr', onComplete }: { session: LiveSession; lang
       </View>
     </SafeAreaView>
   );
-  }type Tab =
+                  }type Tab =
  | 'ana'
  | 'lig'
  | 'avrupa'
@@ -16226,7 +16562,7 @@ function Home() {
  savedAt: Date.now(),
  };
 
- const oppMoves = simulateOpponentTransfers(freshGame, 4);
+ const oppMoves = simulateOpponentTransfers(freshGame, 4, lang);
  freshGame.news = [...oppMoves, ...freshGame.news].slice(0, 60);
 
  setG(freshGame);
@@ -16640,7 +16976,7 @@ function Home() {
  launchWithPreMatchNewspaper({
  kind: 'euro', match: m, myTeam, oppTeam, iAmHome: m.home === meRaw.id,
  neutral: m.stage === 'Final', knockout: isKoDecider, aggBaseHome, aggBaseAway,
- subtitle: m.stage === 'Lig' ? `${cupTitle} • MD ${(m.round ?? 0) + 1}` : `${cupTitle} • ${m.stage}${legLabel}`,
+ subtitle: m.stage === 'Lig' ? `${cupTitle} • MD ${(m.round ?? 0) + 1}` : `${cupTitle} • ${tStage(lang, m.stage)}${legLabel}`,
  badgeColor: meta.color,
  });
  };
@@ -16677,7 +17013,7 @@ function Home() {
  launchWithPreMatchNewspaper({
  kind: 'cup', match: m, myTeam, oppTeam, iAmHome: m.home === meRaw.id,
  neutral: m.stage === 'Final', knockout: isKoDecider, aggBaseHome, aggBaseAway,
- subtitle: `${tLeagueCupName(lang, leagueObj)} • ${m.stage}${legLabel}`,
+ subtitle: `${tLeagueCupName(lang, leagueObj)} • ${tStage(lang, m.stage)}${legLabel}`,
  badgeColor: DOM_COLOR,
  });
  };
@@ -17720,7 +18056,7 @@ function Home() {
  news: [...news.reverse(), ...g.news].slice(0, 60),
  };
 
- const oppMoves = simulateOpponentTransfers(baseState);
+ const oppMoves = simulateOpponentTransfers(baseState, undefined, lang);
  if (oppMoves.length) baseState.news = [...oppMoves, ...baseState.news].slice(0, 60);
 
  const winterApplied = enteringWinterStart || enteringWinterBreak ? applyAgreedFutureTransfers(baseState, 'winter') : null;
@@ -17803,7 +18139,8 @@ function Home() {
  nextQuotaForMyLeague,
  g.cup,
  g.euro,
- g.trust
+ g.trust,
+ lang
  );
 
  const pairedPair = SIX_LEAGUE_PAIRS.find(([a, b]) => a === league.id || b === league.id);
@@ -17904,7 +18241,7 @@ function Home() {
  }
  if (p.contract <= 1) {
  expiredPlayersToFree.push({
- ...p, id: `rfa-${uid()}`, contract: 2, morale: 75, form: 5, inj: 0, yellows: 0, reds: 0, susp: 0,
+ ...p, id: `rfa-${uid()}`, contract: 2, morale: 75, form: 5, inj: 0, yellows: 0, reds: 0, susp: 0, suspReason: undefined, euYellows: 0, euReds: 0, euSusp: 0, euSuspReason: undefined,
  goals: 0, assists: 0, apps: 0, euGoals: 0, euAssists: 0, euApps: 0, cupGoals: 0, cupAssists: 0, cupApps: 0,
  forSale: false, forLoan: false, loanStatus: 'none', sellLockSeason: undefined,
  });
@@ -17930,7 +18267,7 @@ function Home() {
  }
  if (p.contract <= 1 && tm.players.length > 18 && Math.random() < 0.22) {
  expiredPlayersToFree.push({
- ...p, id: `rfa-${uid()}`, contract: 2, morale: 75, form: 5, inj: 0, yellows: 0, reds: 0, susp: 0,
+ ...p, id: `rfa-${uid()}`, contract: 2, morale: 75, form: 5, inj: 0, yellows: 0, reds: 0, susp: 0, suspReason: undefined, euYellows: 0, euReds: 0, euSusp: 0, euSuspReason: undefined,
  goals: 0, assists: 0, apps: 0, euGoals: 0, euAssists: 0, euApps: 0, cupGoals: 0, cupAssists: 0, cupApps: 0,
  forSale: false, forLoan: false, loanStatus: 'none', sellLockSeason: undefined,
  });
@@ -18070,8 +18407,12 @@ function Home() {
  const nextDomCup = createDomesticCup(league, nextTeams, countryCupPool(league, sixTransitions.leagueSeedsById, g.worldTeams), myNextTeam.id);
 
  const allRegenQueue = [...(g.retiredRegens || []), ...newlyRetiredRecords];
- const dueRegensForClub = allRegenQueue.filter((r) => r.dueSeason <= upcomingSeason && r.clubName === myNextTeam.name);
+ const dueRegensAll = allRegenQueue.filter((r) => r.dueSeason <= upcomingSeason);
+ const dueRegensForClub = dueRegensAll.filter((r) => r.clubName === myNextTeam.name);
  const pendingRegens = allRegenQueue.filter((r) => r.dueSeason > upcomingSeason);
+
+ // Ligdeki tüm AI takımlarının kendi regen'lerini ve altyapı ihtiyaçlarını A takıma yükselt
+ nextTeams = nextTeams.map((tm) => (tm.id === myNextTeam.id ? tm : promoteAiAcademyAndRegens(tm, dueRegensAll)));
 
  const turning20: Player[] = [];
  const stillUnder20: Player[] = [];
@@ -18169,7 +18510,7 @@ function Home() {
  if (p.retiring || p.age >= 36) return false;
  if (p.contract <= 1 && wt.players.length > 18 && expiredPlayersToFree.length < 25 && Math.random() < 0.08) {
  expiredPlayersToFree.push({
- ...p, id: `rfa-${uid()}`, contract: 2, morale: 75, form: 5, inj: 0, yellows: 0, reds: 0, susp: 0,
+ ...p, id: `rfa-${uid()}`, contract: 2, morale: 75, form: 5, inj: 0, yellows: 0, reds: 0, susp: 0, suspReason: undefined, euYellows: 0, euReds: 0, euSusp: 0, euSuspReason: undefined,
  goals: 0, assists: 0, apps: 0, euGoals: 0, euAssists: 0, euApps: 0, cupGoals: 0, cupAssists: 0, cupApps: 0,
  forSale: false, forLoan: false, loanStatus: 'none', sellLockSeason: undefined,
  });
@@ -18190,7 +18531,8 @@ function Home() {
  });
  const xi = buildXI(evolved, wt.formation);
  const avg = xi.length ? Math.round(xi.reduce((s, id) => s + (evolved.find((x) => x.id === id)?.rating || wt.rating), 0) / xi.length) : wt.rating;
- return { ...wt, players: evolved, xi, rating: avg, chemistry: clamp((wt.chemistry ?? 72) + rnd(0, 4), 50, 90) };
+ const evolvedTeam: Team = { ...wt, players: evolved, xi, rating: avg, chemistry: clamp((wt.chemistry ?? 72) + rnd(0, 4), 50, 90) };
+ return promoteAiAcademyAndRegens(evolvedTeam, dueRegensAll);
  });
  const worldPool = [...nextTeams, ...prevOtherWorld, ...(nextEuro?.rivals || []), ...(nextDomCup?.extraTeams || [])];
  const mergedFreeAgents = [...expiredPlayersToFree, ...g.freeAgents].slice(0, 40);
@@ -18227,7 +18569,7 @@ function Home() {
  news: [...seasonNews, ...g.news].slice(0, 60),
  };
 
- const oppMoves = simulateOpponentTransfers(baseNewSeason, 4);
+ const oppMoves = simulateOpponentTransfers(baseNewSeason, 4, lang);
  if (oppMoves.length) baseNewSeason.news = [...oppMoves, ...baseNewSeason.news].slice(0, 60);
 
  const summerApplied = applyAgreedFutureTransfers(baseNewSeason, 'summer');
@@ -19493,7 +19835,7 @@ function Home() {
 
  const releasePlayerToFree = (p: Player) => {
  if (p.loanStatus !== 'none') return;
- const freed: Player = { ...p, id: `rfa-${uid()}`, contract: 2, morale: 75, form: 5, inj: 0, yellows: 0, reds: 0, susp: 0, forSale: false, forLoan: false, loanStatus: 'none', sellLockSeason: undefined };
+ const freed: Player = { ...p, id: `rfa-${uid()}`, contract: 2, morale: 75, form: 5, inj: 0, yellows: 0, reds: 0, susp: 0, suspReason: undefined, euYellows: 0, euReds: 0, euSusp: 0, euSuspReason: undefined, forSale: false, forLoan: false, loanStatus: 'none', sellLockSeason: undefined };
  setG({
  ...g, freeAgents: [freed, ...g.freeAgents], offers: g.offers.filter((o) => o.playerId !== p.id),
  teams: g.teams.map((tm) => (tm.id === me.id ? { ...tm, players: tm.players.filter((pl) => pl.id !== p.id), xi: tm.xi.filter((id) => id !== p.id) } : tm)),
@@ -19878,7 +20220,7 @@ function Home() {
  [...g.euro.leagueMatches, ...g.euro.knockout]
  .filter((m) => m.home === me.id || m.away === me.id)
  .forEach((m, idx) => {
- const stageTxt = m.stage === 'Lig' ? `MD ${(m.round ?? 0) + 1}` : `${m.stage}${m.leg ? ` (${m.leg})` : ''}`;
+ const stageTxt = m.stage === 'Lig' ? `MD ${(m.round ?? 0) + 1}` : `${tStage(lang, m.stage)}${m.leg ? ` (${m.leg})` : ''}`;
  list.push({ key: `eu-${m.week}-${idx}`, week: m.week, order: 0, compLabel: `${euShort} • ${stageTxt}`, compColor: euColor, match: m });
  });
  }
@@ -19887,7 +20229,7 @@ function Home() {
  g.cup.matches
  .filter((m) => m.home === me.id || m.away === me.id)
  .forEach((m, idx) => {
- const stageTxt = `${m.stage || ''}${m.leg ? ` (${m.leg})` : ''}`;
+ const stageTxt = `${tStage(lang, m.stage)}${m.leg ? ` (${m.leg})` : ''}`;
  list.push({ key: `cup-${m.week}-${idx}`, week: m.week, order: 1, compLabel: `${cupLabelBase} • ${stageTxt}`, compColor: DOM_COLOR, match: m });
  });
  }
@@ -21565,7 +21907,7 @@ function Home() {
  </>
  ) : pendingEuro && euroOpp && g.euro ? (
  <>
- <Text style={[s.dim, { color: CUP_META[g.euro.cup].color, fontWeight: '700' }]}>{tCupName(lang, g.euro.cup)} • {pendingEuro.stage}</Text>
+ <Text style={[s.dim, { color: CUP_META[g.euro.cup].color, fontWeight: '700' }]}>{tCupName(lang, g.euro.cup)} • {tStage(lang, pendingEuro.stage)}</Text>
  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 }}>
  <TeamShield teamName={nameOf(pendingEuro.home)} size={28} />
  <Text style={[s.title, { flex: 1, fontSize: 16 }]} numberOfLines={1}>{nameOf(pendingEuro.home)} - {nameOf(pendingEuro.away)}</Text>
@@ -21586,7 +21928,7 @@ function Home() {
  </>
  ) : pendingCup && cupOpp && g.cup ? (
  <>
- <Text style={[s.dim, { color: DOM_COLOR, fontWeight: '700' }]}>{tLeagueCupName(lang, league)} • {pendingCup.stage}</Text>
+ <Text style={[s.dim, { color: DOM_COLOR, fontWeight: '700' }]}>{tLeagueCupName(lang, league)} • {tStage(lang, pendingCup.stage)}</Text>
  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 }}>
  <TeamShield teamName={nameOf(pendingCup.home)} size={28} leagueId={league.id} />
  <Text style={[s.title, { flex: 1, fontSize: 16 }]} numberOfLines={1}>{nameOf(pendingCup.home)} - {nameOf(pendingCup.away)}</Text>
@@ -21708,6 +22050,7 @@ function Home() {
  onSelectTeam={(teamId) => setInspectTeamId(teamId)}
  getZoneColor={zoneColor}
  leagueId={league.id}
+ lang={lang}
  />
  )}
 
@@ -21824,7 +22167,7 @@ function Home() {
  const pen = m.penH !== undefined && m.penA !== undefined ? ` (${m.penH}-${m.penA}P)` : '';
  return (
  <View key={i} style={s.row}>
- <Text style={[s.dim, { width: 92, fontSize: 12 }]}>{m.stage}{m.leg ? ` (${m.leg})` : ''}</Text>
+ <Text style={[s.dim, { width: 92, fontSize: 12 }]}>{tStage(lang, m.stage)}{m.leg ? ` (${m.leg})` : ''}</Text>
  <Text style={[s.cellName, s.text]} numberOfLines={1}>{nameOf(m.home)} - {nameOf(m.away)}</Text>
  <Text style={[s.text, { fontWeight: '700' }]}>{played ? `${m.hg}-${m.ag}${pen}` : `${trText(lang, 'fixWeekShort')}${m.week + 1}`}</Text>
  </View>
@@ -21871,6 +22214,7 @@ function Home() {
  highlightTeamId={me.id}
  onSelectTeam={(teamId) => setInspectTeamId(teamId)}
  ptsColor={CUP_META[g.euro.cup].color}
+ lang={lang}
  getZoneColor={(rank) => (rank <= 8 ? CUP_META[g.euro!.cup].color : rank <= 24 ? C.sec : undefined)}
  />
  </>
@@ -21920,7 +22264,7 @@ function Home() {
  const w = euroWeeks[ix];
  const rel = w < g.week ? 'fixPrevWeek' : w === g.week ? 'fixThisWeek' : w === upcomingWeek ? 'fixNextWeek' : null;
  const weekMatches = allEuro.filter((m) => m.week === w);
- const stages = Array.from(new Set(weekMatches.map((m) => (m.stage === 'Lig' ? `MD ${(m.round ?? 0) + 1}` : `${m.stage}${m.leg ? ` (${m.leg})` : ''}`))));
+ const stages = Array.from(new Set(weekMatches.map((m) => (m.stage === 'Lig' ? `MD ${(m.round ?? 0) + 1}` : `${tStage(lang, m.stage)}${m.leg ? ` (${m.leg})` : ''}`))));
  const title = `${rel ? trText(lang, rel) + ' • ' : ''}${trText(lang, 'fixWeekN', { n: w + 1 })}${stages.length ? ' • ' + stages.join(' / ') : ''}`;
  return (
  <View key={`efw-${w}`} style={[s.card, { marginHorizontal: 0, marginBottom: 12, padding: 10 }, w === g.week && { borderColor: euroColor }]}>
@@ -22649,7 +22993,7 @@ function Home() {
  </ScrollView>
  <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }} contentContainerStyle={{ flexDirection: 'row', gap: 8, paddingRight: 8 }}>
  {([0, 70, 75, 80, 85] as number[]).map((mr) => (
- <Chip key={`mr-${mr}`} label={mr === 0 ? 'OVR: Tümü' : `${mr}+ OVR`} on={minRatingFilter === mr} onPress={() => { setMinRatingFilter(mr); setAllVisibleLimit(50); }} />
+ <Chip key={`mr-${mr}`} label={mr === 0 ? tExt(lang, 'ovrAll') : `${mr}+ OVR`} on={minRatingFilter === mr} onPress={() => { setMinRatingFilter(mr); setAllVisibleLimit(50); }} />
  ))}
  </ScrollView>
  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: 'row', gap: 8, paddingRight: 8 }}>
@@ -22673,7 +23017,7 @@ function Home() {
  ))}
 
  {activeOffers.length > 0 ? (
- <Text style={[s.title, { marginBottom: 6, color: C.accent }]}>📩 Gelen Teklifler ({activeOffers.length})</Text>
+ <Text style={[s.title, { marginBottom: 6, color: C.accent }]}>📩 {tExt(lang, 'incomingOffers')} ({activeOffers.length})</Text>
  ) : null}
  {activeOffers.map((o) => {
  const p = me.players.find((x) => x.id === o.playerId)!;
@@ -22686,11 +23030,11 @@ function Home() {
  <TeamShield teamName={o.club} size={52} />
  <View style={{ flex: 1 }}>
  <Text style={s.title} numberOfLines={1}>{o.club}</Text>
- <Text style={[s.dim, { fontSize: 12 }]}>{isLoan ? '🔁 Kiralık teklifi' : '💰 Satın alma teklifi'} • {weeksLeft} hafta geçerli</Text>
+ <Text style={[s.dim, { fontSize: 12 }]}>{isLoan ? `🔁 ${tExt(lang, 'loanOffer')}` : `💰 ${tExt(lang, 'buyOffer')}`} • {tExt(lang, 'validWeeks', { w: weeksLeft })}</Text>
  </View>
  <View style={{ alignItems: 'flex-end' }}>
  <Text style={{ color: C.good, fontWeight: '800', fontSize: 16 }}>{fmt(o.amount)}</Text>
- {!isLoan ? <Text style={{ color: diffPct >= 0 ? C.good : C.warn, fontSize: 11, fontWeight: '700' }}>{diffPct >= 0 ? '+' : ''}{diffPct}% değere göre</Text> : null}
+ {!isLoan ? <Text style={{ color: diffPct >= 0 ? C.good : C.warn, fontSize: 11, fontWeight: '700' }}>{diffPct >= 0 ? '+' : ''}{diffPct}% {tExt(lang, 'vsValue')}</Text> : null}
  </View>
  </View>
  <View style={{ height: 1, backgroundColor: C.line, marginVertical: 8 }} />
@@ -22700,16 +23044,16 @@ function Home() {
  </View>
  <View style={{ flex: 1 }}>
  <Text style={s.text} numberOfLines={1}>{p.name}</Text>
- <Text style={[s.dim, { fontSize: 11 }]}>{p.pos} • {p.age} yaş • Değer {fmt(p.val)} • Maaş {fmt(p.wage)} • Sözleşme {p.contract} yıl</Text>
+ <Text style={[s.dim, { fontSize: 11 }]}>{tPos(lang, p.pos)} • {p.age} {tExt(lang, 'ageWord')} • {tExt(lang, 'valWord')} {fmt(p.val)} • {tExt(lang, 'wageWord')} {fmt(p.wage)} • {tExt(lang, 'contractWord')} {p.contract} {tExt(lang, 'yrWord')}</Text>
  </View>
  </View>
  <Text style={[s.dim, { fontSize: 11, marginTop: 6 }]}>
- {isLoan && o.buyOptionFee ? `Satın alma opsiyonu: ${fmt(o.buyOptionFee)} • ` : ''}Pazarlık turu: {o.round}/2{o.finalWarning ? ' • ⚠️ Son teklif' : ''} • Maç: {p.apps} • Gol: {p.goals} • Asist: {p.assists}
+ {isLoan && o.buyOptionFee ? `${tExt(lang, 'buyOpt')}: ${fmt(o.buyOptionFee)} • ` : ''}{tExt(lang, 'negRound')}: {o.round}/2{o.finalWarning ? ` • ⚠️ ${tExt(lang, 'finalOffer')}` : ''} • {tExt(lang, 'appsShort')}: {p.apps} • {tExt(lang, 'goalsShort')}: {p.goals} • {tExt(lang, 'assistsShort')}: {p.assists}
  </Text>
  <View style={{ flexDirection: 'row', gap: 6, marginTop: 8 }}>
- <Pressable onPress={() => acceptOffer(o)} style={[s.mini, { flex: 1, alignItems: 'center', backgroundColor: C.good }]}><Text style={s.miniText}>✓ Kabul</Text></Pressable>
+ <Pressable onPress={() => acceptOffer(o)} style={[s.mini, { flex: 1, alignItems: 'center', backgroundColor: C.good }]}><Text style={s.miniText}>{tExt(lang, 'acceptBtn')}</Text></Pressable>
  <Pressable onPress={() => negotiateOffer(o)} style={[s.mini, { flex: 1, alignItems: 'center' }]}><Text style={s.miniText}>+15%</Text></Pressable>
- <Pressable onPress={() => rejectOffer(o)} style={[s.miniGhost, { flex: 1, alignItems: 'center', borderColor: C.warn }]}><Text style={{ color: C.warn }}>✕ Reddet</Text></Pressable>
+ <Pressable onPress={() => rejectOffer(o)} style={[s.miniGhost, { flex: 1, alignItems: 'center', borderColor: C.warn }]}><Text style={{ color: C.warn }}>{tExt(lang, 'rejectBtn')}</Text></Pressable>
  </View>
  </View>
  );
@@ -22909,7 +23253,7 @@ function Home() {
  <TeamShield teamName={awayName} size={38} leagueId={league.id} />
  </Pressable>
  </View>
- {played && openFixKeys[`${m.week}-${m.home}-${m.away}-${item.compLabel}`] ? <FixtureEvents events={m.events} /> : null}
+ {played && openFixKeys[`${m.week}-${m.home}-${m.away}-${item.compLabel}`] ? <FixtureEvents events={m.events} lang={lang} /> : null}
  </View>
  );
  })}
@@ -23172,14 +23516,14 @@ function FixtureEventIcon({ e }: { e: MatchEvent }) {
  return card('#DC2626');
 }
 
-function FixtureEvents({ events }: { events?: MatchEvent[] }) {
+function FixtureEvents({ events, lang = 'tr' }: { events?: MatchEvent[]; lang?: LangCode }) {
  const list = (events || []).filter((e) => e.kind === 'goal' || e.kind === 'yellow' || e.kind === 'red').sort((a, b) => a.minute - b.minute);
  if (!list.length) return null;
  return (
  <View style={{ marginTop: 8, paddingTop: 6, borderTopWidth: 1, borderTopColor: C.line }}>
  {list.map((e, i) => {
  const isOg = e.kind === 'goal' && e.detail === 'own_goal';
- const label = `${e.player}${isOg ? ' (K.K)' : ''}`;
+ const label = `${e.player}${isOg ? ` (${tExt(lang, 'ogTag')})` : ''}`;
  const content = (
  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flex: 1, justifyContent: e.team === 'home' ? 'flex-end' : 'flex-start' }}>
  {e.team === 'home' ? <Text style={[s.dim, { fontSize: 11, textAlign: 'right', flexShrink: 1 }]} numberOfLines={1}>{label}</Text> : null}
