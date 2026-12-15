@@ -3796,11 +3796,11 @@ const REAL_PALETTE_POOL: CrestTheme[] = [
 ];
 
 const COUNTRY_FLAGS: Record<string, string> = {
- 'İngiltere': '🏴󐁧󐁢󐁥󐁮󐁧󐁿', 'İspanya': '🇪🇸', 'Almanya': '🇩🇪', 'İtalya': '🇮🇹', 'Fransa': '🇫🇷',
+ 'İngiltere': '🏴󠁧󠁢󠁥󠁮󠁧󠁿', 'İspanya': '🇪🇸', 'Almanya': '🇩🇪', 'İtalya': '🇮🇹', 'Fransa': '🇫🇷',
  'Portekiz': '🇵🇹', 'Hollanda': '🇳🇱', 'Belçika': '🇧🇪', 'Türkiye': '🇹🇷', 'İsviçre': '🇨🇭',
  'Hırvatistan': '🇭🇷', 'Norveç': '🇳🇴', 'Danimarka': '🇩🇰', 'Avusturya': '🇦🇹', 'İsveç': '🇸🇪',
  'Rusya': '🇷🇺', 'Ukrayna': '🇺🇦', 'Polonya': '🇵🇱', 'Yunanistan': '🇬🇷', 'Sırbistan': '🇷🇸',
- 'Çekya': '🇨🇿', 'Romanya': '🇷🇴', 'İskoçya': '🏴󐁧󐁢󐁳󐁣󐁴󐁿', 'Galler': '🏴󐁧󐁢󐁷󐁬󐁳󐁿', 'İrlanda': '🇮🇪',
+ 'Çekya': '🇨🇿', 'Romanya': '🇷🇴', 'İskoçya': '🏴󠁧󠁢󠁳󠁣󠁴󠁿', 'Galler': '🏴󠁧󠁢󠁷󠁬󠁳󠁿', 'İrlanda': '🇮🇪',
  'Kuzey İrlanda': '🇬🇧', 'Macaristan': '🇭🇺', 'Slovakya': '🇸🇰', 'Slovenya': '🇸🇮', 'Arnavutluk': '🇦🇱',
  'Gürcistan': '🇬🇪', 'Finlandiya': '🇫🇮', 'İzlanda': '🇮🇸', 'Bosna-Hersek': '🇧🇦', 'Bosna Hersek': '🇧🇦',
  'Bulgaristan': '🇧🇬', 'Kuzey Makedonya': '🇲🇰', 'Makedonya': '🇲🇰', 'Karadağ': '🇲🇪', 'Kosova': '🇽🇰',
