@@ -3796,11 +3796,11 @@ const REAL_PALETTE_POOL: CrestTheme[] = [
 ];
 
 const COUNTRY_FLAGS: Record<string, string> = {
- 'İngiltere': '🏴󠁧󠁢󠁥󠁮󠁧󠁿', 'İspanya': '🇪🇸', 'Almanya': '🇩🇪', 'İtalya': '🇮🇹', 'Fransa': '🇫🇷',
+ 'İngiltere': '🏴󐁧󐁢󐁥󐁮󐁧󐁿', 'İspanya': '🇪🇸', 'Almanya': '🇩🇪', 'İtalya': '🇮🇹', 'Fransa': '🇫🇷',
  'Portekiz': '🇵🇹', 'Hollanda': '🇳🇱', 'Belçika': '🇧🇪', 'Türkiye': '🇹🇷', 'İsviçre': '🇨🇭',
  'Hırvatistan': '🇭🇷', 'Norveç': '🇳🇴', 'Danimarka': '🇩🇰', 'Avusturya': '🇦🇹', 'İsveç': '🇸🇪',
  'Rusya': '🇷🇺', 'Ukrayna': '🇺🇦', 'Polonya': '🇵🇱', 'Yunanistan': '🇬🇷', 'Sırbistan': '🇷🇸',
- 'Çekya': '🇨🇿', 'Romanya': '🇷🇴', 'İskoçya': '🏴󠁧󠁢󠁳󠁣󠁴󠁿', 'Galler': '🏴󠁧󠁢󠁷󠁬󠁳󠁿', 'İrlanda': '🇮🇪',
+ 'Çekya': '🇨🇿', 'Romanya': '🇷🇴', 'İskoçya': '🏴󐁧󐁢󐁳󐁣󐁴󐁿', 'Galler': '🏴󐁧󐁢󐁷󐁬󐁳󐁿', 'İrlanda': '🇮🇪',
  'Kuzey İrlanda': '🇬🇧', 'Macaristan': '🇭🇺', 'Slovakya': '🇸🇰', 'Slovenya': '🇸🇮', 'Arnavutluk': '🇦🇱',
  'Gürcistan': '🇬🇪', 'Finlandiya': '🇫🇮', 'İzlanda': '🇮🇸', 'Bosna-Hersek': '🇧🇦', 'Bosna Hersek': '🇧🇦',
  'Bulgaristan': '🇧🇬', 'Kuzey Makedonya': '🇲🇰', 'Makedonya': '🇲🇰', 'Karadağ': '🇲🇪', 'Kosova': '🇽🇰',
@@ -6555,7 +6555,7 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
  </View>
  </View>
  );
- }// ---------- GELİŞİM VE TEKNİK EKİP ETKİSİ ----------
+  }// ---------- GELİŞİM VE TEKNİK EKİP ETKİSİ ----------
 function getTrainingMeta(focus?: TrainingFocus) {
  return TRAINING_PROGRAMS.find((t) => t.focus === (focus || 'Dengeli')) || TRAINING_PROGRAMS[0];
 }
@@ -6891,7 +6891,6 @@ function buildTransferNewspaper(ctx: {
  const legendRole = isTr ? `${ctx.clubName} Efsanesi` : `${ctx.clubName} Legend`;
  const diff = ctx.playerRating - ctx.teamRating;
 
- // Tier classification: star (+4+), solid/fitting (-3..+3), weak (-4 or lower)
  const isStar = diff >= 4 || ctx.playerRating >= 86;
  const isWeak = diff <= -4;
  const isYoung = ctx.playerAge <= 21;
@@ -6922,20 +6921,20 @@ function buildTransferNewspaper(ctx: {
 
  const subhead = isStar
  ? (isTr
- ? `${ctx.clubName}, takım ortalamasının (${ctx.teamRating}) üzerinde güç katan ${ctx.playerName} (${ctx.playerRating} Güç, ${ctx.playerAge} yaş, ${ageTagTr}) transferini ${feeStr} bedelle ${ctx.fromClub} takımından bitirdi.`
- : `${ctx.clubName} brought in ${ctx.playerName} (${ctx.playerRating} OVR, ${ctx.playerAge}y, ${ageTagEn}) from ${ctx.fromClub} for ${feeStr}, elevating the squad average (${ctx.teamRating}).`)
+ ? `${ctx.clubName}, takım seviyesini yukarı çekecek ${ageTagTr} ${ctx.playerName} (${ctx.playerAge} yaş) transferini ${feeStr} bedelle ${ctx.fromClub} takımından kadrosuna kattı.`
+ : `${ctx.clubName} brought in ${ageTagEn} ${ctx.playerName} (${ctx.playerAge}y) from ${ctx.fromClub} for ${feeStr}, aiming to lift the squad's quality.`)
  : isWeak
  ? (isTr
- ? `${ctx.clubName}, mevcut takım ortalamasının (${ctx.teamRating}) altında kalan ${ctx.playerName} (${ctx.playerRating} Güç, ${ctx.playerAge} yaş) için ${feeStr} ödedi; camiada bu hamlenin seviye yükseltip yükseltmeyeceği sorgulanıyor.`
- : `${ctx.clubName} signed ${ctx.playerName} (${ctx.playerRating} OVR, ${ctx.playerAge}y) below the current squad average (${ctx.teamRating}) for ${feeStr}, raising questions over squad impact.`)
+ ? `${ctx.clubName}, ${ctx.playerAge} yaşındaki ${ctx.playerName} için ${feeStr} ödedi; camiada bu transferin kadro seviyesine katkı verip vermeyeceği sorgulanıyor.`
+ : `${ctx.clubName} paid ${feeStr} for ${ctx.playerAge}-year-old ${ctx.playerName}, sparking debate over whether the signing raises squad quality.`)
  : (isTr
- ? `${ctx.clubName}, takım seviyesine (${ctx.teamRating}) uyumlu ${ctx.playerName} (${ctx.playerRating} Güç, ${ctx.playerAge} yaş, ${ageTagTr}) ile ${feeStr} karşılığında anlaşmaya vardı.`
- : `${ctx.clubName} signed ${ctx.playerName} (${ctx.playerRating} OVR, ${ctx.playerAge}y, ${ageTagEn}) from ${ctx.fromClub} for ${feeStr}, fitting the squad's level (${ctx.teamRating}).`);
+ ? `${ctx.clubName}, kadro yapısına uyumlu ${ageTagTr} ${ctx.playerName} (${ctx.playerAge} yaş) ile ${feeStr} karşılığında anlaşmaya vardı.`
+ : `${ctx.clubName} agreed a ${feeStr} deal for ${ageTagEn} ${ctx.playerName} (${ctx.playerAge}y), a signing aligned with the squad's profile.`);
 
  const leg1Quote = isStar
  ? (isTr
- ? `"${ctx.playerName} bu takımın seviyesini bir anda yukarı çeker. ${isYoung ? 'Bu yaşta bu kaliteyle gelmesi geleceğe de büyük bir yatırım.' : isVeteran ? 'Büyük maç tecrübesiyle soyunma odasına ağırlık koyacaktır.' : 'Tam aranan kalitede bir takviye, tribünleri ayağa kaldıracak.'}"`
- : `"${ctx.playerName} elevates this team immediately. ${isYoung ? 'Signing that quality so young is a huge investment.' : isVeteran ? 'His experience will command authority in the dressing room.' : 'Exactly the quality needed to excite the crowd.'}"`)
+ ? `"${ctx.playerName} bu takımın kalitesini bir anda yukarı taşır. ${isYoung ? 'Bu yaşta bu olgunlukla gelmesi geleceğe de çok güçlü bir yatırım.' : isVeteran ? 'Büyük maç tecrübesiyle soyunma odasına ağırlık koyacaktır.' : 'Tam aranan kalitede bir takviye, tribünleri ayağa kaldıracak.'}"`
+ : `"${ctx.playerName} lifts this team's quality right away. ${isYoung ? 'Arriving so young with that level is a huge investment.' : isVeteran ? 'His experience will bring authority to the dressing room.' : 'Exactly the quality needed to excite the crowd.'}"`)
  : isWeak
  ? (isTr
  ? `"Dürüst olmak gerekirse ${ctx.playerName} mevcut kadro kalitemizin gerisinde görünüyor. ${isVeteran ? 'Yaşını da düşününce kısa vadeli bir pansuman gibi duruyor.' : 'Henüz bu seviyenin oyuncusu değil, gelişim süreci sabır gerektirir.'}"`
@@ -6946,8 +6945,8 @@ function buildTransferNewspaper(ctx: {
 
  const leg2Quote = isStar
  ? (isTr
- ? `"Böyle bir yıldızı kadroya katmak yönetimin ve teknik ekibin iddiasını gösteriyor; artık hedefler çok daha büyük."`
- : `"Landing a star like this shows real ambition—expectations just jumped a notch."`)
+ ? `"Böyle bir ismi kadroya katmak yönetimin ve teknik ekibin iddiasını gösteriyor; artık hedefler çok daha büyük."`
+ : `"Bringing in a name of this caliber shows real ambition—expectations just jumped a notch."`)
  : isWeak
  ? (isTr
  ? `"Sahadaki performansı herkesi susturabilir ama şu an beklenti temkinli. Hocanın onu doğru rolde kullanması gerekecek."`
@@ -6958,8 +6957,8 @@ function buildTransferNewspaper(ctx: {
 
  const fanQuote = isStar
  ? (isTr
- ? `"İşte beklenen yıldız! ${ctx.playerName} için kombine ve bilet kuyrukları şimdiden oluştu, stadyum bu hafta tıklım tıklım dolar!"`
- : `"That’s the star we wanted! Fans are buzzing for ${ctx.playerName}—expect a packed stadium next match!"`)
+ ? `"İşte beklenen transfer! ${ctx.playerName} için kombine ve bilet kuyrukları şimdiden oluştu, stadyum bu hafta tıklım tıklım dolar!"`
+ : `"That’s the signing we wanted! Fans are buzzing for ${ctx.playerName}—expect a packed stadium next match!"`)
  : isWeak
  ? (isTr
  ? `"Taraftarın bir kısmı bu transferden memnun değil: '${ctx.playerName} takım seviyesinin altında, keşke daha güçlü bir isim alınsaydı' yorumları öne çıkıyor."`
@@ -6985,7 +6984,7 @@ function buildTransferNewspaper(ctx: {
  editionMeta,
  editionTag: isStar ? (isTr ? 'YILDIZ İMZA' : 'STAR SIGNING') : (isTr ? 'TRANSFER RAPORU' : 'TRANSFER REPORT'),
  ctaLabel: isTr ? 'Gazeteyi Kapat' : 'Close Newspaper',
- matchLine: `${isStar ? '🌟' : isWeak ? '⚠️' : '✍️'} ${ctx.clubName} ← ${ctx.playerName} (${tPos(ctx.lang, ctx.pos)} • ${ctx.playerRating})`,
+ matchLine: `${isStar ? '🌟' : isWeak ? '⚠️' : '✍️'} ${ctx.clubName} ← ${ctx.playerName} (${tPos(ctx.lang, ctx.pos)})`,
  headline,
  subhead,
  legendName: leg1,
@@ -9105,7 +9104,7 @@ function advanceWorldLeaguesWeek(
 const NATIONS_POOL: NationTeam[] = [
  { id: 'nat-esp', countryKey: 'İspanya', flag: '🇪🇸', rating: 89, confed: 'UEFA' },
  { id: 'nat-fra', countryKey: 'Fransa', flag: '🇫🇷', rating: 88, confed: 'UEFA' },
- { id: 'nat-eng', countryKey: 'İngiltere', flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', rating: 87, confed: 'UEFA' },
+ { id: 'nat-eng', countryKey: 'İngiltere', flag: '🏴󐁧󐁢󐁥󐁮󐁧󐁿', rating: 87, confed: 'UEFA' },
  { id: 'nat-ger', countryKey: 'Almanya', flag: '🇩🇪', rating: 86, confed: 'UEFA' },
  { id: 'nat-por', countryKey: 'Portekiz', flag: '🇵🇹', rating: 86, confed: 'UEFA' },
  { id: 'nat-ned', countryKey: 'Hollanda', flag: '🇳🇱', rating: 85, confed: 'UEFA' },
@@ -9123,11 +9122,11 @@ const NATIONS_POOL: NationTeam[] = [
  { id: 'nat-srb', countryKey: 'Sırbistan', flag: '🇷🇸', rating: 79, confed: 'UEFA' },
  { id: 'nat-cze', countryKey: 'Çekya', flag: '🇨🇿', rating: 78, confed: 'UEFA' },
  { id: 'nat-hun', countryKey: 'Macaristan', flag: '🇭🇺', rating: 78, confed: 'UEFA' },
- { id: 'nat-sco', countryKey: 'İskoçya', flag: '🏴󠁧󠁢󠁳󠁣󠁴󠁿', rating: 78, confed: 'UEFA' },
+ { id: 'nat-sco', countryKey: 'İskoçya', flag: '🏴󐁧󐁢󐁳󐁣󐁴󐁿', rating: 78, confed: 'UEFA' },
  { id: 'nat-gre', countryKey: 'Yunanistan', flag: '🇬🇷', rating: 78, confed: 'UEFA' },
  { id: 'nat-rou', countryKey: 'Romanya', flag: '🇷🇴', rating: 77, confed: 'UEFA' },
  { id: 'nat-svk', countryKey: 'Slovakya', flag: '🇸🇰', rating: 77, confed: 'UEFA' },
- { id: 'nat-wal', countryKey: 'Galler', flag: '🏴󠁧󠁢󠁷󠁬󠁳󠁿', rating: 77, confed: 'UEFA' },
+ { id: 'nat-wal', countryKey: 'Galler', flag: '🏴󐁧󐁢󐁷󐁬󐁳󐁿', rating: 77, confed: 'UEFA' },
  { id: 'nat-svn', countryKey: 'Slovenya', flag: '🇸🇮', rating: 76, confed: 'UEFA' },
  { id: 'nat-geo', countryKey: 'Gürcistan', flag: '🇬🇪', rating: 76, confed: 'UEFA' },
  { id: 'nat-alb', countryKey: 'Arnavutluk', flag: '🇦🇱', rating: 75, confed: 'UEFA' },
@@ -12450,10 +12449,11 @@ function simulateMatch(home: Team, away: Team, neutral = false) {
  const aRoles = away.tacticalRoles || aiTacticalRolesForTeam(away, home);
  const hRMod = tacticalRolesMod(hRoles);
  const aRMod = tacticalRolesMod(aRoles);
- const diff = (teamPower(home) - teamPower(away)) / 12;
+ const rawDiff = teamPower(home) - teamPower(away);
+ const diff = clamp(rawDiff / 15, -1.1, 1.1);
  const phys = physicalDuelFactor(hxi, axi, home.style, away.style);
- const lh = (neutral ? 1.3 : 1.45) * Math.exp(diff * 0.5) * hf.atk * hs.atk * hRMod.atk * af.conc * as.conc * aRMod.conc * phys.hMult;
- const la = (neutral ? 1.3 : 1.15) * Math.exp(-diff * 0.5) * af.atk * as.atk * aRMod.atk * hf.conc * hs.conc * hRMod.conc * phys.aMult;
+ const lh = (neutral ? 1.24 : 1.36) * Math.exp(clamp(diff * 0.62, -0.75, 0.75)) * hf.atk * hs.atk * hRMod.atk * af.conc * as.conc * aRMod.conc * phys.hMult;
+ const la = (neutral ? 1.24 : 1.14) * Math.exp(clamp(-diff * 0.62, -0.75, 0.75)) * af.atk * as.atk * aRMod.atk * hf.conc * hs.conc * hRMod.conc * phys.aMult;
  const hg = poisson(lh);
  const ag = poisson(la);
  const minute = () => 1 + Math.floor(Math.random() * 90);
@@ -13154,8 +13154,8 @@ function advanceMinute(
   const hPassFatigue = Math.round(Math.max(0, 55 - hAvgEn) * 0.12);
   const aPassFatigue = Math.round(Math.max(0, 55 - aAvgEn) * 0.12);
 
-  const phys = physicalDuelFactor(hXI, aXI, hSt, aSt);
-  const diff = (hPwr - aPwr) / 12;
+   const phys = physicalDuelFactor(hXI, aXI, hSt, aSt);
+  const diff = clamp((hPwr - aPwr) / 15, -1.1, 1.1);
   const hTempoA = iAmHome ? tempoAtkMod : tempoConcMod;
   const aTempoA = iAmHome ? tempoConcMod : tempoAtkMod;
   const hTempoC = iAmHome ? tempoConcMod : tempoAtkMod;
@@ -13165,8 +13165,8 @@ function advanceMinute(
   const aRMod = iAmHome ? oppRMod : myRMod;
   const hRolesEff = iAmHome ? myRoles : oppRoles;
   const aRolesEff = iAmHome ? oppRoles : myRoles;
-  const lh = (neutral ? 1.3 : 1.45) * Math.exp(diff * 0.5) * hf.atk * hs.atk * hPressMod.atk * hRMod.atk * hTempoA * hFatigueEff * af.conc * as.conc * aPressMod.conc * aRMod.conc * aTempoC * phys.hMult * wxGoal * crowd * (iAmHome ? oppDefMod.conc : myDefMod.conc);
-  const la = (neutral ? 1.3 : 1.15) * Math.exp(-diff * 0.5) * af.atk * as.atk * aPressMod.atk * aRMod.atk * aTempoA * aFatigueEff * hf.conc * hs.conc * hPressMod.conc * hRMod.conc * hTempoC * phys.aMult * wxGoal * (2 - crowd) * (iAmHome ? myDefMod.conc : oppDefMod.conc);
+  const lh = (neutral ? 1.24 : 1.36) * Math.exp(clamp(diff * 0.62, -0.75, 0.75)) * hf.atk * hs.atk * hPressMod.atk * hRMod.atk * hTempoA * hFatigueEff * af.conc * as.conc * aPressMod.conc * aRMod.conc * aTempoC * phys.hMult * wxGoal * crowd * (iAmHome ? oppDefMod.conc : myDefMod.conc);
+  const la = (neutral ? 1.24 : 1.14) * Math.exp(clamp(-diff * 0.62, -0.75, 0.75)) * af.atk * as.atk * aPressMod.atk * aRMod.atk * aTempoA * aFatigueEff * hf.conc * hs.conc * hPressMod.conc * hRMod.conc * hTempoC * phys.aMult * wxGoal * (2 - crowd) * (iAmHome ? myDefMod.conc : oppDefMod.conc);
 
   let hg = st.hg;
   let ag = st.ag;
@@ -15613,7 +15613,7 @@ function Live({ session, lang = 'tr', onComplete }: { session: LiveSession; lang
       </View>
     </SafeAreaView>
   );
-  }type Tab =
+                        }type Tab =
  | 'ana'
  | 'lig'
  | 'avrupa'
