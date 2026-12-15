@@ -6599,7 +6599,7 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
  </View>
  </View>
  );
-  }// ---------- GELİŞİM VE TEKNİK EKİP ETKİSİ ----------
+ }// ---------- GELİŞİM VE TEKNİK EKİP ETKİSİ ----------
 function getTrainingMeta(focus?: TrainingFocus) {
  return TRAINING_PROGRAMS.find((t) => t.focus === (focus || 'Dengeli')) || TRAINING_PROGRAMS[0];
 }
@@ -10631,7 +10631,7 @@ function CareerProfileScreen({
  {nations.map((nat) => (
  <Chip
  key={nat}
- label={`${(COUNTRY_FLAGS[nat] || '')} ${tCountryName(lang, nat)}`}
+ label={`${lookupCountryFlag(nat)} ${tCountryName(lang, nat)}`}
  on={identity.nationality === nat}
  onPress={() => onChangeIdentity({ ...identity, nationality: nat })}
  />
@@ -11114,7 +11114,7 @@ function DataBankView({
  {LEAGUES.map((lg) => (
  <Chip
  key={lg.id}
- label={`${(COUNTRY_FLAGS[lg.country] || '')} ${tLeagueName(lang, lg)}`}
+ label={`${lookupCountryFlag(lg.country)} ${tLeagueName(lang, lg)}`}
  on={selectedLeagueId === lg.id}
  onPress={() => setSelectedLeagueId(lg.id)}
  />
@@ -11130,7 +11130,7 @@ function DataBankView({
 
  <View style={[s.card, { marginHorizontal: 0 }]}>
  <Text style={[s.title, { fontSize: 15, marginBottom: 8 }]}>
- {(COUNTRY_FLAGS[selectedLeagueObj.country] || '')} {tLeagueName(lang, selectedLeagueObj)}
+ {lookupCountryFlag(selectedLeagueObj.country)} {tLeagueName(lang, selectedLeagueObj)}
  </Text>
 
  {leagueSub === 'tablo' && (
@@ -11277,7 +11277,7 @@ function DataBankView({
  return (
  <View key={lg.id} style={[s.row, lg.id === myLeague.id && { backgroundColor: C.bg }]}>
  <Text style={[s.cellN, s.dim]}>{idx + 1}</Text>
- <Text style={[s.cellName, s.text]}>{(COUNTRY_FLAGS[lg.country] || '')} {tCountryName(lang, lg.country)}</Text>
+ <Text style={[s.cellName, s.text]}>{lookupCountryFlag(lg.country)} {tCountryName(lang, lg.country)}</Text>
  <Text style={[s.cell, { width: 52, color: C.good, fontWeight: '700' }]}>{fmtPts(ptsVal)}</Text>
  <Text style={[s.cell, { width: 66, color: C.text }]}>{q.ucl}/{q.uel}/{q.uecl}</Text>
  </View>
@@ -15665,7 +15665,7 @@ function Live({ session, lang = 'tr', onComplete }: { session: LiveSession; lang
       </View>
     </SafeAreaView>
   );
-  }type Tab =
+                }type Tab =
  | 'ana'
  | 'lig'
  | 'avrupa'
@@ -18405,7 +18405,7 @@ function Home() {
  <Text style={[s.dim, { marginTop: 4 }]}>{activeLangMeta.native} • {activeLangMeta.region}</Text>
  {managerNameDisplay ? (
  <Pressable onPress={() => setScreen('profile')} style={{ marginTop: 8, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
- <Text style={{ fontSize: 15 }}>{(COUNTRY_FLAGS[careerIdentity.nationality] || '🏳️')}</Text>
+ <Text style={{ fontSize: 15 }}>{lookupCountryFlag(careerIdentity.nationality) || '🏳️'}</Text>
  <Text style={{ color: C.accent, fontWeight: '800', fontSize: 13 }}>
  {managerNameDisplay} • {careerIdentity.age} • {tCountryName(lang, careerIdentity.nationality)}
  </Text>
@@ -22896,7 +22896,7 @@ function Home() {
  </Text>
  {(careerIdentity.firstName || careerIdentity.lastName) ? (
  <Text style={[s.title, { fontSize: 16, marginTop: 4 }]}>
- {(COUNTRY_FLAGS[careerIdentity.nationality] || '🏳️')} {careerIdentity.firstName} {careerIdentity.lastName} • {careerIdentity.age} • {tCountryName(lang, careerIdentity.nationality)}
+ {lookupCountryFlag(careerIdentity.nationality) || '🏳️'} {careerIdentity.firstName} {careerIdentity.lastName} • {careerIdentity.age} • {tCountryName(lang, careerIdentity.nationality)}
  </Text>
  ) : null}
  <Text style={{ color: '#FACC15', fontSize: 16, fontWeight: '800', marginTop: 4 }}>
