@@ -450,6 +450,7 @@ type Player = {
  intlApps?: number; intlGoals?: number; intlAssists?: number; intlMins?: number;
  wage: number; contract: number;
  yellows: number; reds: number; susp: number; suspReason?: string;
+ euYellows?: number; euReds?: number; euSusp?: number; euSuspReason?: string;
  pot?: number;
  devProgress?: number;
  retiring?: boolean;
@@ -3850,8 +3851,8 @@ const COUNTRY_FLAGS: Record<string, string> = {
  'Demokratik Kongo Cumhuriyeti': '🇨🇩', 'Orta Afrika': '🇨🇫', 'Amerika Birleşik Devletleri': '🇺🇸',
  'Birleşik Krallık': '🇬🇧', 'Büyük Britanya': '🇬🇧', 'Çek Cumhuriyeti': '🇨🇿', 'Hollanda Antilleri': '🇨🇼',
  'Suudi': '🇸🇦', 'Birleşik Arap Emirlikleri': '🇦🇪', 'Kore': '🇰🇷', 'İsvicre': '🇨🇭',
- 'Turkiye': '🇹🇷', 'Ingiltere': '🏴󐁧󐁢󐁥󐁮󐁧󐁿', 'Ispanya': '🇪🇸', 'Hirvatistan': '🇭🇷',
- 'Norvec': '🇳🇴', 'Isvec': '🇸🇪', 'Iskocya': '🏴󐁧󐁢󐁳󐁣󐁴󐁿', 'Irlanda': '🇮🇪', 'Izlanda': '🇮🇸',
+ 'Turkiye': '🇹🇷', 'Ingiltere': '🏴󠁧󠁢󠁥󠁮󠁧󠁿', 'Ispanya': '🇪🇸', 'Hirvatistan': '🇭🇷',
+ 'Norvec': '🇳🇴', 'Isvec': '🇸🇪', 'Iskocya': '🏴󠁧󠁢󠁳󠁣󠁴󠁿', 'Irlanda': '🇮🇪', 'Izlanda': '🇮🇸',
  'Cekya': '🇨🇿', 'Sirbistan': '🇷🇸', 'Misir': '🇪🇬', 'Cin': '🇨🇳',
 };
 
@@ -6599,7 +6600,8 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
  </View>
  </View>
  );
- }// ---------- GELİŞİM VE TEKNİK EKİP ETKİSİ ----------
+ }
+  // ---------- GELİŞİM VE TEKNİK EKİP ETKİSİ ----------
 function getTrainingMeta(focus?: TrainingFocus) {
  return TRAINING_PROGRAMS.find((t) => t.focus === (focus || 'Dengeli')) || TRAINING_PROGRAMS[0];
 }
@@ -7148,8 +7150,11 @@ function buildClubEventNewspaper(ctx: {
 }
 
 const eff = (p: Player) => p.rating + clamp((p.form - 5) * 0.25 + (p.morale - 70) * 0.02, -2.0, 2.0);
-const isAvailable = (p?: Player) => !!p && p.inj === 0 && p.susp === 0 && p.loanStatus !== 'loaned_out';
-const onYellowEdge = (p: Player) => p.yellows > 0 && p.yellows % 4 === 3;
+const isAvailable = (p?: Player, comp: 'domestic' | 'euro' = 'domestic') => !!p && p.inj === 0 && (comp === 'euro' ? (p.euSusp || 0) === 0 : p.susp === 0) && p.loanStatus !== 'loaned_out';
+const onYellowEdge = (p: Player, comp: 'domestic' | 'euro' = 'domestic') => {
+ const y = comp === 'euro' ? (p.euYellows || 0) : p.yellows;
+ return y > 0 && y % 4 === 3;
+};
 
 const SEC_POS_MAP: Record<Pos, Pos[]> = {
  KL: [],
@@ -7428,7 +7433,7 @@ function generateInitialAcademySquad(level: number, clubRating: number, youthCoa
  return list;
 }
 
-function buildXI(players: Player[], f: string, keep: string[] = [], customSlots?: Record<string, Pos[]>): string[] {
+function buildXI(players: Player[], f: string, keep: string[] = [], customSlots?: Record<string, Pos[]>, comp: 'domestic' | 'euro' = 'domestic'): string[] {
  const byId = new Map<string, Player>();
  players.forEach((p) => byId.set(p.id, p));
  const slotList = getFormationSlots(f, customSlots);
@@ -7445,14 +7450,14 @@ function buildXI(players: Player[], f: string, keep: string[] = [], customSlots?
  if (keepAligned) {
  keep.forEach((id, idx) => {
  const p = byId.get(id);
- if (isAvailable(p) && !used.has(id)) {
+ if (isAvailable(p, comp) && !used.has(id)) {
  slots[idx] = id;
  used.add(id);
  }
  });
  } else if (keep.length > 0) {
  const keepPlayers = keep
- .filter((id, idx) => keep.indexOf(id) === idx && isAvailable(byId.get(id)))
+ .filter((id, idx) => keep.indexOf(id) === idx && isAvailable(byId.get(id), comp))
  .map((id) => byId.get(id)!);
  const matched = assignSlots(keepPlayers, f, customSlots, false);
  matched.forEach((sl, idx) => {
@@ -7467,7 +7472,7 @@ function buildXI(players: Player[], f: string, keep: string[] = [], customSlots?
  slotList.forEach((slotPos, idx) => {
  if (slots[idx]) return;
  const cand = players
- .filter((p) => isAvailable(p) && !used.has(p.id) && matcher(p, slotPos))
+ .filter((p) => isAvailable(p, comp) && !used.has(p.id) && matcher(p, slotPos))
  .sort((a, b) => eff(b) - eff(a))[0];
  if (cand) {
  slots[idx] = cand.id;
@@ -11512,6 +11517,7 @@ function hydratePlayer(p: any): Player {
  wage: p?.wage ?? wageOf(rating),
  contract: p?.contract ?? rnd(1, 3),
  yellows: p?.yellows ?? 0, reds: p?.reds ?? 0, susp: p?.susp ?? 0,
+ euYellows: p?.euYellows ?? 0, euReds: p?.euReds ?? 0, euSusp: p?.euSusp ?? 0, euSuspReason: p?.euSuspReason,
  squadRole: p?.squadRole,
  benchStreak: typeof p?.benchStreak === 'number' ? p.benchStreak : 0,
  unhappy: !!p?.unhappy,
@@ -11711,7 +11717,7 @@ function leagueFixtureWeeks(center: number, totalWeeks: number): number[] {
 function compactPlayerForSave(p: Player): any {
  const o: any = { ...p };
  const zeroKeys = ['goals', 'assists', 'apps', 'euGoals', 'euAssists', 'euApps', 'cupGoals', 'cupAssists', 'cupApps',
- 'intlApps', 'intlGoals', 'intlAssists', 'intlMins', 'yellows', 'reds', 'susp'];
+ 'intlApps', 'intlGoals', 'intlAssists', 'intlMins', 'yellows', 'reds', 'susp', 'euYellows', 'euReds', 'euSusp'];
  for (const k of zeroKeys) if (o[k] === 0) delete o[k];
  // cGoals/cAssists/cApps yüklenirken yoksa goals/assists/apps değerinden türetilir; yalnızca eşitse atlanabilir.
  if (o.cGoals === (p.goals ?? 0)) delete o.cGoals;
@@ -12044,8 +12050,8 @@ function summarizeGame(slot: number, g: Game): SlotSummary | null {
  };
 }
 
-const lineup = (team: Team): Player[] =>
- team.xi.map((id) => team.players.find((p) => p.id === id)).filter((p): p is Player => isAvailable(p));
+const lineup = (team: Team, comp: 'domestic' | 'euro' = 'domestic'): Player[] =>
+ team.xi.map((id) => team.players.find((p) => p.id === id)).filter((p): p is Player => isAvailable(p, comp));
 
 const activeCaptainFor = (team: Team, onPitch: Player[]): Player | undefined =>
  resolveOnPitchOrder(team.setPieces?.captain || [], onPitch, team.players)[0];
@@ -12105,8 +12111,8 @@ const livePower = (
  return clamp(total / xi.length + capBonus + leaderExtra + extraBonus + cBonus, 30, 99);
 };
 
-function xiProblem(team: Team, lang: LangCode = 'tr'): string | null {
- const xi = lineup(team);
+function xiProblem(team: Team, lang: LangCode = 'tr', comp: 'domestic' | 'euro' = 'domestic'): string | null {
+ const xi = lineup(team, comp);
  if (xi.length < 11) {
  return lang === 'tr'
  ? `İlk 11 eksik (${xi.length}/11) — maça başlamadan oyuncu ekle.`
@@ -12594,23 +12600,34 @@ function applyCardOutcome(
  redMap: Map<string, 'direct' | 'second_yellow'>,
  isMyTeam: boolean,
  news: string[],
- lang: LangCode = 'tr'
-): { yellows: number; reds: number; susp: number; suspReason?: string } {
- if (p.susp > 0) {
- const nextS = p.susp - 1;
- return { yellows: p.yellows, reds: p.reds, susp: nextS, suspReason: nextS > 0 ? p.suspReason : undefined };
+ lang: LangCode = 'tr',
+ comp: 'domestic' | 'euro' = 'domestic'
+): Partial<Player> {
+ const isEuro = comp === 'euro';
+ const curYellows = isEuro ? (p.euYellows || 0) : p.yellows;
+ const curReds = isEuro ? (p.euReds || 0) : p.reds;
+ const curSusp = isEuro ? (p.euSusp || 0) : p.susp;
+ const curReason = isEuro ? p.euSuspReason : p.suspReason;
+ const tag = isEuro ? (lang === 'tr' ? '[Avrupa] ' : '[Europe] ') : '';
+
+ if (curSusp > 0) {
+ const nextS = curSusp - 1;
+ return isEuro
+ ? { euYellows: curYellows, euReds: curReds, euSusp: nextS, euSuspReason: nextS > 0 ? curReason : undefined }
+ : { yellows: curYellows, reds: curReds, susp: nextS, suspReason: nextS > 0 ? curReason : undefined };
  }
+
  const addY = yellowMap.get(p.id) || 0;
  const redKind = redMap.get(p.id);
- const nextYellows = p.yellows + addY;
- let nextReds = p.reds;
+ const nextYellows = curYellows + addY;
+ let nextReds = curReds;
  let nextSusp = 0;
  let nextSuspReason: string | undefined = undefined;
 
- if (addY > 0 && Math.floor(nextYellows / 4) > Math.floor(p.yellows / 4)) {
+ if (addY > 0 && Math.floor(nextYellows / 4) > Math.floor(curYellows / 4)) {
  nextSusp += 1;
  nextSuspReason = lang === 'tr' ? '4 Sarı Kart Sınırı' : '4 Yellow Cards Accumulation';
- if (isMyTeam) news.push(tNews(lang, 'susp', { player: p.name }));
+ if (isMyTeam) news.push(`${tag}${tNews(lang, 'susp', { player: p.name })}`);
  }
  if (redKind) {
  const ban = redKind === 'direct' ? 2 : 1;
@@ -12619,9 +12636,12 @@ function applyCardOutcome(
  nextSuspReason = redKind === 'direct'
  ? (lang === 'tr' ? 'Direkt Kırmızı Kart' : 'Direct Red Card')
  : (lang === 'tr' ? 'Çift Sarıdan Kırmızı Kart' : 'Second Yellow Red Card');
- if (isMyTeam) news.push(tNews(lang, 'red', { player: p.name, ban }));
+ if (isMyTeam) news.push(`${tag}${tNews(lang, 'red', { player: p.name, ban })}`);
  }
- return { yellows: nextYellows, reds: nextReds, susp: nextSusp, suspReason: nextSuspReason };
+
+ return isEuro
+ ? { euYellows: nextYellows, euReds: nextReds, euSusp: nextSusp, euSuspReason: nextSuspReason }
+ : { yellows: nextYellows, reds: nextReds, susp: nextSusp, suspReason: nextSuspReason };
 }
 
 function tickLoanPlayer(
@@ -13554,17 +13574,19 @@ const surname = (n: string) => n.split(' ').slice(1).join(' ') || n;
 function Pitch({
   team,
   lang = 'tr',
+  comp = 'domestic',
   onPressSlot,
   onLongPressSlot,
   selectedSwapIdx,
 }: {
   team: Team;
   lang?: LangCode;
+  comp?: 'domestic' | 'euro';
   onPressSlot?: (slotIndex: number, slotPos: Pos, player: Player | null) => void;
   onLongPressSlot?: (slotIndex: number, slotPos: Pos, player: Player | null) => void;
   selectedSwapIdx?: number | null;
 }) {
-  const xi = lineup(team);
+  const xi = lineup(team, comp);
   const assigned = assignSlots(xi, team.formation, team.customSlots);
   const activeCap = activeCaptainFor(team, xi);
   const visualRows = groupSlotsByDepth(assigned);
@@ -14391,12 +14413,13 @@ function Live({ session, lang = 'tr', onComplete }: { session: LiveSession; lang
   const [usedTalkKey, setUsedTalkKey] = useState<string | undefined>(undefined);
 
   const [sim, setSim] = useState<SimState>(() => {
-    const myXI = lineup(myTeam);
+    const compMode: 'domestic' | 'euro' = session.kind === 'euro' ? 'euro' : 'domestic';
+    const myXI = lineup(myTeam, compMode);
     const myXiSet = new Set(myXI.map((p) => p.id));
-    const myBench = myTeam.players.filter((p) => isAvailable(p) && !myXiSet.has(p.id)).sort((a, b) => eff(b) - eff(a));
-    const oppXI = lineup(oppTeam);
+    const myBench = myTeam.players.filter((p) => isAvailable(p, compMode) && !myXiSet.has(p.id)).sort((a, b) => eff(b) - eff(a));
+    const oppXI = lineup(oppTeam, compMode);
     const oppXiSet = new Set(oppXI.map((p) => p.id));
-    const oppBench = oppTeam.players.filter((p) => isAvailable(p) && !oppXiSet.has(p.id)).sort((a, b) => eff(b) - eff(a));
+    const oppBench = oppTeam.players.filter((p) => isAvailable(p, compMode) && !oppXiSet.has(p.id)).sort((a, b) => eff(b) - eff(a));
     const energy: Record<string, number> = {};
     [...myXI, ...myBench, ...oppXI, ...oppBench].forEach((p) => {
       energy[p.id] = session.kind === 'friendly' ? 100 : clamp(Math.round(p.stamina ?? 100), 60, 100);
@@ -15665,7 +15688,7 @@ function Live({ session, lang = 'tr', onComplete }: { session: LiveSession; lang
       </View>
     </SafeAreaView>
   );
-                }type Tab =
+  }type Tab =
  | 'ana'
  | 'lig'
  | 'avrupa'
@@ -16590,7 +16613,7 @@ function Home() {
  if (!g.euro || !g.teamId || !g.leagueId || g.euro.eliminated) return;
  const meRaw = g.teams.find((x) => x.id === g.teamId) || g.teams[0];
  if (!meRaw) return;
- const myTeam: Team = { ...meRaw, xi: buildXI(meRaw.players, meRaw.formation, meRaw.xi, meRaw.customSlots) };
+ const myTeam: Team = { ...meRaw, xi: buildXI(meRaw.players, meRaw.formation, meRaw.xi, meRaw.customSlots, 'euro') };
  const m = [...g.euro.leagueMatches, ...g.euro.knockout].find(
  (x) => x.week === g.week && x.hg === undefined && (x.home === meRaw.id || x.away === meRaw.id)
  );
@@ -16598,7 +16621,7 @@ function Home() {
  const oppId = m.home === meRaw.id ? m.away : m.home;
  const oppRaw = g.euro.rivals.find((r) => r.id === oppId) || g.euro.rivals[0];
  if (!oppRaw) return;
- const oppTeam: Team = { ...oppRaw, xi: buildXI(oppRaw.players, oppRaw.formation, oppRaw.xi) };
+ const oppTeam: Team = { ...oppRaw, xi: buildXI(oppRaw.players, oppRaw.formation, oppRaw.xi, undefined, 'euro') };
  const meta = CUP_META[g.euro.cup];
  const cupTitle = tCupName(lang, g.euro.cup);
 
@@ -16780,7 +16803,9 @@ function Home() {
  const news: string[] = [];
  const goalMap = new Map<string, number>();
  const assistMap = new Map<string, number>();
+ const allEuroEvents: MatchEvent[] = [];
  const recordEvents = (evs: MatchEvent[]) => {
+ allEuroEvents.push(...evs);
  evs.forEach((e) => {
  if (e.kind === 'goal') {
  goalMap.set(e.pid, (goalMap.get(e.pid) || 0) + 1);
@@ -16789,7 +16814,6 @@ function Home() {
  });
  };
  recordEvents(res.events);
- const { yellowMap, redMap } = collectCards(res.events);
 
  const myG = session.iAmHome ? res.hg : res.ag;
  const opG = session.iAmHome ? res.ag : res.hg;
@@ -16900,17 +16924,19 @@ function Home() {
  }
  }
 
- nextRivals = nextRivals.map((rv) => ({
- ...rv,
- players: rv.players.map((p) => {
+ const { yellowMap, redMap } = collectCards(allEuroEvents);
+ nextRivals = nextRivals.map((rv) => {
+ const rvPlayers = rv.players.map((p) => {
  const gl = goalMap.get(p.id) || 0, as = assistMap.get(p.id) || 0, played = rv.xi.includes(p.id);
- return { ...p, euGoals: p.euGoals + gl, euAssists: p.euAssists + as, euApps: p.euApps + (played ? 1 : 0), cGoals: p.cGoals + gl, cAssists: p.cAssists + as, cApps: p.cApps + (played ? 1 : 0) };
- }),
- }));
+ const cardRes = applyCardOutcome(p, yellowMap, redMap, false, news, lang, 'euro');
+ return { ...p, ...cardRes, euGoals: p.euGoals + gl, euAssists: p.euAssists + as, euApps: p.euApps + (played ? 1 : 0), cGoals: p.cGoals + gl, cAssists: p.cAssists + as, cApps: p.cApps + (played ? 1 : 0) };
+ });
+ return { ...rv, players: rvPlayers, xi: buildXI(rvPlayers, rv.formation, rv.xi, undefined, 'euro') };
+ });
 
  const playedSet = new Set(res.playedIds);
  const updatedMePlayers = myTeam.players.map((p) => {
- const cardRes = applyCardOutcome(p, yellowMap, redMap, true, news, lang);
+ const cardRes = applyCardOutcome(p, yellowMap, redMap, true, news, lang, 'euro');
  if (p.inj > 0) return { ...p, ...cardRes };
  const gl = goalMap.get(p.id) || 0, as = assistMap.get(p.id) || 0, played = playedSet.has(p.id);
  const endEn = res.finalEnergy?.[p.id];
@@ -17081,7 +17107,8 @@ function Home() {
  const applyCupStats = (pl: Player, isMePlayer: boolean, played: boolean): Player => {
  const gl = goalMap.get(pl.id) || 0, as = assistMap.get(pl.id) || 0;
  if (!isMePlayer) {
- return { ...pl, cupGoals: pl.cupGoals + gl, cupAssists: pl.cupAssists + as, cupApps: pl.cupApps + (played ? 1 : 0), cGoals: pl.cGoals + gl, cAssists: pl.cAssists + as, cApps: pl.cApps + (played ? 1 : 0) };
+ const oppCardRes = applyCardOutcome(pl, yellowMap, redMap, false, news, lang, 'domestic');
+ return { ...pl, ...oppCardRes, cupGoals: pl.cupGoals + gl, cupAssists: pl.cupAssists + as, cupApps: pl.cupApps + (played ? 1 : 0), cGoals: pl.cGoals + gl, cAssists: pl.cAssists + as, cApps: pl.cApps + (played ? 1 : 0) };
  }
  const cardRes = applyCardOutcome(pl, yellowMap, redMap, true, news, lang);
  if (pl.inj > 0) return { ...pl, ...cardRes };
@@ -17934,7 +17961,7 @@ function Home() {
  const nextContract = isMe ? Math.max(1, p.contract - 1) : p.contract <= 1 ? rnd(2, 4) : p.contract - 1;
  return {
  ...p, age, rating, pot: age <= 25 ? pot : p.pot, devProgress: +clamp(prog, 0, 99.9).toFixed(2),
- form: 5, morale: 70, inj: 0, yellows: 0, reds: 0, susp: 0, stamina: 100,
+ form: 5, morale: 70, inj: 0, yellows: 0, reds: 0, susp: 0, suspReason: undefined, euYellows: 0, euReds: 0, euSusp: 0, euSuspReason: undefined, stamina: 100,
  goals: 0, assists: 0, apps: 0, euGoals: 0, euAssists: 0, euApps: 0, cupGoals: 0, cupAssists: 0, cupApps: 0,
  val: valueOf(rating, age), wage: isMe ? p.wage : wageOf(rating), contract: nextContract,
  retiring, forSale: false, forLoan: false, sellLockSeason: undefined,
@@ -19146,11 +19173,16 @@ function Home() {
  const analysisTeam = findAnyTeam(analysisTeamId);
  const next = g.matches.find((m) => m.week === g.week && (m.home === me.id || m.away === me.id));
  const opp = next ? g.teams.find((x) => x.id === (next.home === me.id ? next.away : next.home)) : undefined;
+ const pendingEuro: Match | undefined = !inBreak && !inIntlBreak && g.euro && !g.euro.eliminated
+ ? [...g.euro.leagueMatches, ...g.euro.knockout].find((m) => m.week === g.week && m.hg === undefined && (m.home === me.id || m.away === me.id))
+ : undefined;
+ const activeComp: 'domestic' | 'euro' = pendingEuro ? 'euro' : 'domestic';
+
  const pos = Math.max(1, table.findIndex((r) => r.teamId === me.id) + 1);
  const exp = expectedRank(g.teams, me.id);
- const problem = xiProblem(me, lang);
+ const problem = xiProblem(me, lang, activeComp);
  const slotsNeeded = slotsFor(me.formation, me.customSlots);
- const assignedXI = assignSlots(lineup(me), me.formation, me.customSlots);
+ const assignedXI = assignSlots(lineup(me, activeComp), me.formation, me.customSlots);
  const assignedById = new Map<string, SlotFit>();
  assignedXI.forEach((sl) => { if (sl.player) assignedById.set(sl.player.id, sl); });
 
@@ -19163,10 +19195,6 @@ function Home() {
  const myWageBill = totalWeeklyWage(me.players, me.staff);
  const detailPlayer = detailId ? me.players.find((p) => p.id === detailId) || null : null;
  const detailNat = detailPlayer ? resolvePlayerNation(detailPlayer, league.country) : null;
-
- const pendingEuro: Match | undefined = !inBreak && !inIntlBreak && g.euro && !g.euro.eliminated
- ? [...g.euro.leagueMatches, ...g.euro.knockout].find((m) => m.week === g.week && m.hg === undefined && (m.home === me.id || m.away === me.id))
- : undefined;
  const euroOpp = pendingEuro ? g.euro!.rivals.find((r) => r.id === (pendingEuro.home === me.id ? pendingEuro.away : pendingEuro.home)) : undefined;
 
  const pendingCup: Match | undefined = !inBreak && !inIntlBreak && !pendingEuro && g.cup && !g.cup.eliminated
@@ -19196,13 +19224,13 @@ function Home() {
 
  const changeFormation = (f: string) => {
  setSwapSlotIdx(null);
- updateMe({ formation: f, xi: buildXI(me.players, f, me.xi, me.customSlots) });
+ updateMe({ formation: f, xi: buildXI(me.players, f, me.xi, me.customSlots, activeComp) });
  setHint('');
  };
 
  const swapPlanSlots = (idxA: number, idxB: number) => {
  if (idxA === idxB) return;
- const assigned = assignSlots(lineup(me), me.formation, me.customSlots);
+ const assigned = assignSlots(lineup(me, activeComp), me.formation, me.customSlots);
  const orderedIds = assigned.map((sl) => sl.player?.id).filter((id): id is string => !!id);
  if (idxA >= orderedIds.length || idxB >= orderedIds.length) return;
  const nextXi = [...orderedIds];
@@ -19417,8 +19445,8 @@ function Home() {
 
  const toggle = (p: Player) => {
  if (me.xi.includes(p.id)) { updateMe({ xi: me.xi.filter((id) => id !== p.id) }); setHint(''); return; }
- if (p.loanStatus === 'loaned_out' || p.inj > 0 || p.susp > 0) { setHint(`${p.name} ✗`); return; }
- const currentXi = lineup(me);
+ if (!isAvailable(p, activeComp)) { setHint(`${p.name} ✗`); return; }
+ const currentXi = lineup(me, activeComp);
  if (currentXi.length >= 11) { setHint('11/11'); return; }
  const nextPlayers = [...currentXi, p];
  const assignedNew = assignSlots(nextPlayers, me.formation, me.customSlots, false);
@@ -19918,7 +19946,7 @@ function Home() {
  <Text style={s.dim}>
  {detailPlayer.age}y {detailPlayer.pot && detailPlayer.age <= 24 ? `• ${trText(lang, 'acadPotLabel')} ${detailPlayer.pot}` : ''}
  {detailPlayer.inj > 0 ? ` • ${trText(lang, 'statInj')} ${detailPlayer.inj}${wkU}` : ''}
- {detailPlayer.susp > 0 ? ` • ${trText(lang, 'statBan')} ${detailPlayer.susp}` : ''}
+ {detailPlayer.susp > 0 ? ` • ${trText(lang, 'statBan')} ${detailPlayer.susp}` : ''}{(detailPlayer.euSusp || 0) > 0 ? ` • 🌍${trText(lang, 'statBan')} ${detailPlayer.euSusp}` : ''}
  </Text>
  <Text style={[s.dim, { marginTop: 4 }]}>
  {detailPlayer.height || 180}cm • {detailPlayer.weight || 75}kg • {tFoot(lang, detailPlayer.foot)} • {(detailNat.flag || '')} {tCountryName(lang, detailNat.countryKey)}
@@ -20114,15 +20142,25 @@ function Home() {
  {pp.susp > 0 && (
  <View style={[s.card, { marginHorizontal: 0, marginTop: 10, backgroundColor: C.bg, borderColor: C.red }]}>
  <Text style={{ color: C.red, fontWeight: '800', fontSize: 14 }}>
- 🟥 {isTr ? 'CEZALI' : 'SUSPENDED'} ({pp.susp} {isTr ? 'maç' : 'match(es)'})
+ 🟥 {isTr ? 'LİG / KUPA CEZALI' : 'DOMESTIC SUSPENSION'} ({pp.susp} {isTr ? 'maç' : 'match(es)'})
  </Text>
  <Text style={[s.text, { marginTop: 4, fontSize: 13 }]}>
  {isTr ? 'Ceza Nedeni' : 'Suspension Reason'}: <Text style={{ fontWeight: '800' }}>{pp.suspReason || (isTr ? 'Kart Cezası' : 'Card Suspension')}</Text>
  </Text>
  </View>
  )}
+ {(pp.euSusp || 0) > 0 && (
+ <View style={[s.card, { marginHorizontal: 0, marginTop: 10, backgroundColor: C.bg, borderColor: C.accent }]}>
+ <Text style={{ color: C.accent, fontWeight: '800', fontSize: 14 }}>
+ 🌍🟥 {isTr ? 'AVRUPA CEZALI' : 'EUROPE SUSPENSION'} ({pp.euSusp} {isTr ? 'maç' : 'match(es)'})
+ </Text>
+ <Text style={[s.text, { marginTop: 4, fontSize: 13 }]}>
+ {isTr ? 'Ceza Nedeni' : 'Suspension Reason'}: <Text style={{ fontWeight: '800' }}>{pp.euSuspReason || (isTr ? 'Avrupa Kart Cezası' : 'European Card Suspension')}</Text>
+ </Text>
+ </View>
+ )}
 
- {pp.inj === 0 && pp.susp === 0 && pp.loanStatus !== 'loaned_out' && (
+ {isAvailable(pp, activeComp) && (
  <Btn
  color={inXI ? C.warn : C.good}
  label={inXI ? (isTr ? "İlk 11'den Çıkar" : 'Remove from XI') : (isTr ? "İlk 11'e Al" : 'Add to XI')}
@@ -20130,7 +20168,7 @@ function Home() {
  if (inXI) {
  toggle(pp);
  } else {
- const curXiPlayers = lineup(me);
+ const curXiPlayers = lineup(me, activeComp);
  if (curXiPlayers.length < 11) {
  toggle(pp);
  } else {
@@ -21982,6 +22020,7 @@ function Home() {
  <Pitch
  team={me}
  lang={lang}
+ comp={activeComp}
  selectedSwapIdx={swapSlotIdx}
  onPressSlot={(idx, pos, pl) => {
  if (swapSlotIdx !== null) {
@@ -21997,7 +22036,7 @@ function Home() {
  setSwapSlotIdx((prev) => (prev === idx ? null : idx));
  }}
  />
- <Btn ghost label={trText(lang, 'autoXI')} onPress={() => { updateMe({ xi: buildXI(me.players, me.formation, [], me.customSlots) }); setHint(''); }} />
+ <Btn ghost label={trText(lang, 'autoXI')} onPress={() => { updateMe({ xi: buildXI(me.players, me.formation, [], me.customSlots, activeComp) }); setHint(''); }} />
  {POS.map((ps) => {
  const list = me.players.filter((x) => x.pos === ps).sort((a, b) => eff(b) - eff(a));
  const filledHere = assignedXI.filter((sl) => sl.slotPos === ps && sl.player).length;
@@ -22018,10 +22057,10 @@ function Home() {
  </Text>
  </Pressable>
  <Pressable onPress={() => setPlanDetailId(p.id)} style={{ flex: 1, flexDirection: 'row', alignItems: 'center' }}>
- <Text style={[s.cellName, !isAvailable(p) ? { color: C.warn } : s.text]} numberOfLines={1}>
+ <Text style={[s.cellName, !isAvailable(p, activeComp) ? { color: C.warn } : s.text]} numberOfLines={1}>
  {p.jerseyNum ? `#${p.jerseyNum} ` : ''}{p.name}{p.pos2 ? <Text style={s.dim}> ({tPos(lang, p.pos2)})</Text> : null}
  {(p.stamina ?? 100) < 88 ? <Text style={{ color: (p.stamina ?? 100) < 75 ? C.warn : C.sec, fontSize: 11 }}> ⚡%{Math.round(p.stamina ?? 100)}</Text> : null}
- {p.inj > 0 ? ' 🩹' : ''}{p.susp > 0 ? ' 🟥' : ''}
+ {p.inj > 0 ? ' 🩹' : ''}{p.susp > 0 ? ' 🟥' : ''}{(p.euSusp || 0) > 0 ? ' 🌍🟥' : ''}
  </Text>
  <Text style={[s.cell, { color: C.text, fontWeight: '700' }]}>
  {on ? Math.round(Math.max(20, eff(p) - fitPenalty(p, slot.slotPos))) : Math.round(eff(p))}
@@ -22173,10 +22212,10 @@ function Home() {
  <Text style={{ color: C.accent, fontWeight: '700' }}>{p.jerseyNum ? `#${p.jerseyNum} ` : ''}{tPos(lang, p.pos)}{p.pos2 ? `/${tPos(lang, p.pos2)}` : ''}</Text> {p.name}{' '}
  <Text style={{ fontWeight: '400' }}>{(nat.flag || '')}</Text>{' '}
  {p.form >= 6.5 ? <Text style={{ color: C.good, fontWeight: '800' }}>▲</Text> : p.form <= 4.0 ? <Text style={{ color: C.warn, fontWeight: '800' }}>▼</Text> : null}
- {onYellowEdge(p) ? <Text style={{ color: '#FACC15', fontSize: 11 }}> 🟨!</Text> : null}
+ {onYellowEdge(p, 'domestic') ? <Text style={{ color: '#FACC15', fontSize: 11 }}> 🟨!</Text> : null}{onYellowEdge(p, 'euro') ? <Text style={{ color: '#38BDF8', fontSize: 11 }}> 🌍🟨!</Text> : null}
  {p.contract <= 1 ? <Text style={{ color: C.warn, fontSize: 11 }}> 📄1Y</Text> : null}
  {p.inj > 0 ? <Text style={{ color: C.warn, fontSize: 11 }}> 🩹{p.inj}</Text> : null}
- {p.susp > 0 ? <Text style={{ color: C.red, fontSize: 11 }}> ⛔{p.susp}</Text> : null}
+ {p.susp > 0 ? <Text style={{ color: C.red, fontSize: 11 }}> ⛔{p.susp}</Text> : null}{(p.euSusp || 0) > 0 ? <Text style={{ color: C.accent, fontSize: 11 }}> 🌍⛔{p.euSusp}</Text> : null}
  {p.unhappy ? <Text style={{ color: C.warn, fontSize: 11 }}> 😠</Text> : null}
  {p.pot && p.age <= 24 ? <Text style={{ color: C.good }}> ({trText(lang, 'acadPotLabel')} {p.pot})</Text> : null}
  {Array.isArray(p.traits) && p.traits.length > 0 ? <Text style={{ fontSize: 11 }}> {p.traits.map((t0) => tPlayerTrait(lang, t0).icon).join('')}</Text> : null}
