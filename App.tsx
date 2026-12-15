@@ -6600,7 +6600,7 @@ function TeamShield({ teamName, size = 46, leagueId }: { teamName: string; size?
  </View>
  </View>
  );
- }
+  }
   // ---------- 20 DİLLİ GENİŞLETİLMİŞ ÇEVİRİ SÖZLÜĞÜ (TABLO, TUR, TEKLİF, HEDEF) ----------
 const STANDINGS_COLS: Record<LangCode, { team: string; p: string; w: string; d: string; l: string; gf: string; ga: string; gd: string; pts: string }> = {
  tr: { team: 'Takım', p: 'O', w: 'G', d: 'B', l: 'M', gf: 'A', ga: 'Y', gd: 'AV', pts: 'P' },
@@ -6728,7 +6728,7 @@ const EXT_I18N: Record<LangCode, Record<string, string>> = {
   ovrAll: 'OVR: Tous', ogTag: 'CSC', incomingOffers: 'Offres reçues', loanOffer: 'Offre de prêt',
   buyOffer: 'Offre de transfert', validWeeks: 'valable {w}s', vsValue: 'vs valeur',
   ageWord: 'ans', valWord: 'Valeur', wageWord: 'Salaire', contractWord: 'Contrat', yrWord: 'an',
-  buyOpt: 'Option d'achat', negRound: 'Tour', finalOffer: 'Dernière offre',
+  buyOpt: 'Option d\'achat', negRound: 'Tour', finalOffer: 'Dernière offre',
   appsShort: 'M', goalsShort: 'Buts', assistsShort: 'Passes', acceptBtn: '✓ Accepter', rejectBtn: '✕ Refuser',
   targetMet: 'Objectif atteint (#{rank} / Obj. #{target})',
   targetMissed: 'Objectif manqué (#{rank} / Obj. #{target})',
@@ -9485,7 +9485,7 @@ function advanceWorldLeaguesWeek(
 const NATIONS_POOL: NationTeam[] = [
  { id: 'nat-esp', countryKey: 'İspanya', flag: '🇪🇸', rating: 89, confed: 'UEFA' },
  { id: 'nat-fra', countryKey: 'Fransa', flag: '🇫🇷', rating: 88, confed: 'UEFA' },
- { id: 'nat-eng', countryKey: 'İngiltere', flag: '🏴󐁧󐁢󐁥󐁮󐁧󐁿', rating: 87, confed: 'UEFA' },
+ { id: 'nat-eng', countryKey: 'İngiltere', flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', rating: 87, confed: 'UEFA' },
  { id: 'nat-ger', countryKey: 'Almanya', flag: '🇩🇪', rating: 86, confed: 'UEFA' },
  { id: 'nat-por', countryKey: 'Portekiz', flag: '🇵🇹', rating: 86, confed: 'UEFA' },
  { id: 'nat-ned', countryKey: 'Hollanda', flag: '🇳🇱', rating: 85, confed: 'UEFA' },
@@ -9503,11 +9503,11 @@ const NATIONS_POOL: NationTeam[] = [
  { id: 'nat-srb', countryKey: 'Sırbistan', flag: '🇷🇸', rating: 79, confed: 'UEFA' },
  { id: 'nat-cze', countryKey: 'Çekya', flag: '🇨🇿', rating: 78, confed: 'UEFA' },
  { id: 'nat-hun', countryKey: 'Macaristan', flag: '🇭🇺', rating: 78, confed: 'UEFA' },
- { id: 'nat-sco', countryKey: 'İskoçya', flag: '🏴󐁧󐁢󐁳󐁣󐁴󐁿', rating: 78, confed: 'UEFA' },
+ { id: 'nat-sco', countryKey: 'İskoçya', flag: '🏴󠁧󠁢󠁳󠁣󠁴󠁿', rating: 78, confed: 'UEFA' },
  { id: 'nat-gre', countryKey: 'Yunanistan', flag: '🇬🇷', rating: 78, confed: 'UEFA' },
  { id: 'nat-rou', countryKey: 'Romanya', flag: '🇷🇴', rating: 77, confed: 'UEFA' },
  { id: 'nat-svk', countryKey: 'Slovakya', flag: '🇸🇰', rating: 77, confed: 'UEFA' },
- { id: 'nat-wal', countryKey: 'Galler', flag: '🏴󐁧󐁢󐁷󐁬󐁳󐁿', rating: 77, confed: 'UEFA' },
+ { id: 'nat-wal', countryKey: 'Galler', flag: '🏴󠁧󠁢󠁷󠁬󠁳󠁿', rating: 77, confed: 'UEFA' },
  { id: 'nat-svn', countryKey: 'Slovenya', flag: '🇸🇮', rating: 76, confed: 'UEFA' },
  { id: 'nat-geo', countryKey: 'Gürcistan', flag: '🇬🇪', rating: 76, confed: 'UEFA' },
  { id: 'nat-alb', countryKey: 'Arnavutluk', flag: '🇦🇱', rating: 75, confed: 'UEFA' },
@@ -16024,7 +16024,7 @@ function Live({ session, lang = 'tr', onComplete }: { session: LiveSession; lang
       </View>
     </SafeAreaView>
   );
-                  }type Tab =
+                     }type Tab =
  | 'ana'
  | 'lig'
  | 'avrupa'
